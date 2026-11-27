@@ -88,3 +88,4 @@ export {
 export type { HourPiece } from './registryDisplay'
 export { siteOperationsErrors, parseOptionalNumber } from './registryValidation'
 export type { SiteOperationsFormValues } from './registryValidation'
+export { tabForPath } from './hubTabs'

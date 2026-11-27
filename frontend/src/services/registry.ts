@@ -406,6 +406,7 @@ export async function fetchRegistryOutages(
           to: filter.to,
           site_id: filter.siteId || undefined,
           status: filter.status || undefined,
+          limit: filter.limit || undefined,
         },
       }
     )

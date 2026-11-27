@@ -1,25 +1,24 @@
 import {
-  DocumentTextIcon,
+  ChartBarIcon,
+  ChatBubbleLeftRightIcon,
   SignalIcon,
-  ExclamationTriangleIcon,
-  ScaleIcon,
-  Squares2X2Icon,
-  TicketIcon,
 } from '@heroicons/react/24/outline'
 
 import { ROUTES } from '../../constants'
-import { SiteMastIcon } from '../icons'
 import type { NavGroup } from './navTypes'
 
 // Permission strings are the real backend constants (from `permissions[]` on
 // GET /auth/me) -- usePermissions().can() checks against that real array.
-// viewer and reviewer share every permission gating these
-// items (sites.read, published.read, disputes.read, acceptance.read), so
-// there's no viewer/reviewer difference at the nav level -- only inside
-// Disputes/Acceptance, where reviewer-only actions (raise, comment,
-// inspect, accept, reject) are gated per-button. Support tickets stays
-// unguarded (tickets.raise isn't a door-key permission, both roles hold it
-// and so does nobody-else-relevant) -- same convention as before.
+// viewer and reviewer share every permission gating these items, so there is no
+// viewer/reviewer difference at the nav level -- only inside Disputes/Acceptance,
+// where reviewer-only actions (raise, comment, inspect, accept, reject) are gated
+// per button.
+//
+// Three items: the Uptime Registry, Performance and Requests. Performance holds
+// the overview, sites, reports and the published incident register as tabs;
+// Requests holds disputes, tickets and acceptance. Every old path (/sites,
+// /reports, /incident-register, /disputes, /support-tickets, /acceptance) still
+// opens its tab, and `matchPaths` keeps the right item highlighted there.
 export const CUSTOMER_NAV_GROUPS: NavGroup[] = [
   {
     label: 'Workspace',
@@ -31,45 +30,23 @@ export const CUSTOMER_NAV_GROUPS: NavGroup[] = [
         permission: 'registry.read',
       },
       {
-        label: 'Overview',
-        to: ROUTES.HOME,
-        icon: Squares2X2Icon,
+        label: 'Performance',
+        to: ROUTES.PERFORMANCE,
+        icon: ChartBarIcon,
+        matchPaths: [
+          ROUTES.HOME,
+          ROUTES.CUSTOMER_SITES,
+          ROUTES.CUSTOMER_REPORTS,
+          ROUTES.CUSTOMER_INCIDENTS,
+        ],
         permission: 'sites.read',
       },
       {
-        label: 'Sites',
-        to: ROUTES.CUSTOMER_SITES,
-        icon: SiteMastIcon,
-        permission: 'sites.read',
-      },
-      {
-        label: 'Incidents',
-        to: ROUTES.CUSTOMER_INCIDENTS,
-        icon: ExclamationTriangleIcon,
-        permission: 'published.read',
-      },
-      {
-        label: 'Disputes',
-        to: ROUTES.CUSTOMER_DISPUTES,
-        icon: ScaleIcon,
-        permission: 'disputes.read',
-      },
-      {
-        label: 'Acceptance',
-        to: ROUTES.CUSTOMER_ACCEPTANCE,
-        icon: SiteMastIcon,
-        permission: 'acceptance.read',
-      },
-      {
-        label: 'Support tickets',
-        to: ROUTES.CUSTOMER_TICKETS,
-        icon: TicketIcon,
-      },
-      {
-        label: 'Reports',
-        to: ROUTES.CUSTOMER_REPORTS,
-        icon: DocumentTextIcon,
-        permission: 'published.read',
+        label: 'Requests',
+        to: ROUTES.CUSTOMER_REQUESTS,
+        icon: ChatBubbleLeftRightIcon,
+        matchPaths: [ROUTES.CUSTOMER_DISPUTES, ROUTES.CUSTOMER_TICKETS, ROUTES.CUSTOMER_ACCEPTANCE],
+        permission: ['disputes.read', 'tickets.read', 'tickets.raise', 'acceptance.read'],
       },
     ],
   },

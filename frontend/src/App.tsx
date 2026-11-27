@@ -20,30 +20,34 @@ import { lazyNamed } from './utils'
 // it gets its own lazy group; RegistryLayout picks the customer or staff shell.
 const RegistryLayout = lazyNamed(() => import('./pages/registry/RegistryLayout'), 'RegistryLayout')
 const UptimeRegistry = lazyNamed(() => import('./pages/registry/UptimeRegistry'), 'UptimeRegistry')
+// Performance is one address for every role; the page picks the customer's or
+// the staff's tabs from what the person holds.
+const Performance = lazyNamed(() => import('./pages/registry/Performance'), 'Performance')
 
+// The customer portal is three places now: the registry, Performance (overview,
+// sites, reports, incident register) and Requests (disputes, tickets,
+// acceptance). The pages they hold are still the pages they were; every old
+// path opens the hub with that tab.
 const CustomerLayout = lazyNamed(() => import('./pages/customer/CustomerLayout'), 'CustomerLayout')
-const Overview = lazyNamed(() => import('./pages/customer/Overview'), 'Overview')
-const Sites = lazyNamed(() => import('./pages/customer/Sites'), 'Sites')
-const CustomerIncidents = lazyNamed(() => import('./pages/customer/Incidents'), 'Incidents')
-const Disputes = lazyNamed(() => import('./pages/customer/Disputes'), 'Disputes')
-const Acceptance = lazyNamed(() => import('./pages/customer/Acceptance'), 'Acceptance')
-const SupportTickets = lazyNamed(() => import('./pages/customer/SupportTickets'), 'SupportTickets')
-const Reports = lazyNamed(() => import('./pages/customer/Reports'), 'Reports')
+const CustomerPerformance = lazyNamed(
+  () => import('./pages/customer/CustomerPerformance'),
+  'CustomerPerformance'
+)
+const Requests = lazyNamed(() => import('./pages/customer/Requests'), 'Requests')
 
 const OpsLayout = lazyNamed(() => import('./pages/ops/OpsLayout'), 'OpsLayout')
-const OpsOverview = lazyNamed(() => import('./pages/ops/Overview'), 'Overview')
 const OpsUsers = lazyNamed(() => import('./pages/ops/Users'), 'Users')
-const OpsSites = lazyNamed(() => import('./pages/ops/Sites'), 'Sites')
-const OpsSiteAssignments = lazyNamed(() => import('./pages/ops/SiteAssignments'), 'SiteAssignments')
 const OpsApprovals = lazyNamed(() => import('./pages/ops/Approvals'), 'Approvals')
 const OpsAuditLog = lazyNamed(() => import('./pages/ops/AuditLog'), 'AuditLog')
-const OpsEmailLog = lazyNamed(() => import('./pages/ops/EmailLog'), 'EmailLog')
-const OpsSettings = lazyNamed(() => import('./pages/ops/Settings'), 'Settings')
-const Periods = lazyNamed(() => import('./pages/ops/Periods'), 'Periods')
+// The staff hubs: Sites, Settings, Customer requests and Performance each hold
+// the pages that used to have a sidebar entry of their own.
+const SitesHub = lazyNamed(() => import('./pages/ops/SitesHub'), 'SitesHub')
+const SettingsHub = lazyNamed(() => import('./pages/ops/SettingsHub'), 'SettingsHub')
+const CustomerRequests = lazyNamed(() => import('./pages/ops/CustomerRequests'), 'CustomerRequests')
+const StaffPerformance = lazyNamed(() => import('./pages/ops/Performance'), 'StaffPerformance')
+// Maintenance stays a page of its own too: a field reporter reaches it from the
+// site panel without holding anything the Performance hub asks for.
 const Maintenance = lazyNamed(() => import('./pages/ops/Maintenance'), 'Maintenance')
-const IssuedExports = lazyNamed(() => import('./pages/ops/IssuedExports'), 'IssuedExports')
-const CalculationRuns = lazyNamed(() => import('./pages/ops/CalculationRuns'), 'CalculationRuns')
-const AuditorOverview = lazyNamed(() => import('./pages/ops/AuditorOverview'), 'AuditorOverview')
 const ReporterOverview = lazyNamed(() => import('./pages/ops/ReporterOverview'), 'ReporterOverview')
 const MySites = lazyNamed(() => import('./pages/ops/MySites'), 'MySites')
 const DailyReports = lazyNamed(() => import('./pages/ops/DailyReports'), 'DailyReports')
@@ -52,23 +56,6 @@ const ReporterIncidents = lazyNamed(
   'ReporterIncidents'
 )
 const Corrections = lazyNamed(() => import('./pages/ops/Corrections'), 'Corrections')
-const SupervisorOverview = lazyNamed(
-  () => import('./pages/ops/SupervisorOverview'),
-  'SupervisorOverview'
-)
-const SupervisorSites = lazyNamed(() => import('./pages/ops/SupervisorSites'), 'SupervisorSites')
-const SupervisorIncidents = lazyNamed(
-  () => import('./pages/ops/SupervisorIncidents'),
-  'SupervisorIncidents'
-)
-const SupervisorDisputes = lazyNamed(
-  () => import('./pages/ops/SupervisorDisputes'),
-  'SupervisorDisputes'
-)
-const SupervisorTickets = lazyNamed(
-  () => import('./pages/ops/SupervisorTickets'),
-  'SupervisorTickets'
-)
 
 export function App() {
   return (
@@ -118,6 +105,7 @@ export function App() {
         >
           <Route path={ROUTES.UPTIME_REGISTRY} element={<UptimeRegistry />} />
           <Route path={ROUTES.UPTIME_REGISTRY_SITE_PATTERN} element={<UptimeRegistry />} />
+          <Route path={ROUTES.PERFORMANCE} element={<Performance />} />
         </Route>
 
         {/* published.read is the door key both viewer and
@@ -137,16 +125,19 @@ export function App() {
             </RequireAuth>
           }
         >
-          <Route path={ROUTES.HOME} element={<Overview />} />
-          <Route path={ROUTES.CUSTOMER_SITES} element={<Sites />} />
-          <Route path={ROUTES.SITE_DETAIL_PATTERN} element={<Sites />} />
-          <Route path={ROUTES.CUSTOMER_INCIDENTS} element={<CustomerIncidents />} />
-          <Route path={ROUTES.INCIDENT_DETAIL_PATTERN} element={<CustomerIncidents />} />
-          <Route path={ROUTES.CUSTOMER_DISPUTES} element={<Disputes />} />
-          <Route path={ROUTES.CUSTOMER_ACCEPTANCE} element={<Acceptance />} />
-          <Route path={ROUTES.CUSTOMER_TICKETS} element={<SupportTickets />} />
-          <Route path={ROUTES.TICKET_DETAIL_PATTERN} element={<SupportTickets />} />
-          <Route path={ROUTES.CUSTOMER_REPORTS} element={<Reports />} />
+          {/* Each of these paths is a tab of a hub: the tab named by the path is
+              the one that opens, and a path with an id opens that record. */}
+          <Route path={ROUTES.HOME} element={<CustomerPerformance />} />
+          <Route path={ROUTES.CUSTOMER_SITES} element={<CustomerPerformance />} />
+          <Route path={ROUTES.SITE_DETAIL_PATTERN} element={<CustomerPerformance />} />
+          <Route path={ROUTES.CUSTOMER_INCIDENTS} element={<CustomerPerformance />} />
+          <Route path={ROUTES.INCIDENT_DETAIL_PATTERN} element={<CustomerPerformance />} />
+          <Route path={ROUTES.CUSTOMER_REPORTS} element={<CustomerPerformance />} />
+          <Route path={ROUTES.CUSTOMER_REQUESTS} element={<Requests />} />
+          <Route path={ROUTES.CUSTOMER_DISPUTES} element={<Requests />} />
+          <Route path={ROUTES.CUSTOMER_ACCEPTANCE} element={<Requests />} />
+          <Route path={ROUTES.CUSTOMER_TICKETS} element={<Requests />} />
+          <Route path={ROUTES.TICKET_DETAIL_PATTERN} element={<Requests />} />
         </Route>
 
         <Route
@@ -160,18 +151,18 @@ export function App() {
             </RequireAuth>
           }
         >
-          <Route path={ROUTES.OPS_OVERVIEW} element={<OpsOverview />} />
+          <Route path={ROUTES.OPS_OVERVIEW} element={<StaffPerformance />} />
           <Route path={ROUTES.OPS_USERS} element={<OpsUsers />} />
-          <Route path={ROUTES.OPS_SITE_ASSIGNMENTS} element={<OpsSiteAssignments />} />
-          <Route path={ROUTES.OPS_SETTINGS} element={<OpsSettings />} />
+          <Route path={ROUTES.OPS_SITE_ASSIGNMENTS} element={<SitesHub />} />
+          <Route path={ROUTES.OPS_SETTINGS} element={<SettingsHub />} />
           {/* Gated here on users.manage like the rest of this block, not a
               new exports.create block: the backend's real check for
               /calculation-runs is exports.create AND Actor.AllSites AND NOT
               published.read, and only admin currently holds AllSites, so
               users.manage is the permission that actually matches who can
               use this page today (see opsNav.ts for the same note). */}
-          <Route path={ROUTES.OPS_CALCULATION_RUNS} element={<CalculationRuns />} />
-          <Route path={ROUTES.CALCULATION_RUN_DETAIL_PATTERN} element={<CalculationRuns />} />
+          <Route path={ROUTES.OPS_CALCULATION_RUNS} element={<StaffPerformance />} />
+          <Route path={ROUTES.CALCULATION_RUN_DETAIL_PATTERN} element={<StaffPerformance />} />
         </Route>
 
         {/* A separate block, not folded into the one above: auditor (sites.read,
@@ -188,7 +179,7 @@ export function App() {
             </RequireAuth>
           }
         >
-          <Route path={ROUTES.OPS_SITES} element={<OpsSites />} />
+          <Route path={ROUTES.OPS_SITES} element={<SitesHub />} />
         </Route>
 
         {/* A separate block, not folded into the one above: Approvals is the
@@ -226,7 +217,7 @@ export function App() {
             </RequireAuth>
           }
         >
-          <Route path={ROUTES.OPS_PERIODS} element={<Periods />} />
+          <Route path={ROUTES.OPS_PERIODS} element={<SettingsHub />} />
         </Route>
 
         {/* Another separate block: audit.read is the permission that
@@ -248,7 +239,7 @@ export function App() {
           }
         >
           <Route path={ROUTES.OPS_AUDIT_LOG} element={<OpsAuditLog />} />
-          <Route path={ROUTES.OPS_AUDITOR_OVERVIEW} element={<AuditorOverview />} />
+          <Route path={ROUTES.OPS_AUDITOR_OVERVIEW} element={<StaffPerformance />} />
         </Route>
 
         {/* notifications.read is its own permission too, admin-only today
@@ -266,7 +257,7 @@ export function App() {
             </RequireAuth>
           }
         >
-          <Route path={ROUTES.OPS_EMAIL_LOG} element={<OpsEmailLog />} />
+          <Route path={ROUTES.OPS_EMAIL_LOG} element={<SettingsHub />} />
         </Route>
 
         {/* A fifth, separate block: reports.create is the field reporter's
@@ -309,11 +300,30 @@ export function App() {
             </RequireAuth>
           }
         >
-          <Route path={ROUTES.OPS_SUPERVISOR_OVERVIEW} element={<SupervisorOverview />} />
-          <Route path={ROUTES.OPS_SUPERVISOR_SITES} element={<SupervisorSites />} />
-          <Route path={ROUTES.OPS_SUPERVISOR_INCIDENTS} element={<SupervisorIncidents />} />
-          <Route path={ROUTES.OPS_SUPERVISOR_DISPUTES} element={<SupervisorDisputes />} />
-          <Route path={ROUTES.OPS_SUPERVISOR_TICKETS} element={<SupervisorTickets />} />
+          <Route path={ROUTES.OPS_SUPERVISOR_OVERVIEW} element={<StaffPerformance />} />
+          <Route path={ROUTES.OPS_SUPERVISOR_SITES} element={<StaffPerformance />} />
+          <Route path={ROUTES.OPS_SUPERVISOR_INCIDENTS} element={<StaffPerformance />} />
+        </Route>
+
+        {/* Customer requests: disputes and tickets as two tabs, for the people who
+            work them (a supervisor) and the administrator who reads them. Its own
+            block because neither permission alone covers both, and the customer
+            roles hold disputes.read and tickets.read too and must not get in. The
+            old supervisor paths open the right tab. */}
+        <Route
+          element={
+            <RequireAuth>
+              <RequireRole permission={['reports.review', 'users.manage']}>
+                <Suspense fallback={<MainLoader />}>
+                  <OpsLayout />
+                </Suspense>
+              </RequireRole>
+            </RequireAuth>
+          }
+        >
+          <Route path={ROUTES.OPS_CUSTOMER_REQUESTS} element={<CustomerRequests />} />
+          <Route path={ROUTES.OPS_SUPERVISOR_DISPUTES} element={<CustomerRequests />} />
+          <Route path={ROUTES.OPS_SUPERVISOR_TICKETS} element={<CustomerRequests />} />
         </Route>
 
         {/* A seventh, separate block: maintenance.request is held by all
@@ -356,7 +366,7 @@ export function App() {
             </RequireAuth>
           }
         >
-          <Route path={ROUTES.OPS_ISSUED_EXPORTS} element={<IssuedExports />} />
+          <Route path={ROUTES.OPS_ISSUED_EXPORTS} element={<StaffPerformance />} />
         </Route>
 
         <Route path="*" element={<NotFound />} />

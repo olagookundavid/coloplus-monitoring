@@ -202,6 +202,7 @@ export interface RegistryOutageFilter {
   to: string
   siteId?: string
   status?: string
+  limit?: number
 }
 
 export interface DowntimeReason {

@@ -14,6 +14,10 @@ export const ROUTES = {
   // consolidation pass.
   UPTIME_REGISTRY: '/registry',
   UPTIME_REGISTRY_SITE_PATTERN: '/registry/:siteId',
+  // The hubs the consolidated sidebars point at. Every older path still opens
+  // (it renders the hub with that tab open), so bookmarks and emailed links work.
+  PERFORMANCE: '/performance',
+  CUSTOMER_REQUESTS: '/requests',
   CUSTOMER_SITES: '/sites',
   CUSTOMER_TICKETS: '/support-tickets',
   CUSTOMER_REPORTS: '/reports',
@@ -57,6 +61,8 @@ export const ROUTES = {
   OPS_SUPERVISOR_INCIDENTS: '/incident-management',
   OPS_SUPERVISOR_DISPUTES: '/dispute-management',
   OPS_SUPERVISOR_TICKETS: '/ticket-management',
+  // Disputes and tickets as one section for the staff who work them.
+  OPS_CUSTOMER_REQUESTS: '/customer-requests',
 } as const
 
 export function siteDetailPath(id: string): string {

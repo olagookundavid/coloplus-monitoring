@@ -191,3 +191,10 @@ export type {
   AlertRecipientPerson,
   AlertRecipients,
 } from './registry'
+export { APPROVAL_KINDS, APPROVAL_KIND_LABELS, APPROVAL_KIND_BADGES, APPROVAL_LIST_LIMIT } from './approval'
+export type { ApprovalItem, ApprovalKind, ApprovalsResult } from './approval'
+export {
+  DOWNTIME_COMPONENTS,
+  DOWNTIME_COMPONENT_LABELS,
+} from './downtimeReason'
+export type { DowntimeComponent, NewDowntimeReason, DowntimeReasonChange } from './downtimeReason'

@@ -91,12 +91,14 @@ export {
   createIncident,
   addIncidentUpdate,
   restoreIncident,
+  updateIncident,
   assignIncident,
   transitionIncident,
   publishIncident,
   fetchIncidentSummary,
 } from './reporterIncidents'
 export type {
+  UpdateIncidentInput,
   CreateIncidentInput,
   AssignIncidentInput,
   TransitionIncidentInput,
@@ -152,3 +154,9 @@ export {
   fetchAlertRecipients,
   updateAlertRecipients,
 } from './registry'
+export { fetchApprovals } from './approvals'
+export {
+  fetchAllDowntimeReasons,
+  createDowntimeReason,
+  updateDowntimeReason,
+} from './downtimeReasons'

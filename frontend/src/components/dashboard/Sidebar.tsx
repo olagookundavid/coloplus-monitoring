@@ -11,6 +11,7 @@ import { ROUTES } from '../../constants'
 import { usePermissions } from '../../hooks'
 import { Logo } from '../icons'
 import { ButtonLink } from '../ui'
+import { isNavItemActive } from './navActive'
 import type { NavGroup } from './navTypes'
 
 export interface SidebarOrgBadge {
@@ -98,7 +99,7 @@ export function Sidebar({ nav, portalLabel, orgBadge, supportCard }: SidebarProp
 
       <div className={`shrink-0 py-6 ${collapsed ? 'px-3' : 'px-6'}`}>
         <Link
-          to={ROUTES.HOME}
+          to={ROUTES.UPTIME_REGISTRY}
           className={`flex items-center ${collapsed ? 'justify-center' : 'gap-1.5'}`}
         >
           <Logo variant={collapsed ? 'mark' : 'full'} tone="black" className="h-7" />
@@ -127,7 +128,7 @@ export function Sidebar({ nav, portalLabel, orgBadge, supportCard }: SidebarProp
             )}
             <ul className="flex flex-col gap-1">
               {group.items.map((item) => {
-                const isActive = location.pathname === item.to
+                const isActive = isNavItemActive(item, location.pathname)
                 const Icon = item.icon
                 return (
                   <li key={item.to}>

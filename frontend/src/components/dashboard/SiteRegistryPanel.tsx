@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowPathIcon, LockClosedIcon } from '@heroicons/react/24/outline'
 
 import { ROUTES } from '../../constants'
@@ -31,6 +31,7 @@ import { RegistryStatusBadge } from './RegistryStatusBadge'
 import { ReportSourceBadge } from './ReportSourceBadge'
 import { RequestRegistryCorrectionDialog } from './RequestRegistryCorrectionDialog'
 import { SiteOperationsForm } from './SiteOperationsForm'
+import { SiteOutageCard } from './SiteOutageCard'
 import { ALERT_KINDS } from '../../types'
 
 export interface SiteRegistryPanelProps {
@@ -41,7 +42,7 @@ export interface SiteRegistryPanelProps {
   onOpenFuel: () => void
 }
 
-type PanelTab = 'days' | 'changes' | 'fuel' | 'settings'
+type PanelTab = 'days' | 'changes' | 'outage' | 'fuel' | 'settings'
 
 const DAYS_PER_PAGE = 7
 
@@ -224,7 +225,9 @@ export function SiteRegistryPanel({
   onOpenFuel,
 }: SiteRegistryPanelProps) {
   const permissions = usePermissions()
-  const [tab, setTab] = useState<PanelTab>('days')
+  // "?tab=outage" opens the outage tab straight away (the Approvals inbox links here).
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState<PanelTab>(searchParams.get('tab') === 'outage' ? 'outage' : 'days')
   const [dayCount, setDayCount] = useState(DAYS_PER_PAGE)
   const navigate = useNavigate()
   const fillMutation = useDraftReportFromRegistryMutation()
@@ -267,12 +270,16 @@ export function SiteRegistryPanel({
 
   const customerView = permissions.can('published.read')
   const canSeeFuel = permissions.can('fuel.read')
+  // The outage tab is for Coloplus staff who hold incident access; a customer
+  // (published.read, no incidents.read) never gets it.
+  const canSeeOutage = permissions.can('incidents.read')
   const canConfigure = permissions.can('sites.configure') || permissions.can('alerts.configure')
   const staffControls = site.generator !== undefined || site.grid !== undefined
 
   const tabs: { value: PanelTab; label: string }[] = [
     { value: 'days', label: 'Days' },
     { value: 'changes', label: waiting > 0 ? `Changes (${waiting} waiting)` : 'Changes' },
+    ...(canSeeOutage ? [{ value: 'outage' as const, label: 'Outage' }] : []),
     ...(canSeeFuel ? [{ value: 'fuel' as const, label: 'Fuel' }] : []),
     ...(canConfigure ? [{ value: 'settings' as const, label: 'Settings' }] : []),
   ]
@@ -418,6 +425,14 @@ export function SiteRegistryPanel({
             ) : (
               <RegistryChangeList siteName={site.siteName} events={events ?? []} />
             ))}
+
+          {activeTab === 'outage' && canSeeOutage && (
+            <SiteOutageCard
+              site={site}
+              canManage={permissions.can('incidents.manage')}
+              canRecord={permissions.can('incidents.create')}
+            />
+          )}
 
           {activeTab === 'fuel' && (
             <div className="flex flex-col gap-3">

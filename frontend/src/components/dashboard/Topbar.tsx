@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom'
 
 import { Logo } from '../icons'
 import { AccountMenu } from './AccountMenu'
+import { isNavItemActive } from './navActive'
 import type { NavGroup } from './navTypes'
 import { NotificationsMenu } from './NotificationsMenu'
 import { TopbarClock } from './TopbarClock'
@@ -19,8 +20,8 @@ export function Topbar({ nav, brandMark }: TopbarProps) {
   const location = useLocation()
   const activeItem = nav
     .flatMap((group) => group.items)
-    .find((item) => item.to === location.pathname)
-  const breadcrumbLabel = activeItem?.label ?? 'Overview'
+    .find((item) => isNavItemActive(item, location.pathname))
+  const breadcrumbLabel = activeItem?.label ?? 'Uptime Registry'
 
   return (
     <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-4 sm:px-6">

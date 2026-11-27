@@ -102,3 +102,13 @@ These are settings, not code. You may see different behaviour depending on them:
 - `MIDNIGHT_CARRY_OVER`: `assumed_outage_minutes` is always 0 when it is off.
 - `RETENTION_ENABLED`: on by default; emails older than 90 days lose their address and text. Off means they are only counted.
 - File storage (`R2_*`): attachments and kept export copies answer 503 / `stored: false` without it.
+
+## Sidebars and hubs (phase 3B status)
+Built: the consolidated sidebars (per role, by permission) and four tabbed hubs that hold the old pages unchanged. `TabbedPage` (components/dashboard) keeps the open tab in `?tab=`, hides tabs the person may not open, falls back to the first allowed tab or the registry, keeps opened tabs mounted so filters survive a switch (tabs that read an id from the path are mounted only while open), and sets `EmbeddedPageContext` so an embedded page's `DashboardPageHeader` drops its big title but keeps its sentence, actions and back link.
+- **Customer:** Uptime Registry, Performance (tabs Overview, Sites, Reports and exports, Incident register), Requests (Disputes, Tickets, Acceptance).
+- **Supervisor:** Uptime Registry, Approvals, Customer requests (Disputes, Tickets), Performance (Overview, Sites, Incidents, Exports, Maintenance).
+- **Administrator:** Uptime Registry, Approvals, Customer requests, Performance (Overview, Exports, Calculation runs, Maintenance), Sites (Directory, Assignments), Users, Audit log, Settings (Rules, Downtime reasons, Closed months, Email log).
+- **Auditor:** Uptime Registry, Performance (Overview, Reports, Exports if held, Maintenance), Audit log. **Reporter:** Uptime Registry, Reports (`/daily-reports`; My sites, Incidents, Corrections, Maintenance by their old routes and from the site panel).
+- Old paths still open: a hub renders with the tab the path names (`/support-tickets/:id`, `/sites/:id`, `/incident-register/:id`, `/calculation-runs/:id` keep opening that record). They are served by the hub rather than redirected because the pages inside navigate by those paths. Canonical new paths: `/performance`, `/requests` (customer), `/customer-requests` (staff), `/site-directory`, `/settings`.
+- New: the Downtime reasons tab (administrators) over `GET /downtime-reasons/all`, `POST /downtime-reasons`, `PATCH /downtime-reasons/:code`.
+- The mobile bottom bar uses the same visibility rules as the sidebar and shows a More menu past five entries.

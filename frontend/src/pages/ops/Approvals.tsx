@@ -5,7 +5,14 @@ import {
   ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline'
 
-import { DashboardPageHeader, ReportSourceBadge } from '../../components/dashboard'
+import {
+  DashboardPageHeader,
+  MaintenanceDecisionCard,
+  RegistryEntryDecisionCard,
+  ReportSourceBadge,
+  RestorationDecisionCard,
+  type DecisionOutcome,
+} from '../../components/dashboard'
 import { SkeletonDetailPane, SkeletonListItems } from '../../components/skeletons'
 import {
   AlertBanner,
@@ -13,6 +20,7 @@ import {
   CalculationDetails,
   ConfirmDialog,
   ConfirmSummary,
+  Select,
   StatusBadge,
   Tabs,
   Textarea,
@@ -21,18 +29,53 @@ import {
 import { useAuth } from '../../contexts'
 import {
   useAdminReports,
+  useApprovals,
   useApproveReportMutation,
   usePermissions,
+  useRefreshApprovals,
   useRejectReportMutation,
   useReportDetail,
 } from '../../hooks'
-import type { DailyReport, ReportDetail, ReportStatus } from '../../types'
+import { AuthApiError } from '../../services'
+import {
+  APPROVAL_KIND_BADGES,
+  APPROVAL_KIND_LABELS,
+  APPROVAL_KINDS,
+  APPROVAL_LIST_LIMIT,
+  type ApprovalItem,
+  type ApprovalKind,
+  type DailyReport,
+  type ReportDetail,
+  type ReportStatus,
+} from '../../types'
 import { formatAge, formatDateTimeWAT, nameOrId, toast } from '../../utils'
 
 const NO_REPORTS: DailyReport[] = []
+const NO_ITEMS: ApprovalItem[] = []
 
 type TypeFilter = 'all' | 'publication' | 'correction'
+type KindFilter = 'all' | ApprovalKind
 type PendingAction = { kind: 'approve' | 'reject'; report: DailyReport }
+
+// A report or a correction opens the report review below; every other kind has
+// its own decision card.
+function isReportKind(kind: ApprovalKind): boolean {
+  return kind === 'daily_report' || kind === 'report_correction'
+}
+
+// Which permission lets a person decide each kind. Only used so a tab for a kind
+// the person can decide shows even while nothing of that kind is waiting.
+const KIND_PERMISSION: Record<ApprovalKind, string> = {
+  daily_report: 'reports.review',
+  report_correction: 'reports.review',
+  registry_entry: 'registry.approve',
+  restoration: 'incidents.manage',
+  maintenance: 'maintenance.approve',
+}
+
+function itemKey(item: Pick<ApprovalItem, 'kind' | 'id'>): string {
+  return `${item.kind}:${item.id}`
+}
 
 // "Correction" has no separate backend workflow -- it's a report whose
 // supersedes_id is set (backend/internal/services/reports.go review()),
@@ -49,24 +92,55 @@ export function Approvals() {
   const { user } = useAuth()
   const { can } = usePermissions()
   const canReview = can('reports.review')
+  const refreshInbox = useRefreshApprovals()
 
-  const pendingQuery = useAdminReports('submitted')
+  const inboxQuery = useApprovals()
   const approvedQuery = useAdminReports('approved')
   const returnedQuery = useAdminReports('rejected')
 
   const [statusTab, setStatusTab] = useState<ReportStatus>('submitted')
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
+  const [kindFilter, setKindFilter] = useState<KindFilter>('all')
+  const [siteFilter, setSiteFilter] = useState('')
+  // History tabs pick a report by id; the inbox picks an item by kind and id.
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null)
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [comment, setComment] = useState('')
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null)
 
-  const activeQuery =
-    statusTab === 'submitted'
-      ? pendingQuery
-      : statusTab === 'approved'
-        ? approvedQuery
-        : returnedQuery
-  const reports = activeQuery.data?.reports ?? NO_REPORTS
+  const inboxMode = statusTab === 'submitted'
+  const items = inboxQuery.data?.items ?? NO_ITEMS
+  const inboxTotal = inboxQuery.data?.total ?? 0
+
+  const counts = useMemo(() => {
+    const out: Record<string, number> = {}
+    for (const item of items) out[item.kind] = (out[item.kind] ?? 0) + 1
+    return out
+  }, [items])
+  // A tab for each kind that has something waiting, or that this person decides.
+  const visibleKinds = APPROVAL_KINDS.filter((k) => (counts[k] ?? 0) > 0 || can(KIND_PERMISSION[k]))
+
+  const sites = useMemo(() => {
+    const seen = new Map<string, string>()
+    for (const item of items) seen.set(item.siteId, nameOrId(item.siteName, item.siteId))
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  }, [items])
+
+  const filteredItems = useMemo(
+    () =>
+      items.filter(
+        (item) =>
+          (kindFilter === 'all' || item.kind === kindFilter) &&
+          (!siteFilter || item.siteId === siteFilter)
+      ),
+    [items, kindFilter, siteFilter]
+  )
+  // An item someone else decided meanwhile drops out of the list on refresh; the
+  // detail pane then goes back to "select an item".
+  const selectedItem = inboxMode ? items.find((i) => itemKey(i) === selectedKey) : undefined
+
+  const historyQuery = statusTab === 'approved' ? approvedQuery : returnedQuery
+  const reports = !inboxMode ? (historyQuery.data?.reports ?? NO_REPORTS) : NO_REPORTS
 
   const filteredReports = useMemo(() => {
     if (typeFilter === 'all') return reports
@@ -77,6 +151,7 @@ export function Approvals() {
   function selectStatusTab(status: ReportStatus) {
     setStatusTab(status)
     setSelectedReportId(null)
+    setSelectedKey(null)
     setComment('')
   }
 
@@ -85,7 +160,19 @@ export function Approvals() {
     setComment('')
   }
 
-  const detailQuery = useReportDetail(selectedReportId)
+  function selectItem(item: ApprovalItem) {
+    setSelectedKey(itemKey(item))
+    setComment('')
+  }
+
+  // The report open in the review pane: from the inbox item, or the history list.
+  const activeReportId = inboxMode
+    ? selectedItem && isReportKind(selectedItem.kind)
+      ? selectedItem.id
+      : null
+    : selectedReportId
+
+  const detailQuery = useReportDetail(activeReportId)
   const detail = detailQuery.data
   const supersededQuery = useReportDetail(detail?.report.supersedesId)
   const superseded = detail && isCorrection(detail.report) ? supersededQuery.data : undefined
@@ -94,7 +181,9 @@ export function Approvals() {
   const rejectMutation = useRejectReportMutation()
   const mutationPending = approveMutation.isPending || rejectMutation.isPending
 
-  const isSelfSubmitted = Boolean(detail && user && detail.report.authorId === user.id)
+  const isSelfSubmitted = Boolean(
+    (detail && user && detail.report.authorId === user.id) || selectedItem?.canDecide === false
+  )
   const isPendingReport = detail?.report.status === 'submitted'
   const actionsEnabled = Boolean(detail) && isPendingReport && canReview && !isSelfSubmitted
   const trimmedComment = comment.trim()
@@ -110,8 +199,17 @@ export function Approvals() {
     setPendingAction({ kind: 'reject', report: detail.report })
   }
 
+  function afterDecision(outcome: DecisionOutcome) {
+    refreshInbox()
+    if (outcome !== 'failed') {
+      setSelectedKey(null)
+      setSelectedReportId(null)
+      setComment('')
+    }
+  }
+
   function handleConfirm() {
-    if (!pendingAction) return
+    if (!pendingAction || mutationPending) return
     const { kind, report } = pendingAction
     const onSettled = {
       onSuccess: () => {
@@ -121,18 +219,22 @@ export function Approvals() {
             : 'Returned to the reporter.'
         )
         setPendingAction(null)
-        setSelectedReportId(null)
-        setComment('')
+        afterDecision('done')
       },
       onError: (error: unknown) => {
+        const stale =
+          error instanceof AuthApiError && (error.status === 404 || error.status === 409)
         toast.error(
-          error instanceof Error
-            ? error.message
-            : kind === 'approve'
-              ? 'Could not approve this record.'
-              : 'Could not return this record.'
+          stale
+            ? 'Someone else already decided this record, or it changed. The list has been refreshed.'
+            : error instanceof Error
+              ? error.message
+              : kind === 'approve'
+                ? 'Could not approve this record.'
+                : 'Could not return this record.'
         )
         setPendingAction(null)
+        afterDecision(stale ? 'stale' : 'failed')
       },
     }
     if (kind === 'approve') {
@@ -142,39 +244,139 @@ export function Approvals() {
     }
   }
 
+  const selectedOther = selectedItem && !isReportKind(selectedItem.kind) ? selectedItem : undefined
+  const detailOpen = inboxMode ? Boolean(selectedItem) : Boolean(selectedReportId)
+
   return (
     <div className="flex flex-col gap-6">
       <DashboardPageHeader
         title="Approvals"
-        subtitle="Review publication and correction requests before they reach the customer."
+        subtitle="Everything that needs a second person's decision: reports, corrections, late registry entries, restorations and planned maintenance."
       />
 
       <Tabs<ReportStatus>
         aria-label="Filter by status"
         items={[
-          { value: 'submitted', label: `Pending (${pendingQuery.data?.total ?? 0})` },
-          { value: 'approved', label: `Approved (${approvedQuery.data?.total ?? 0})` },
-          { value: 'rejected', label: `Returned (${returnedQuery.data?.total ?? 0})` },
+          { value: 'submitted', label: `Waiting for a decision (${inboxTotal})` },
+          { value: 'approved', label: `Reports approved (${approvedQuery.data?.total ?? 0})` },
+          { value: 'rejected', label: `Reports returned (${returnedQuery.data?.total ?? 0})` },
         ]}
         value={statusTab}
         onChange={selectStatusTab}
       />
 
+      {inboxMode && inboxQuery.isError && (
+        <AlertBanner
+          tone="warning"
+          icon={ExclamationTriangleIcon}
+          title="Could not load what is waiting for you."
+          description="Try refreshing the page. Nothing has been decided."
+        />
+      )}
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <div className="flex min-w-0 flex-col gap-3 lg:col-span-2">
-          <Tabs<TypeFilter>
-            aria-label="Filter by type"
-            items={[
-              { value: 'all', label: 'All' },
-              { value: 'publication', label: 'Publication' },
-              { value: 'correction', label: 'Correction' },
-            ]}
-            value={typeFilter}
-            onChange={setTypeFilter}
-          />
+          {inboxMode ? (
+            <>
+              <Tabs<KindFilter>
+                aria-label="Filter by kind"
+                items={[
+                  { value: 'all', label: `All (${items.length})` },
+                  ...visibleKinds.map((k) => ({
+                    value: k as KindFilter,
+                    label: `${APPROVAL_KIND_LABELS[k]} (${counts[k] ?? 0})`,
+                  })),
+                ]}
+                value={kindFilter}
+                onChange={setKindFilter}
+              />
+              {sites.length > 1 && (
+                <Select
+                  value={siteFilter}
+                  onChange={(event) => setSiteFilter(event.target.value)}
+                  aria-label="Filter by site"
+                >
+                  <option value="">All sites</option>
+                  {sites.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {inboxTotal >= APPROVAL_LIST_LIMIT && (
+                <p className="text-xs text-text-muted">
+                  Showing the oldest {APPROVAL_LIST_LIMIT}. Decide some to see the rest.
+                </p>
+              )}
+            </>
+          ) : (
+            <Tabs<TypeFilter>
+              aria-label="Filter by type"
+              items={[
+                { value: 'all', label: 'All' },
+                { value: 'publication', label: 'Publication' },
+                { value: 'correction', label: 'Correction' },
+              ]}
+              value={typeFilter}
+              onChange={setTypeFilter}
+            />
+          )}
 
           <ul className="flex flex-col gap-2">
-            {activeQuery.isLoading ? (
+            {inboxMode ? (
+              inboxQuery.isLoading ? (
+                <SkeletonListItems count={5} />
+              ) : filteredItems.length === 0 ? (
+                <li className="rounded-lg border border-border bg-surface p-4 text-sm text-text-muted">
+                  {items.length === 0 ? (
+                    <>
+                      <span className="font-medium text-text">Nothing is waiting for you.</span> New
+                      requests from other people appear here.
+                    </>
+                  ) : (
+                    'Nothing matches this filter.'
+                  )}
+                </li>
+              ) : (
+                filteredItems.map((item) => {
+                  const selected = itemKey(item) === selectedKey
+                  return (
+                    <li key={itemKey(item)}>
+                      <button
+                        type="button"
+                        onClick={() => selectItem(item)}
+                        className={`min-h-11 w-full min-w-0 rounded-lg border p-4 text-left transition-colors ${
+                          selected
+                            ? 'border-primary bg-primary-soft'
+                            : 'border-border bg-surface hover:bg-surface-subtle'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <StatusBadge
+                              label={APPROVAL_KIND_BADGES[item.kind]}
+                              tone={item.kind === 'report_correction' ? 'warning' : 'info'}
+                            />
+                            {!item.canDecide && (
+                              <StatusBadge label="You made this" tone="neutral" />
+                            )}
+                          </span>
+                          <span className="shrink-0 text-xs text-text-muted">
+                            {formatAge(item.at)}
+                          </span>
+                        </div>
+                        <p className="mt-2 break-words font-medium text-text">{item.title}</p>
+                        <p className="break-words text-sm text-text-muted">
+                          {nameOrId(item.siteName, item.siteId)}
+                          {item.byName && <> · {item.byName}</>}
+                        </p>
+                      </button>
+                    </li>
+                  )
+                })
+              )
+            ) : historyQuery.isLoading ? (
               <SkeletonListItems count={5} />
             ) : filteredReports.length === 0 ? (
               <li className="rounded-lg border border-border bg-surface p-4 text-sm text-text-muted">
@@ -189,7 +391,7 @@ export function Approvals() {
                     <button
                       type="button"
                       onClick={() => selectReport(report.id)}
-                      className={`w-full min-w-0 rounded-lg border p-4 text-left transition-colors ${
+                      className={`min-h-11 w-full min-w-0 rounded-lg border p-4 text-left transition-colors ${
                         selected
                           ? 'border-primary bg-primary-soft'
                           : 'border-border bg-surface hover:bg-surface-subtle'
@@ -207,10 +409,10 @@ export function Approvals() {
                           {formatAge(report.submittedAt)}
                         </span>
                       </div>
-                      <p className="mt-2 truncate font-medium text-text">
+                      <p className="mt-2 break-words font-medium text-text">
                         {nameOrId(report.siteName, report.siteId)} · {report.reportDate}
                       </p>
-                      <p className="truncate text-sm text-text-muted">
+                      <p className="break-words text-sm text-text-muted">
                         {nameOrId(report.authorName, report.authorId)}
                       </p>
                     </button>
@@ -222,10 +424,34 @@ export function Approvals() {
         </div>
 
         <div className="min-w-0 lg:col-span-3">
-          {!selectedReportId ? (
+          {!detailOpen ? (
             <div className="flex min-h-48 flex-col items-center justify-center rounded-lg border border-dashed border-border p-8 text-center text-sm text-text-muted">
-              Select a request to review it.
+              {inboxMode
+                ? 'Select an item to look at it and decide.'
+                : 'Select a request to review it.'}
             </div>
+          ) : selectedOther?.kind === 'registry_entry' ? (
+            <RegistryEntryDecisionCard
+              key={itemKey(selectedOther)}
+              item={selectedOther}
+              onDecided={afterDecision}
+            />
+          ) : selectedOther?.kind === 'maintenance' ? (
+            <MaintenanceDecisionCard
+              key={itemKey(selectedOther)}
+              item={selectedOther}
+              onDecided={afterDecision}
+            />
+          ) : selectedOther?.kind === 'restoration' ? (
+            <RestorationDecisionCard key={itemKey(selectedOther)} item={selectedOther} />
+          ) : detailQuery.isError ? (
+            <AlertBanner
+              tone="warning"
+              icon={ExclamationTriangleIcon}
+              title="Could not open this report."
+              description="It may have been decided or removed. The list is refreshing."
+              action={{ label: 'Refresh', onClick: refreshInbox }}
+            />
           ) : detailQuery.isLoading || !detail ? (
             <SkeletonDetailPane />
           ) : (

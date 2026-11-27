@@ -32,8 +32,11 @@ interface IncidentDTO {
   next_update_due?: string
   overdue: boolean
   restored_at?: string
+  restored_by?: string
   restored_by_name?: string
+  restoration_target?: string
   verified_at?: string
+  verified_by?: string
   verified_by_name?: string
   closed_at?: string
   root_cause?: string
@@ -93,8 +96,11 @@ export function mapIncident(dto: IncidentDTO): ReporterIncident {
     nextUpdateDue: dto.next_update_due,
     overdue: dto.overdue,
     restoredAt: dto.restored_at,
+    restoredBy: dto.restored_by,
     restoredByName: dto.restored_by_name,
+    restorationTarget: dto.restoration_target,
     verifiedAt: dto.verified_at,
+    verifiedBy: dto.verified_by,
     verifiedByName: dto.verified_by_name,
     closedAt: dto.closed_at,
     rootCause: dto.root_cause,
@@ -180,6 +186,34 @@ export async function addIncidentUpdate(id: string, body: string): Promise<Incid
     return mapUpdate(data)
   } catch (error) {
     throw mapAxiosError(error, 'Could not add this update.')
+  }
+}
+
+export interface UpdateIncidentInput {
+  /** An internal note, or the words of a customer update. */
+  body?: string
+  /** Only after the incident is published to the customer. */
+  customerVisible?: boolean
+  /** Supervisors only: the plan. */
+  nextAction?: string
+  nextUpdateDue?: string
+  restorationTarget?: string
+}
+
+// POST /incidents/:id/updates carries notes, customer updates and the plan.
+// Reporters may add notes; the plan and customer updates need incident
+// management. Only declared fields are sent (decision 075).
+export async function updateIncident(id: string, input: UpdateIncidentInput): Promise<void> {
+  try {
+    await getApi().post(`/incidents/${id}/updates`, {
+      body: input.body,
+      customer_visible: input.customerVisible || undefined,
+      next_action: input.nextAction,
+      next_update_due: input.nextUpdateDue,
+      restoration_target: input.restorationTarget,
+    })
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not save this update.')
   }
 }
 

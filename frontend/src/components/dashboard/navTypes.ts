@@ -15,6 +15,10 @@ export interface NavItem {
       `permission`. */
   excludePermission?: string | string[]
   badge?: number
+  /** Other paths that belong under this item, so it stays highlighted there.
+      Each matches itself and anything beneath it ("/disputes" also covers
+      "/disputes/123"); "/" matches only itself. */
+  matchPaths?: string[]
 }
 
 export interface NavGroup {

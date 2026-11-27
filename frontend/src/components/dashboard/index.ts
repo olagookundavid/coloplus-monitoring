@@ -23,6 +23,10 @@ export type { TopbarProps } from './Topbar'
 export { TopbarClock } from './TopbarClock'
 export { AccountMenu } from './AccountMenu'
 export type { NavItem, NavGroup } from './navTypes'
+export { TabbedPage } from './TabbedPage'
+export type { TabbedPageProps, TabbedPageTab } from './TabbedPage'
+export { isNavItemActive, visibleNavItems } from './navActive'
+export { EmbeddedPageContext, useEmbeddedPage } from './embeddedPage'
 export { CUSTOMER_NAV_GROUPS } from './customerNav'
 export { OPS_NAV_GROUPS, buildOpsNavGroups } from './opsNav'
 export { StatCard } from './StatCard'
@@ -114,3 +118,12 @@ export { SiteRegistryPanel } from './SiteRegistryPanel'
 export type { SiteRegistryPanelProps } from './SiteRegistryPanel'
 export { buildRegistryBoardColumns } from './registryBoardColumns'
 export type { RegistryBoardColumnOptions } from './registryBoardColumns'
+export {
+  MaintenanceDecisionCard,
+  RegistryEntryDecisionCard,
+  RestorationDecisionCard,
+  SelfDecisionNotice,
+} from './ApprovalDecisionCards'
+export type { DecisionOutcome } from './ApprovalDecisionCards'
+export { SiteOutageCard } from './SiteOutageCard'
+export type { SiteOutageCardProps } from './SiteOutageCard'

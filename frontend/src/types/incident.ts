@@ -64,8 +64,11 @@ export interface ReporterIncident {
   nextUpdateDue?: string
   overdue: boolean
   restoredAt?: string
+  restoredBy?: string
   restoredByName?: string
+  restorationTarget?: string
   verifiedAt?: string
+  verifiedBy?: string
   verifiedByName?: string
   closedAt?: string
   rootCause?: string
