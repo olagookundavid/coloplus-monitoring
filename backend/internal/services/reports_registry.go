@@ -201,7 +201,9 @@ func outageMinutes(ivs []domain.PowerInterval) int {
 // refreshFromRegistry re-reads a registry draft's periods from the registry as
 // it stands now, keeping the notes. It runs inside the caller's transaction on a
 // report already locked and editable.
-func (s *ReportService) refreshFromRegistry(ctx context.Context, r domain.DailyReport, outageReason string) (domain.DailyReport, error) {
+// rowVersion is the version the caller last saw, so two people editing the
+// same draft cannot silently overwrite each other.
+func (s *ReportService) refreshFromRegistry(ctx context.Context, r domain.DailyReport, outageReason string, rowVersion int) (domain.DailyReport, error) {
 	site, err := s.sites.GetByID(ctx, r.SiteID)
 	if err != nil {
 		return r, err
@@ -224,7 +226,7 @@ func (s *ReportService) refreshFromRegistry(ctx context.Context, r domain.DailyR
 	case r.OutageReason == "":
 		r.OutageReason = day.OutageReason
 	}
-	return s.reports.SaveDraft(ctx, r, r.RowVersion)
+	return s.reports.SaveDraft(ctx, r, rowVersion)
 }
 
 // ChangedAfterApproval says whether the registry now disagrees with an approved

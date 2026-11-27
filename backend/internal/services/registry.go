@@ -2,7 +2,9 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -227,6 +229,9 @@ func (s *RegistryService) Record(ctx context.Context, actor domain.Actor, siteID
 			if err := s.afterActive(ctx, actor.UserID, site, &out, in.GeneratorRunning, reason); err != nil {
 				return err
 			}
+			if err := s.reconcileIncidents(ctx, actor.UserID, siteID); err != nil {
+				return err
+			}
 		}
 		if err := s.audit.RecordInTx(ctx, domain.AuditEvent{
 			ActorID: actor.UserID, Action: "registry.recorded", EntityType: "registry_entry", EntityID: ev.ID,
@@ -242,6 +247,13 @@ func (s *RegistryService) Record(ctx context.Context, actor domain.Actor, siteID
 		}
 		return nil
 	})
+	// Two copies of the same request at the same moment: the second one meets the
+	// first one's entry and must answer with it, not with a conflict.
+	if err != nil && in.ClientKey != "" && errors.Is(err, apperrors.ErrConflict) {
+		if prior, found, ferr := s.repo.FindByClientKey(ctx, actor.UserID, in.ClientKey); ferr == nil && found {
+			return RecordResult{Event: prior, IncidentID: prior.IncidentID, Pending: prior.State == domain.EventPending, Repeated: true}, nil
+		}
+	}
 	return out, err
 }
 
@@ -273,7 +285,7 @@ func (s *RegistryService) afterActive(ctx context.Context, byID string, site dom
 		}
 		inc, err := s.incidents.OpenFromRegistry(ctx, byID, IncidentInput{
 			SiteID: site.ID, Category: reason.IncidentCategory, Severity: domain.SeverityMajor, Impact: domain.ImpactOutage,
-			Title:       fmt.Sprintf("%s down: %s", site.Name, reason.Label),
+			Title:       incidentTitle(site.Name, reason.Label),
 			Description: ev.Note, StartedAt: ev.OccurredAt, DetectedAt: &detected,
 		})
 		if err != nil {
@@ -461,10 +473,18 @@ func (s *RegistryService) Void(ctx context.Context, actor domain.Actor, id, reas
 		} else if !ok {
 			return conflict("this entry was already changed")
 		}
-		if ev.IncidentID != "" {
-			note := fmt.Sprintf("The uptime registry entry (%s %s, %s) was voided: %s. Check this incident and close it if it was entered in error.",
-				ev.Track, strings.ToUpper(ev.Value), ev.OccurredAt.In(s.loc).Format("2 Jan 15:04"), reason)
+		if ev.IncidentID != "" && ev.State == domain.EventActive {
+			when := ev.OccurredAt.In(s.loc).Format("2 Jan 15:04")
+			note := fmt.Sprintf("The DOWN entry for %s that opened this incident was voided: %s. If the outage did not happen, record restoration and close the incident as entered in error; if it was entered again with another reason, that entry has its own incident.", when, reason)
+			if ev.Value == domain.StatusUp {
+				note = fmt.Sprintf("The UP entry for %s that recorded restoration on this incident was voided: %s. The restoration time here may now be wrong; check it against the registry and correct it if needed.", when, reason)
+			}
 			if err := s.incidents.NoteFromRegistry(ctx, actor.UserID, ev.IncidentID, note); err != nil {
+				return err
+			}
+		}
+		if ev.Track == domain.TrackStatus && ev.State == domain.EventActive {
+			if err := s.reconcileIncidents(ctx, actor.UserID, ev.SiteID); err != nil {
 				return err
 			}
 		}
@@ -531,6 +551,9 @@ func (s *RegistryService) Approve(ctx context.Context, actor domain.Actor, id, n
 			return err
 		}
 		if err := s.afterActive(ctx, ev.EnteredBy, site, &out, nil, domain.DowntimeReason{}); err != nil {
+			return err
+		}
+		if err := s.reconcileIncidents(ctx, ev.EnteredBy, ev.SiteID); err != nil {
 			return err
 		}
 		return s.audit.RecordInTx(ctx, domain.AuditEvent{
@@ -885,6 +908,18 @@ func (s *RegistryService) SaveReason(ctx context.Context, actor domain.Actor, in
 			return domain.DowntimeReason{}, invalid("choose the incident category this fault is filed under")
 		}
 		d.Code = reasonCode(d.Component, label)
+		// The same label twice is a duplicate; two labels that only start alike
+		// get a numbered code.
+		for n, base := 2, d.Code; ; n++ {
+			existing, err := s.repo.Reason(ctx, d.Code)
+			if err != nil {
+				break // free
+			}
+			if strings.EqualFold(existing.Label, label) && existing.Component == d.Component {
+				return domain.DowntimeReason{}, conflict("a reason with that label already exists")
+			}
+			d.Code = fmt.Sprintf("%s_%d", base, n)
+		}
 		d.Active = true
 	}
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
@@ -920,4 +955,60 @@ func reasonCode(component, label string) string {
 		code = strings.Trim(code[:40], "_")
 	}
 	return component + "_" + code
+}
+
+// incidentTitle names the incident a DOWN opens, within the incident title limit,
+// however long the site name or the reason label is.
+func incidentTitle(site, label string) string {
+	const max = 120
+	title := site + " down: " + label
+	if r := []rune(title); len(r) > max {
+		title = strings.TrimSpace(string(r[:max-1])) + "…"
+	}
+	return title
+}
+
+// reconcileIncidents keeps every outage incident in step with the record after
+// any change to a site's status entries: an incident whose DOWN entry is now
+// followed by an UP is restored at that UP's time, and the UP is linked to it.
+// This is what makes "void the DOWN and enter it again" safe: the incident the
+// new entry opens is restored by the UP already on record. Restoration that was
+// already recorded is never moved here; a voided UP leaves a note instead.
+func (s *RegistryService) reconcileIncidents(ctx context.Context, byID, siteID string) error {
+	events, err := s.repo.ActiveEvents(ctx, []string{siteID}, s.clock.Now().Add(-registryLookback))
+	if err != nil {
+		return err
+	}
+	var status []domain.RegistryEvent
+	for _, e := range events {
+		if e.Track == domain.TrackStatus && e.Counts() {
+			status = append(status, e)
+		}
+	}
+	sort.SliceStable(status, func(i, j int) bool {
+		if !status[i].OccurredAt.Equal(status[j].OccurredAt) {
+			return status[i].OccurredAt.Before(status[j].OccurredAt)
+		}
+		return status[i].Seq < status[j].Seq
+	})
+	for i, down := range status {
+		if down.Value != domain.StatusDown || down.IncidentID == "" {
+			continue
+		}
+		for _, next := range status[i+1:] {
+			if next.Value != domain.StatusUp {
+				continue
+			}
+			if err := s.incidents.RestoreFromRegistry(ctx, byID, down.IncidentID, next.OccurredAt); err != nil {
+				return err
+			}
+			if next.IncidentID == "" {
+				if err := s.repo.SetIncident(ctx, next.ID, down.IncidentID); err != nil {
+					return err
+				}
+			}
+			break
+		}
+	}
+	return nil
 }

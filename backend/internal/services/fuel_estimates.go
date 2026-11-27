@@ -101,7 +101,7 @@ func fuelEstimates(
 		}
 		sf := siteFuel{LastEntryID: last.ID, ThresholdLitres: ops[id].FuelThresholdLitres}
 		if _, onRegistry := events[id]; onRegistry {
-			sf.Estimate = domain.EstimateFuelFromRegistry(bySite[id], es, events[id], now)
+			sf.Estimate = domain.EstimateFuelFromRegistry(bySite[id], es, events[id], now, ops[id].RegistryStartedOn, hours[id], loc)
 		} else {
 			sf.Estimate = domain.EstimateFuel(bySite[id], es, hours[id], now, loc)
 		}

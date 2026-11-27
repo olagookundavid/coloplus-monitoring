@@ -211,8 +211,15 @@ func (s *ReportService) SaveDraft(ctx context.Context, actor domain.Actor, id st
 		// periods are re-read from the registry, never typed.
 		if r.Source == domain.SourceRegistry {
 			r.Notes = in.Notes
-			saved, err = s.refreshFromRegistry(ctx, r, in.OutageReason)
+			saved, err = s.refreshFromRegistry(ctx, r, in.OutageReason, rowVersion)
 			return err
+		}
+		// A hand-typed draft for a day the registry now covers (its start date was
+		// set or moved after the draft was made) cannot take typed periods any more.
+		if from, err := s.dayFromRegistry(ctx, r.SiteID, r.Date); err != nil {
+			return err
+		} else if from {
+			return conflict("%s", registryDayMessage)
 		}
 		site, err := s.sites.GetByID(ctx, r.SiteID)
 		if err != nil {
@@ -262,7 +269,7 @@ func (s *ReportService) Submit(ctx context.Context, actor domain.Actor, id, late
 		// What goes to the supervisor is the registry as it stands now, not as it
 		// stood when the draft was made.
 		if r.Source == domain.SourceRegistry {
-			if r, err = s.refreshFromRegistry(ctx, r, ""); err != nil {
+			if r, err = s.refreshFromRegistry(ctx, r, "", r.RowVersion); err != nil {
 				return err
 			}
 		}
@@ -428,7 +435,16 @@ func (s *ReportService) StartCorrection(ctx context.Context, actor domain.Actor,
 			AuthorID: actor.UserID, Notes: orig.Notes,
 			SupersedesID: orig.ID, CorrectionReason: reason, OutageReason: orig.OutageReason, Source: orig.Source,
 		}
-		if orig.Source == domain.SourceRegistry {
+		fromRegistry := orig.Source == domain.SourceRegistry
+		if !fromRegistry {
+			// A day the registry now covers is corrected from the registry too, even
+			// when its approved report was typed by hand before the start date was set.
+			if fromRegistry, err = s.dayFromRegistry(ctx, orig.SiteID, orig.Date); err != nil {
+				return err
+			}
+		}
+		if fromRegistry {
+			corrected.Source = domain.SourceRegistry
 			// A correction of a registry day is built from the registry as it
 			// stands now; the approved original stays as it was.
 			site, err := s.sites.GetByID(ctx, orig.SiteID)

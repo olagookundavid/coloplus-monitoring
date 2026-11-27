@@ -278,3 +278,47 @@ func TestRegistry_AdministratorKeepsTheReasonsList(t *testing.T) {
 	w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "up"}, w.reporter), 201)
 	w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "down", "reason_code": code}, w.reporter), 400)
 }
+
+// Regressions from the review of the registry: voiding a DOWN and entering it
+// again leaves no incident open for good, and the voided one no longer shows as
+// an outage; a long reason label still lets a site be marked down; a hand-typed
+// draft for a day the registry now covers cannot take typed periods.
+func TestRegistry_VoidAndReEnterLongLabelsAndHandEntryAfterTheStart(t *testing.T) {
+	w := newWorkflow(t)
+	ago := func(d time.Duration) string { return time.Now().Add(-d).UTC().Format(time.RFC3339) }
+	events := "/api/v1/sites/" + w.site + "/registry/events"
+
+	// A draft typed by hand for yesterday, before the registry covered yesterday...
+	id := w.draft(1)
+	_, at := w.reportDay(1)
+	// ...then a supervisor records an entry for yesterday, which starts the registry there.
+	w.expect(w.call("POST", events, map[string]any{"track": "grid", "value": "off", "occurred_at": at(10, 0)}, w.supervisor), 201)
+	w.expect(w.call("PUT", "/api/v1/daily-reports/"+id, map[string]any{
+		"row_version": 1, "notes": "typed", "outage_reason": "grid",
+		"intervals": []any{iv(at(0, 0), at(12, 0), "served", "grid"), iv(at(12, 0), at(13, 0), "outage", "")},
+	}, w.reporter), 409)
+
+	// DOWN at -3h, UP at -1h. Then the DOWN is voided and entered again with another reason.
+	down := w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "down", "occurred_at": ago(3 * time.Hour), "reason_code": "grid_outage"}, w.reporter), 201)
+	w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "up", "occurred_at": ago(time.Hour)}, w.reporter), 201)
+	w.expect(w.call("POST", "/api/v1/registry/events/"+down.str("event", "id")+"/void", map[string]any{"reason": "wrong fault chosen"}, w.reporter), 200)
+	again := w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "down", "occurred_at": ago(3 * time.Hour), "reason_code": "rect_tripped"}, w.reporter), 201)
+	second := again.str("incident", "id")
+	if second == "" || second == down.str("incident", "id") {
+		t.Fatalf("the re-entered DOWN should open its own incident: %s", again.Raw)
+	}
+	if st := w.expect(w.call("GET", "/api/v1/incidents/"+second, nil, w.supervisor), 200).str("incident", "status"); st != "restored" {
+		t.Fatalf("the UP already on record must restore the re-entered DOWN's incident, status = %s", st)
+	}
+	out := w.expect(w.call("GET", "/api/v1/registry/outages", nil, w.customer), 200)
+	if out.str("total") != "1" || out.list("outages")[0].(map[string]any)["incident_id"] != second {
+		t.Fatalf("only the standing outage should be listed: %s", out.Raw)
+	}
+
+	// A reason label at the limit and a long site name still give a valid incident title.
+	long := strings.TrimSpace(strings.Repeat("Very long fault description ", 5)[:119])
+	code := w.expect(w.call("POST", "/api/v1/downtime-reasons", map[string]any{"component": "other", "label": long, "incident_category": "other"}, w.admin), 201).str("code")
+	w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "up"}, w.reporter), 409) // already up
+	w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "down", "reason_code": code}, w.reporter), 201)
+
+}

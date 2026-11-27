@@ -302,7 +302,12 @@ func CompareReading(site Site, entries []FuelEntry, hoursByDay map[string]*float
 // taken a reading (the tank is taken to have been empty before it). It is an
 // estimate, never a meter reading. The generator reads as stopped until a
 // registry entry says it ran, so use that was never entered is not counted.
-func EstimateFuelFromRegistry(site Site, entries []FuelEntry, events []RegistryEvent, asOf time.Time) FuelEstimate {
+//
+// Time before startedOn (the site's first registry day; nil means the whole
+// period is on the registry) is counted the older way, from the generator hours
+// on approved reports, spread evenly over each day; a day with none is unknown,
+// so the level is then provisional and an upper bound.
+func EstimateFuelFromRegistry(site Site, entries []FuelEntry, events []RegistryEvent, asOf time.Time, startedOn *time.Time, hoursByDay map[string]*float64, loc *time.Location) FuelEstimate {
 	out := FuelEstimate{AsOf: asOf, Formula: FuelFormula, Version: FuelFormulaVersion, FromRegistry: true}
 	if site.ConsumptionLPH == nil {
 		out.Reason = "no fuel consumption rate has been agreed for this site yet"
@@ -341,17 +346,46 @@ func EstimateFuelFromRegistry(site Site, entries []FuelEntry, events []RegistryE
 
 	emptied := false
 	var minutes, litres float64
-	burn := func(from, to time.Time) {
-		if !to.After(from) {
-			return
-		}
-		m := GeneratorMinutes(events, from, to)
+	var start time.Time
+	if startedOn != nil {
+		start = time.Date(startedOn.Year(), startedOn.Month(), startedOn.Day(), 0, 0, 0, 0, loc)
+	}
+	unknownDays := map[string]bool{}
+	use := func(m float64) {
 		used := *site.ConsumptionLPH / 60 * m
 		minutes += m
 		litres += used
 		level -= used
 		if level < 0 {
 			level, emptied = 0, true
+		}
+	}
+	burn := func(from, to time.Time) {
+		if !to.After(from) {
+			return
+		}
+		// Before the registry: approved hours, spread over each local day.
+		for !start.IsZero() && from.Before(start) && from.Before(to) {
+			y, mo, d := from.In(loc).Date()
+			dayStart := time.Date(y, mo, d, 0, 0, 0, 0, loc)
+			dayEnd := dayStart.AddDate(0, 0, 1)
+			end := dayEnd
+			if end.After(to) {
+				end = to
+			}
+			if end.After(start) {
+				end = start
+			}
+			key := time.Date(y, mo, d, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
+			if h := hoursByDay[key]; h == nil {
+				unknownDays[key] = true
+			} else {
+				use(*h * 60 * end.Sub(from).Hours() / 24)
+			}
+			from = end
+		}
+		if to.After(from) {
+			use(GeneratorMinutes(events, from, to))
 		}
 	}
 	for _, e := range rest {
@@ -367,6 +401,8 @@ func EstimateFuelFromRegistry(site Site, entries []FuelEntry, events []RegistryE
 	level = math.Round(level*10) / 10
 	out.Available = true
 	out.Litres = &level
+	out.UnreportedDays = len(unknownDays)
+	out.Provisional = out.UnreportedDays > 0
 	out.EstimatedEmpty = emptied && level == 0
 	if site.TankCapacityLitres != nil && level > *site.TankCapacityLitres {
 		out.OverCapacity = true
@@ -383,7 +419,7 @@ func EstimateFuelFromRegistry(site Site, entries []FuelEntry, events []RegistryE
 // CompareReadingRegistry is CompareReading for a site whose generator is in the
 // registry: what the estimate expected just before the reading, from the
 // generator's running minutes.
-func CompareReadingRegistry(site Site, entries []FuelEntry, events []RegistryEvent, reading FuelEntry) *FuelVariance {
+func CompareReadingRegistry(site Site, entries []FuelEntry, events []RegistryEvent, reading FuelEntry, startedOn *time.Time, hoursByDay map[string]*float64, loc *time.Location) *FuelVariance {
 	if reading.Kind != FuelReading || reading.Voided() {
 		return nil
 	}
@@ -393,13 +429,13 @@ func CompareReadingRegistry(site Site, entries []FuelEntry, events []RegistryEve
 			before = append(before, e)
 		}
 	}
-	est := EstimateFuelFromRegistry(site, before, events, reading.OccurredAt)
+	est := EstimateFuelFromRegistry(site, before, events, reading.OccurredAt, startedOn, hoursByDay, loc)
 	if !est.Available || est.Litres == nil {
 		return nil
 	}
 	diff := math.Round((reading.Litres-*est.Litres)*10) / 10
 	limit := math.Max(fuelVarianceFloor, fuelVarianceShare*math.Max(reading.Litres, *est.Litres))
-	return &FuelVariance{EstimatedBefore: *est.Litres, Reading: reading.Litres, Difference: diff, ReviewWarning: math.Abs(diff) > limit}
+	return &FuelVariance{EstimatedBefore: *est.Litres, Reading: reading.Litres, Difference: diff, Provisional: est.Provisional, ReviewWarning: math.Abs(diff) > limit}
 }
 
 // LowAgainst reports whether the tank is low. A site with its own threshold in

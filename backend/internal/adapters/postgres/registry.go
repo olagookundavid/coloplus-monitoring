@@ -301,7 +301,8 @@ func (r *RegistryRepository) Outages(ctx context.Context, f ports.OutageFilter) 
 	}
 	from := `FROM incidents i JOIN LATERAL (
 	           SELECT coalesce(reason_code, '') AS reason_code FROM registry_events
-	            WHERE incident_id = i.id AND track = 'status' AND value = 'down' ORDER BY seq LIMIT 1) e ON TRUE `
+	            WHERE incident_id = i.id AND track = 'status' AND value = 'down' AND state = 'active'
+	            ORDER BY seq LIMIT 1) e ON TRUE `
 	ids := uuidsOnly(f.SiteIDs)
 	var total int
 	if err := r.db.q(ctx).QueryRow(ctx, `SELECT count(*) `+from+where, f.To.UTC(), f.From.UTC(), f.AllSites, ids).Scan(&total); err != nil {

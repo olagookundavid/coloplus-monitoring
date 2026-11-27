@@ -433,3 +433,138 @@ type VoltageReading struct {
 	RangeMin  float64
 	RangeMax  float64
 }
+
+// ReportSpan is a stretch of an approved report's day.
+type ReportSpan struct {
+	Value    string // StatusUp or StatusDown
+	From, To time.Time
+	// Assumed is set for time the report does not cover: up by default, never
+	// confirmed.
+	Assumed bool
+}
+
+// ReportDay lays an approved report's day out the way the registry lays out a
+// live one, for the customer's past days: reported served time is UP, reported
+// outage is DOWN, and time the report does not cover is UP but assumed. Declared
+// intervals do not count (only observed ones do).
+func ReportDay(intervals []PowerInterval, from, to time.Time) ([]ReportSpan, []RegistryHour, RegistryFigures) {
+	var obs []PowerInterval
+	for _, iv := range intervals {
+		if iv.Basis == BasisDeclared {
+			continue
+		}
+		if iv.Start.Before(from) {
+			iv.Start = from
+		}
+		if iv.End.After(to) {
+			iv.End = to
+		}
+		if iv.End.After(iv.Start) {
+			obs = append(obs, iv)
+		}
+	}
+	sort.SliceStable(obs, func(i, j int) bool { return obs[i].Start.Before(obs[j].Start) })
+
+	var spans []ReportSpan
+	add := func(sp ReportSpan) {
+		if !sp.To.After(sp.From) {
+			return
+		}
+		if n := len(spans); n > 0 && spans[n-1].Value == sp.Value && spans[n-1].Assumed == sp.Assumed && spans[n-1].To.Equal(sp.From) {
+			spans[n-1].To = sp.To
+			return
+		}
+		spans = append(spans, sp)
+	}
+	cursor := from
+	for _, iv := range obs {
+		if iv.Start.After(cursor) {
+			add(ReportSpan{Value: StatusUp, From: cursor, To: iv.Start, Assumed: true})
+		}
+		start := iv.Start
+		if start.Before(cursor) {
+			start = cursor
+		}
+		value := StatusUp
+		if iv.State == StateOutage {
+			value = StatusDown
+		}
+		add(ReportSpan{Value: value, From: start, To: iv.End})
+		if iv.End.After(cursor) {
+			cursor = iv.End
+		}
+	}
+	if to.After(cursor) {
+		add(ReportSpan{Value: StatusUp, From: cursor, To: to, Assumed: true})
+	}
+
+	f := RegistryFigures{}
+	if to.After(from) {
+		f.WindowMinutes = int(to.Sub(from) / time.Minute)
+	}
+	var down, restoredDown, assumed time.Duration
+	restored := 0
+	for _, sp := range spans {
+		d := sp.To.Sub(sp.From)
+		switch {
+		case sp.Value == StatusDown:
+			down += d
+			f.Outages++
+			if sp.To.Before(to) {
+				restoredDown += d
+				restored++
+			}
+		case sp.Assumed:
+			assumed += d
+		}
+	}
+	f.DowntimeMinutes = int(down / time.Minute)
+	f.AssumedMinutes = int(assumed / time.Minute)
+	if restored > 0 {
+		m := restoredDown.Minutes() / float64(restored)
+		f.MTTRMinutes = &m
+	}
+	if f.WindowMinutes > 0 {
+		a := 100 * float64(f.WindowMinutes-f.DowntimeMinutes) / float64(f.WindowMinutes)
+		f.AvailabilityPercent = &a
+	}
+
+	hours := make([]RegistryHour, 24)
+	for h := 0; h < 24; h++ {
+		hs := from.Add(time.Duration(h) * time.Hour)
+		he := hs.Add(time.Hour)
+		hours[h].Hour = h
+		if !hs.Before(to) {
+			continue
+		}
+		if he.After(to) {
+			he = to
+		}
+		var dm time.Duration
+		for _, sp := range spans {
+			if sp.Value != StatusDown {
+				continue
+			}
+			a, b := sp.From, sp.To
+			if a.Before(hs) {
+				a = hs
+			}
+			if b.After(he) {
+				b = he
+			}
+			if b.After(a) {
+				dm += b.Sub(a)
+			}
+		}
+		hours[h].DownMinutes = int(dm / time.Minute)
+		switch {
+		case dm == 0:
+			hours[h].Status = StatusUp
+		case dm >= he.Sub(hs):
+			hours[h].Status = StatusDown
+		default:
+			hours[h].Status = "mixed"
+		}
+	}
+	return spans, hours, f
+}

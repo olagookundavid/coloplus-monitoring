@@ -47,20 +47,29 @@ func (s *FuelService) WithRegistry(repo ports.RegistryRepository, registry *Regi
 	return s
 }
 
-// generatorEvents returns the site's generator entries when its use is worked
-// out from the registry, and whether it is. A site with no rate, or no registry
-// start date, is not.
-func (s *FuelService) generatorEvents(ctx context.Context, site domain.Site, entries []domain.FuelEntry) ([]domain.RegistryEvent, bool, error) {
+// registryFuel is what a registry site's estimate is worked out from: its
+// generator entries, its first registry day, and the approved hours for the days
+// before it.
+type registryFuel struct {
+	events  []domain.RegistryEvent
+	started *time.Time
+	hours   map[string]*float64
+}
+
+func (s *FuelService) registryBasis(ctx context.Context, site domain.Site, entries []domain.FuelEntry) (registryFuel, bool, error) {
+	var out registryFuel
 	if s.registry == nil || site.ConsumptionLPH == nil {
-		return nil, false, nil
+		return out, false, nil
 	}
 	ops, err := s.registry.Operations(ctx, []string{site.ID})
 	if err != nil {
-		return nil, false, err
+		return out, false, err
 	}
-	if o, ok := ops[site.ID]; !ok || o.RegistryStartedOn == nil {
-		return nil, false, nil
+	o, ok := ops[site.ID]
+	if !ok || o.RegistryStartedOn == nil {
+		return out, false, nil
 	}
+	out.started = o.RegistryStartedOn
 	now := s.clock.Now()
 	since := now
 	for _, e := range entries {
@@ -73,7 +82,7 @@ func (s *FuelService) generatorEvents(ctx context.Context, site domain.Site, ent
 	}
 	all, err := s.registry.ActiveEvents(ctx, []string{site.ID}, since)
 	if err != nil {
-		return nil, false, err
+		return out, false, err
 	}
 	var gen []domain.RegistryEvent
 	for _, e := range all {
@@ -81,7 +90,21 @@ func (s *FuelService) generatorEvents(ctx context.Context, site domain.Site, ent
 			gen = append(gen, e)
 		}
 	}
-	return gen, true, nil
+	out.events = gen
+	live := map[string][]domain.FuelEntry{}
+	for _, e := range entries {
+		if !e.Voided() {
+			live[site.ID] = append(live[site.ID], e)
+		}
+	}
+	if len(live) > 0 {
+		all, err := fuelHours(ctx, s.reports, live, now, s.loc)
+		if err != nil {
+			return out, false, err
+		}
+		out.hours = all[site.ID]
+	}
+	return out, true, nil
 }
 
 func NewFuelService(
@@ -186,10 +209,10 @@ func (s *FuelService) record(ctx context.Context, actor domain.Actor, siteID str
 		if err != nil {
 			return domain.FuelEntry{}, nil, err
 		}
-		if events, on, err := s.generatorEvents(ctx, site, prior); err != nil {
+		if basis, on, err := s.registryBasis(ctx, site, prior); err != nil {
 			return domain.FuelEntry{}, nil, err
 		} else if on {
-			variance = domain.CompareReadingRegistry(site, prior, events, e)
+			variance = domain.CompareReadingRegistry(site, prior, basis.events, e, basis.started, basis.hours, s.loc)
 		} else {
 			_, hours, err := s.estimateWithHours(ctx, site, prior)
 			if err != nil {
@@ -237,14 +260,14 @@ func (s *FuelService) Status(ctx context.Context, actor domain.Actor, siteID str
 	if err != nil {
 		return FuelView{}, err
 	}
-	events, onRegistry, err := s.generatorEvents(ctx, site, entries)
+	basis, onRegistry, err := s.registryBasis(ctx, site, entries)
 	if err != nil {
 		return FuelView{}, err
 	}
 	var est domain.FuelEstimate
 	var hours map[string]*float64
 	if onRegistry {
-		est = domain.EstimateFuelFromRegistry(site, entries, events, s.clock.Now())
+		est = domain.EstimateFuelFromRegistry(site, entries, basis.events, s.clock.Now(), basis.started, basis.hours, s.loc)
 	} else if est, hours, err = s.estimateWithHours(ctx, site, entries); err != nil {
 		return FuelView{}, err
 	}
@@ -258,7 +281,7 @@ func (s *FuelService) Status(ctx context.Context, actor domain.Actor, siteID str
 			n++
 			v := domain.CompareReading(site, entries, hours, e, s.loc)
 			if onRegistry {
-				v = domain.CompareReadingRegistry(site, entries, events, e)
+				v = domain.CompareReadingRegistry(site, entries, basis.events, e, basis.started, basis.hours, s.loc)
 			}
 			if v != nil {
 				view.Variances[e.ID] = v

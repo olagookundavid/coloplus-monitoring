@@ -203,7 +203,8 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 			}
 			if v, ok := voltage[site.ID]; ok {
 				bv := &BoardVoltage{Hour: v.HourStart}
-				if st.Value != domain.StatusDown {
+				// No reading while down, and none for an hour a later entry shows was down.
+				if st.Value != domain.StatusDown && !hourWasDown(ev, v.HourStart, v.HourStart.Add(time.Hour)) {
 					volts := v.Volts
 					bv.Volts = &volts
 				}
@@ -377,8 +378,16 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 				continue
 			}
 			day.Basis = "approved"
-			dayEvents = eventsFromReport(rep)
 			day.Report = &ReportRef{ID: rep.ID, Status: string(rep.Status), Source: string(rep.Source)}
+			// Drawn from what the report says: reported time is confirmed, the
+			// rest of the day is assumed.
+			spans, hours, figures := domain.ReportDay(rep.Intervals, dayStart, windowEnd)
+			day.Totals, day.Hours = &figures, hours
+			for _, sp := range spans {
+				day.Segments = append(day.Segments, DaySegment{Track: string(domain.TrackStatus), Value: sp.Value, From: sp.From, To: sp.To, Assumed: sp.Assumed})
+			}
+			out.Days = append(out.Days, day)
+			continue
 		} else if r, ok := live[ports.DayKey(siteID, utcDate)]; ok && staff {
 			day.Report = &ReportRef{ID: r.ID, Status: string(r.Status), Source: string(r.Source)}
 			if r.Status == domain.ReportApproved && r.Source == domain.SourceRegistry && s.reportSvc != nil {
@@ -392,6 +401,13 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 		day.Hours = domain.RegistryHours(dayEvents, dayStart, windowEnd)
 		if staff {
 			day.Volts = s.dayVoltage(volts, dayStart)
+			// A reading stored before a late DOWN entry is not shown for an hour
+			// that now reads down: there was no supply to read.
+			for h, cell := range day.Hours {
+				if cell.Status != domain.StatusUp && h < len(day.Volts) {
+					day.Volts[h] = nil
+				}
+			}
 		}
 		tracks := []domain.RegistryTrack{domain.TrackStatus}
 		if staff {
@@ -442,22 +458,6 @@ func firstStatusEntry(events []domain.RegistryEvent, from, to time.Time) *time.T
 		}
 	}
 	return first
-}
-
-// eventsFromReport turns an approved report's outage intervals into status
-// entries, so a customer's approved day is drawn by the same code as a live one.
-// Reported time with no outage is up; time nobody reported is assumed, as always.
-func eventsFromReport(r domain.DailyReport) []domain.RegistryEvent {
-	var out []domain.RegistryEvent
-	for _, iv := range r.Intervals {
-		if iv.State != domain.StateOutage || iv.Basis == domain.BasisDeclared {
-			continue
-		}
-		out = append(out,
-			domain.RegistryEvent{Track: domain.TrackStatus, Value: domain.StatusDown, OccurredAt: iv.Start, State: domain.EventActive},
-			domain.RegistryEvent{Track: domain.TrackStatus, Value: domain.StatusUp, OccurredAt: iv.End, State: domain.EventActive})
-	}
-	return out
 }
 
 // OutageFilterInput selects outages by day or period.
