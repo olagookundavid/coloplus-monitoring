@@ -100,3 +100,63 @@ func TestReportDay_UnreportedTimeIsAssumedReportedTimeIsNot(t *testing.T) {
 		t.Fatalf("hour 11 = %+v", hrs[11])
 	}
 }
+
+// An outage that spans midnight is split at midnight: each day counts the minutes
+// that fall in it, the restoration shows in the day it happened, and a value
+// carries across midnight with no entry of its own on the new day.
+func TestRegistryFigures_AnOutageAcrossMidnightIsSplitAndNothingIsInvented(t *testing.T) {
+	day1 := time.Date(2026, 11, 3, 0, 0, 0, 0, lagos)
+	day2, day3 := day1.AddDate(0, 0, 1), day1.AddDate(0, 0, 2)
+	down := regEvent(domain.TrackStatus, domain.StatusDown, day1.Add(23*time.Hour))
+	up := regEvent(domain.TrackStatus, domain.StatusUp, day2.Add(time.Hour))
+	events := []domain.RegistryEvent{down, up}
+
+	f1 := domain.RegistryDayFigures(events, day1, day2)
+	if f1.DowntimeMinutes != 60 || f1.Outages != 1 || f1.MTTRMinutes != nil || f1.AssumedMinutes != 23*60 {
+		t.Fatalf("day 1 = %+v (the outage is still open at midnight, so no MTTR yet; 23 h before it were never entered)", f1)
+	}
+	f2 := domain.RegistryDayFigures(events, day2, day3)
+	if f2.DowntimeMinutes != 60 || f2.Outages != 1 || f2.MTTRMinutes == nil || *f2.MTTRMinutes != 60 {
+		t.Fatalf("day 2 = %+v", f2)
+	}
+	// After the UP there is no entry for the rest of day 2, and none at all on day 3:
+	// day 3 is all assumed, never confirmed.
+	f3 := domain.RegistryDayFigures(events, day3, day3.AddDate(0, 0, 1))
+	if f3.DowntimeMinutes != 0 || f3.AssumedMinutes != 24*60 || *f3.AvailabilityPercent != 100 {
+		t.Fatalf("day 3 = %+v", f3)
+	}
+
+	// Pending, rejected and voided entries count for nothing.
+	for _, st := range []domain.EventState{domain.EventPending, domain.EventRejected, domain.EventVoided} {
+		d := down
+		d.State = st
+		if f := domain.RegistryDayFigures([]domain.RegistryEvent{d}, day1, day2); f.DowntimeMinutes != 0 {
+			t.Fatalf("a %s entry counted: %+v", st, f)
+		}
+	}
+
+	// An entry must change the track and must not make the next entry pointless.
+	if msg := domain.ConflictWith(events, domain.TrackStatus, domain.StatusDown, day1.Add(23*time.Hour+30*time.Minute), lagos); msg == "" {
+		t.Fatal("marking DOWN while already DOWN must be refused")
+	}
+	if msg := domain.ConflictWith(events, domain.TrackStatus, domain.StatusUp, day1.Add(10*time.Hour), lagos); msg == "" {
+		t.Fatal("marking UP when already UP must be refused")
+	}
+	if msg := domain.ConflictWith(events, domain.TrackStatus, domain.StatusDown, day1.Add(22*time.Hour), lagos); msg == "" {
+		t.Fatal("a DOWN earlier than the existing DOWN would make it pointless and must be refused")
+	}
+	if msg := domain.ConflictWith(events, domain.TrackStatus, domain.StatusUp, day2.Add(2*time.Hour), lagos); msg == "" {
+		t.Fatal("an UP after the UP must be refused")
+	}
+	if msg := domain.ConflictWith(events, domain.TrackStatus, domain.StatusDown, day2.Add(3*time.Hour), lagos); msg != "" {
+		t.Fatalf("a fresh DOWN after the UP is fine: %s", msg)
+	}
+
+	// The hourly cells split at the real minute, and hours that have not happened are empty.
+	cells := domain.RegistryHours([]domain.RegistryEvent{
+		regEvent(domain.TrackStatus, domain.StatusDown, day2.Add(30*time.Minute)),
+	}, day2, day2.Add(3*time.Hour))
+	if cells[0].Status != "mixed" || cells[0].DownMinutes != 30 || cells[1].Status != domain.StatusDown || cells[3].Status != "" {
+		t.Fatalf("cells = %+v", cells[:4])
+	}
+}

@@ -322,3 +322,38 @@ func TestRegistry_VoidAndReEnterLongLabelsAndHandEntryAfterTheStart(t *testing.T
 	w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "down", "reason_code": code}, w.reporter), 201)
 
 }
+
+// Bad input and bad timing never reach the record: a future time, an unknown or
+// missing reason, an overlong note, a reason on an UP, a suspended site, and a
+// customer trying to void or approve are all refused with plain answers.
+func TestRegistry_RefusesBadInputAndTheWrongPeople(t *testing.T) {
+	w := newWorkflow(t)
+	events := "/api/v1/sites/" + w.site + "/registry/events"
+	post := func(body map[string]any, tok string, want int) reply {
+		t.Helper()
+		return w.expect(w.call("POST", events, body, tok), want)
+	}
+	soon := time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339)
+	post(map[string]any{"track": "status", "value": "down", "reason_code": "grid_outage", "occurred_at": soon}, w.reporter, 400)
+	post(map[string]any{"track": "status", "value": "down", "reason_code": "no_such_fault"}, w.reporter, 400)
+	post(map[string]any{"track": "status", "value": "down"}, w.reporter, 400)
+	post(map[string]any{"track": "status", "value": "down", "reason_code": "other"}, w.reporter, 400) // "Other" needs a description
+	post(map[string]any{"track": "status", "value": "down", "reason_code": "grid_outage", "note": strings.Repeat("x", 1001)}, w.reporter, 400)
+	post(map[string]any{"track": "sideways", "value": "down"}, w.reporter, 400)
+	post(map[string]any{"track": "status", "value": "maybe"}, w.reporter, 400)
+	post(map[string]any{"track": "generator", "value": "running", "reason_code": "grid_outage"}, w.reporter, 400)
+
+	down := post(map[string]any{"track": "status", "value": "down", "reason_code": "grid_outage"}, w.reporter, 201)
+	id := down.str("event", "id")
+	w.expect(w.call("POST", "/api/v1/registry/events/"+id+"/void", map[string]any{"reason": "entered in error"}, w.customer), 403)
+	w.expect(w.call("POST", "/api/v1/registry/events/"+id+"/void", map[string]any{"reason": "x"}, w.reporter), 400) // a reason is required
+	w.expect(w.call("POST", "/api/v1/registry/events/"+id+"/approve", nil, w.customer), 403)
+	w.expect(w.call("POST", "/api/v1/registry/events/"+id+"/approve", nil, w.supervisor), 409)                               // it is not pending
+	w.expect(w.call("POST", "/api/v1/registry/events/"+id+"/void", map[string]any{"reason": "entered in error"}, w.ot), 404) // outside their sites
+	w.expect(w.call("POST", "/api/v1/registry/events/"+id+"/void", map[string]any{"reason": "entered in error"}, w.reporter), 200)
+	w.expect(w.call("POST", "/api/v1/registry/events/"+id+"/void", map[string]any{"reason": "entered in error"}, w.reporter), 409) // already voided
+
+	// A suspended site takes no entries.
+	w.exec(`UPDATE sites SET status = 'suspended' WHERE id = $1`, w.site)
+	post(map[string]any{"track": "status", "value": "down", "reason_code": "grid_outage"}, w.reporter, 400)
+}
