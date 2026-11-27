@@ -100,7 +100,16 @@ func toReportDTO(r domain.DailyReport, loc *time.Location) dto.ReportDTO {
 		ReviewerID: r.ReviewerID, ReviewComment: r.ReviewComment, SupersedesID: r.SupersedesID,
 		CorrectionReason: r.CorrectionReason, RowVersion: r.RowVersion, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		GeneratorHours: r.GeneratorHours, LateReason: r.LateReason, OutageReason: r.OutageReason,
+		Source: string(reportSource(r)),
 	}
+}
+
+// reportSource reads an unset source as manual.
+func reportSource(r domain.DailyReport) domain.ReportSource {
+	if r.Source == "" {
+		return domain.SourceManual
+	}
+	return r.Source
 }
 
 // toPublishedDTO is the customer view: approved facts, no internal commentary.
@@ -108,7 +117,7 @@ func toPublishedDTO(r domain.DailyReport, loc *time.Location) dto.PublishedRepor
 	return dto.PublishedReportDTO{
 		ID: r.ID, SiteID: r.SiteID, ReportDate: r.Date.Format("2006-01-02"), Revision: r.Revision,
 		Status: string(r.Status), Intervals: toIntervalDTOs(r.Intervals, loc), ApprovedAt: r.ReviewedAt,
-		GeneratorHours: r.GeneratorHours,
+		GeneratorHours: r.GeneratorHours, Source: string(reportSource(r)),
 	}
 }
 

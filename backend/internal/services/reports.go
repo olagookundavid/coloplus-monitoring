@@ -25,6 +25,10 @@ type ReportService struct {
 	periods ports.PeriodClosureRepository
 	// adjust adds planned maintenance and the midnight carry-over to the figures.
 	adjust *Adjustments
+	// registry and users, when set, let reports be drafted from the uptime
+	// registry (decision 077).
+	registry ports.RegistryRepository
+	users    ports.UserRepository
 }
 
 func NewReportService(
@@ -131,6 +135,12 @@ func (s *ReportService) CreateDraft(ctx context.Context, actor domain.Actor, sit
 	if err := s.ensureOpen(ctx, date); err != nil {
 		return domain.DailyReport{}, err
 	}
+	// From the site's registry start date the periods come from the registry.
+	if from, err := s.dayFromRegistry(ctx, siteID, date); err != nil {
+		return domain.DailyReport{}, err
+	} else if from {
+		return domain.DailyReport{}, conflict("%s", registryDayMessage)
+	}
 	intervals, hadOutage := s.resolveIntervals(site, date, in)
 	var problems []string
 	problems = append(problems, domain.ValidateIntervals(site, date, intervals, s.clock.Now(), s.loc)...)
@@ -190,11 +200,19 @@ func (s *ReportService) SaveDraft(ctx context.Context, actor domain.Actor, id st
 		if err != nil {
 			return err
 		}
-		if r.AuthorID != actor.UserID {
+		// Anyone who reports on the site may check a draft the registry made.
+		if r.AuthorID != actor.UserID && r.Source != domain.SourceRegistry {
 			return apperrors.ErrForbidden
 		}
 		if !r.Editable() {
 			return conflict("this report is %s and can no longer be edited", r.Status)
+		}
+		// A registry draft takes notes and the outage reason from the person; its
+		// periods are re-read from the registry, never typed.
+		if r.Source == domain.SourceRegistry {
+			r.Notes = in.Notes
+			saved, err = s.refreshFromRegistry(ctx, r, in.OutageReason)
+			return err
 		}
 		site, err := s.sites.GetByID(ctx, r.SiteID)
 		if err != nil {
@@ -230,7 +248,8 @@ func (s *ReportService) Submit(ctx context.Context, actor domain.Actor, id, late
 		if err != nil {
 			return err
 		}
-		if r.AuthorID != actor.UserID {
+		// Anyone who reports on the site may submit a draft the registry made.
+		if r.AuthorID != actor.UserID && r.Source != domain.SourceRegistry {
 			return apperrors.ErrForbidden
 		}
 		if r.Status == domain.ReportSubmitted {
@@ -239,6 +258,13 @@ func (s *ReportService) Submit(ctx context.Context, actor domain.Actor, id, late
 		}
 		if !r.Editable() {
 			return conflict("this report is %s and cannot be submitted", r.Status)
+		}
+		// What goes to the supervisor is the registry as it stands now, not as it
+		// stood when the draft was made.
+		if r.Source == domain.SourceRegistry {
+			if r, err = s.refreshFromRegistry(ctx, r, ""); err != nil {
+				return err
+			}
 		}
 		site, err := s.sites.GetByID(ctx, r.SiteID)
 		if err != nil {
@@ -397,16 +423,38 @@ func (s *ReportService) StartCorrection(ctx context.Context, actor domain.Actor,
 		if err != nil {
 			return err
 		}
-		intervals := make([]domain.PowerInterval, len(orig.Intervals))
-		for i, iv := range orig.Intervals {
-			iv.ID = ""
-			intervals[i] = iv
-		}
-		out, err = s.reports.Create(ctx, domain.DailyReport{
+		corrected := domain.DailyReport{
 			SiteID: orig.SiteID, Date: orig.Date, Revision: rev, Status: domain.ReportDraft,
-			AuthorID: actor.UserID, Notes: orig.Notes, Intervals: intervals,
-			SupersedesID: orig.ID, CorrectionReason: reason, OutageReason: orig.OutageReason,
-		})
+			AuthorID: actor.UserID, Notes: orig.Notes,
+			SupersedesID: orig.ID, CorrectionReason: reason, OutageReason: orig.OutageReason, Source: orig.Source,
+		}
+		if orig.Source == domain.SourceRegistry {
+			// A correction of a registry day is built from the registry as it
+			// stands now; the approved original stays as it was.
+			site, err := s.sites.GetByID(ctx, orig.SiteID)
+			if err != nil {
+				return err
+			}
+			day, err := s.deriveFromRegistry(ctx, site, orig.Date)
+			if err != nil {
+				return err
+			}
+			if len(day.Intervals) == 0 {
+				return invalid("nothing is recorded for this day")
+			}
+			hours := day.GeneratorHours
+			corrected.Intervals, corrected.GeneratorHours = day.Intervals, &hours
+			if day.OutageReason != "" {
+				corrected.OutageReason = day.OutageReason
+			}
+		} else {
+			corrected.Intervals = make([]domain.PowerInterval, len(orig.Intervals))
+			for i, iv := range orig.Intervals {
+				iv.ID = ""
+				corrected.Intervals[i] = iv
+			}
+		}
+		out, err = s.reports.Create(ctx, corrected)
 		if err != nil {
 			return err
 		}
