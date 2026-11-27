@@ -210,6 +210,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	directory := services.NewDirectoryService(postgres.NewDirectoryRepository(db), log)
 	dashboard := services.NewDashboardService(siteRepo, reportRepo, incidentRepo, fuelRepo, clock, loc, cfg.Dashboard.CacheTTL, cfg.Fuel.LowHours).WithSLA(sla).WithAdjustments(adjustments)
 	periodRepo := postgres.NewPeriodClosureRepository(db)
+	registryRepo := postgres.NewRegistryRepository(db)
 	exportService := services.NewExportService(siteRepo, reportRepo, disputeRepo, incidentRepo, txManager, audit, clock, loc).WithAcceptances(acceptanceRepo).WithSnapshots(postgres.NewIssuedExportRepository(db), objectStore).WithRuns(postgres.NewCalculationRunRepository(db)).WithSLA(sla).WithAdjustments(adjustments)
 	periods := services.NewPeriodService(periodRepo, exportService, txManager, audit, clock, loc, cfg.Periods.CloseGraceDays)
 	anomalies := services.NewAnomalyService(siteRepo, reportRepo, incidentRepo, userRepo, notifications, clock, loc, cfg.Mail.BaseURL)
@@ -353,6 +354,8 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Sites:         services.NewSiteService(siteRepo, txManager, audit),
 		Reports:       services.NewReportService(reportRepo, siteRepo, txManager, audit, clock, loc).WithPeriods(periodRepo).WithAdjustments(adjustments),
 		Incidents:     incidents,
+		Registry: services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, txManager, audit, clock, notifications, loc,
+			cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}),
 		Corrections:   corrections,
 		Disputes:      disputes,
 		Tickets:       tickets,

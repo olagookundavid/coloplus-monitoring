@@ -670,3 +670,73 @@ type MaintenanceRepository interface {
 	// the given time.
 	Overlapping(ctx context.Context, siteID string, start, end time.Time) (int, error)
 }
+
+// OutageRow is an outage incident that a registry entry opened, as the
+// registry lists it. The customer is shown it as it stands, without the notes.
+type OutageRow struct {
+	IncidentID string
+	Number     int64
+	SiteID     string
+	Category   domain.IncidentCategory
+	Severity   domain.Severity
+	Status     domain.IncidentStatus
+	Title      string
+	StartedAt  time.Time
+	RestoredAt *time.Time
+	OwnerID    string
+	ReasonCode string
+}
+
+// OutageFilter selects outages for a day or a period.
+type OutageFilter struct {
+	AllSites bool
+	SiteIDs  []string
+	From, To time.Time
+	Status   string // "open", "restored" or empty for all
+	Limit    int
+	Offset   int
+}
+
+// RegistryRepository keeps the uptime registry: its entries, the list of
+// downtime reasons, each site's operating values and who is told about alerts.
+type RegistryRepository interface {
+	// LockSite serialises writers on one site, so two people marking it down at
+	// the same moment cannot both succeed.
+	LockSite(ctx context.Context, siteID string) error
+	Insert(ctx context.Context, e domain.RegistryEvent) (domain.RegistryEvent, error)
+	// FindByClientKey returns the entry a retried request already made.
+	FindByClientKey(ctx context.Context, userID, key string) (domain.RegistryEvent, bool, error)
+	GetEvent(ctx context.Context, id string, forUpdate bool) (domain.RegistryEvent, error)
+	// ActiveEvents returns the entries that count for the given sites from since
+	// on, plus, for each site and track, the last one before since, so a value
+	// carries into the window.
+	ActiveEvents(ctx context.Context, siteIDs []string, since time.Time) ([]domain.RegistryEvent, error)
+	// SiteEvents returns every entry of a site, in any state, that happened in
+	// [from, to], newest first, for the change list.
+	SiteEvents(ctx context.Context, siteID string, from, to time.Time) ([]domain.RegistryEvent, error)
+	PendingCounts(ctx context.Context, siteIDs []string) (map[string]int, error)
+	// Decide moves a pending entry to active or rejected. It reports false when
+	// the entry was no longer pending.
+	Decide(ctx context.Context, id string, to domain.EventState, by, note string, at time.Time) (bool, error)
+	// Void marks an active entry voided. It reports false when it no longer counts.
+	Void(ctx context.Context, id, by, reason string, at time.Time) (bool, error)
+	SetIncident(ctx context.Context, id, incidentID string) error
+
+	Reasons(ctx context.Context, activeOnly bool) ([]domain.DowntimeReason, error)
+	Reason(ctx context.Context, code string) (domain.DowntimeReason, error)
+
+	Operations(ctx context.Context, siteIDs []string) (map[string]domain.SiteOperations, error)
+	SaveOperations(ctx context.Context, ops domain.SiteOperations, by string, at time.Time) error
+	// SetFuelRate writes the site's agreed litres per hour and tank size.
+	SetFuelRate(ctx context.Context, siteID string, lph, tankLitres *float64) error
+	// StartRegistry records the first day of registry reports unless one is set.
+	StartRegistry(ctx context.Context, siteID string, day time.Time) error
+
+	AlertRule(ctx context.Context, siteID string, kind domain.AlertKind) (domain.AlertRule, bool, error)
+	SaveAlertRule(ctx context.Context, rule domain.AlertRule, by string, at time.Time) error
+
+	Outages(ctx context.Context, f OutageFilter) ([]OutageRow, int, error)
+	// OpenIncidentFor returns the incident the site's current DOWN entry opened,
+	// when there is one that has not been restored.
+	OpenIncidentFor(ctx context.Context, siteID string) (string, error)
+}

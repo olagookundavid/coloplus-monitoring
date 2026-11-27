@@ -1,0 +1,538 @@
+package httpapi
+
+import (
+	"net/http"
+	"time"
+
+	"coloplus-backend/internal/domain"
+	"coloplus-backend/internal/dto"
+	"coloplus-backend/internal/services"
+
+	"github.com/gin-gonic/gin"
+)
+
+func (a *api) reasonDTO(r domain.DowntimeReason) dto.DowntimeReasonDTO {
+	return dto.DowntimeReasonDTO{
+		Code: r.Code, Component: r.Component, Subgroup: r.Subgroup, Label: r.Label, NeedsNote: r.NeedsNote,
+		IncidentCategory: string(r.IncidentCategory), Active: r.Active,
+	}
+}
+
+func boardReasonDTO(r *services.BoardReason) *dto.RegistryReasonDTO {
+	if r == nil {
+		return nil
+	}
+	out := &dto.RegistryReasonDTO{Code: r.Code, Component: r.Component, Subgroup: r.Subgroup, Label: r.Label, Note: r.Note}
+	if r.Code != "" {
+		out.Fault = r.Label
+	}
+	return out
+}
+
+func registryIncidentRef(id string) *dto.IncidentRefDTO {
+	if id == "" {
+		return nil
+	}
+	return &dto.IncidentRefDTO{ID: id}
+}
+
+func figuresDTO(f domain.RegistryFigures) dto.RegistryFiguresDTO {
+	return dto.RegistryFiguresDTO{
+		DowntimeMinutes: f.DowntimeMinutes, Outages: f.Outages, MttrMinutes: f.MTTRMinutes,
+		AvailabilityPercent: f.AvailabilityPercent, AssumedMinutes: f.AssumedMinutes,
+	}
+}
+
+func (a *api) registryEventDTO(e domain.RegistryEvent, reasons map[string]domain.DowntimeReason) dto.RegistryEventDTO {
+	state := string(e.State)
+	if e.State == domain.EventPending {
+		state = "pending_approval"
+	}
+	out := dto.RegistryEventDTO{
+		ID: e.ID, SiteID: e.SiteID, Track: string(e.Track), Value: e.Value,
+		OccurredAt: e.OccurredAt.In(a.loc), EnteredAt: e.EnteredAt.In(a.loc),
+		EnteredBy: e.EnteredBy, Note: e.Note, State: state, DecidedBy: e.DecidedBy, DecisionNote: e.DecisionNote,
+		VoidedBy: e.VoidedBy, VoidReason: e.VoidReason, IncidentID: e.IncidentID, Incident: registryIncidentRef(e.IncidentID),
+	}
+	if e.ReasonCode != "" {
+		out.Reason = boardReasonDTO(&services.BoardReason{
+			Code: e.ReasonCode, Component: reasons[e.ReasonCode].Component, Subgroup: reasons[e.ReasonCode].Subgroup,
+			Label: reasons[e.ReasonCode].Label,
+		})
+	}
+	return out
+}
+
+func trackString(t *services.TrackView) (*string, *time.Time) {
+	if t == nil {
+		return nil, nil
+	}
+	v := t.Value
+	return &v, t.Since
+}
+
+// downtimeReasons godoc
+//
+//	@Summary		Faults a site can be marked down for
+//	@Description	The two-level list shown in the Mark DOWN form: the component (grid, generator, rectifier, other), then the fault. needs_note means the person must also describe what happened. Retired reasons are left out.
+//	@Tags			registry
+//	@Produce		json
+//	@Success		200	{array}	dto.DowntimeReasonDTO
+//	@Router			/api/v1/downtime-reasons [get]
+func (a *api) downtimeReasons(c *gin.Context) {
+	list, err := a.registry.Reasons(c.Request.Context(), actorFrom(c))
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	out := make([]dto.DowntimeReasonDTO, len(list))
+	for i, r := range list {
+		out[i] = a.reasonDTO(r)
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// registryBoard godoc
+//
+//	@Summary		The uptime registry board
+//	@Description	Every site the person can see: up or down now, since when and why, the incident, generator and grid, and today's figures so far, with the sites that are down first. A status nobody entered today is marked assumed. The customer gets the status, the component and today's figures only: no generator, grid, fuel, voltage or names. Today is live and not yet approved.
+//	@Tags			registry
+//	@Produce		json
+//	@Param			region	query		string	false	"One region"
+//	@Success		200		{object}	dto.RegistryBoardResponse
+//	@Router			/api/v1/registry/board [get]
+func (a *api) registryBoard(c *gin.Context) {
+	b, err := a.registry.Board(c.Request.Context(), actorFrom(c), c.Query("region"))
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	out := dto.RegistryBoardResponse{
+		AsOf: b.AsOf.In(a.loc),
+		Summary: dto.RegistrySummaryDTO{
+			Up: b.Summary.Up, Down: b.Summary.Down, GeneratorsRunning: b.Summary.GeneratorsRunning,
+			LowFuel: b.Summary.LowFuel, DowntimeMinutesToday: b.Summary.DowntimeMinutesToday,
+		},
+		Sites: make([]dto.RegistryBoardSiteDTO, len(b.Sites)),
+	}
+	for i, r := range b.Sites {
+		basis := "entered"
+		if r.StatusAssumed {
+			basis = "assumed"
+		}
+		row := dto.RegistryBoardSiteDTO{
+			SiteID: r.Site.ID, SiteName: r.Site.Name, CustomerSiteCode: r.Site.CustomerSiteCode, State: r.Site.State,
+			Status: r.Status, StatusBasis: basis, Reason: boardReasonDTO(r.Reason), Incident: registryIncidentRef(r.IncidentID),
+			Today: figuresDTO(r.Today), Live: true, PendingEntries: r.Pending, CanChange: r.CanChange,
+		}
+		if r.StatusSince != nil {
+			since := r.StatusSince.In(a.loc)
+			row.StatusSince = &since
+		}
+		row.Generator, row.GeneratorSince = trackString(r.Generator)
+		row.Grid, row.GridSince = trackString(r.Grid)
+		out.Sites[i] = row
+	}
+	a.respondNamed(c, http.StatusOK, out)
+}
+
+// siteRegistry godoc
+//
+//	@Summary		A site's record, day by day
+//	@Description	Each local day, newest first: the status, generator and grid as stretches, the 24 hourly cells, the totals (downtime minutes, outages, MTTR, availability, assumed minutes) and the day's report. Staff also get the list of changes with who made each, when it happened and when it was entered. A customer sees today live and earlier days only from approved reports; a day without one reads awaiting_approval and shows nothing. Default is the last 7 days; at most 62.
+//	@Tags			registry
+//	@Produce		json
+//	@Param			id		path		string	true	"Site id"
+//	@Param			from	query		string	false	"First day, 2026-11-20"
+//	@Param			to		query		string	false	"Last day, 2026-11-26"
+//	@Success		200		{object}	dto.SiteRegistryResponse
+//	@Failure		404		{object}	dto.ErrorResponse
+//	@Router			/api/v1/sites/{id}/registry [get]
+func (a *api) siteRegistry(c *gin.Context) {
+	now := time.Now().In(a.loc)
+	to, from := now, now.AddDate(0, 0, -6)
+	if v := c.Query("to"); v != "" {
+		d, err := services.ParseDate(v)
+		if err != nil {
+			a.fail(c, err)
+			return
+		}
+		to, _ = domain.DayBounds(d, a.loc)
+		from = to.AddDate(0, 0, -6)
+	}
+	if v := c.Query("from"); v != "" {
+		d, err := services.ParseDate(v)
+		if err != nil {
+			a.fail(c, err)
+			return
+		}
+		from, _ = domain.DayBounds(d, a.loc)
+	}
+	actor := actorFrom(c)
+	res, err := a.registry.SiteDays(c.Request.Context(), actor, c.Param("id"), from, to)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	out := dto.SiteRegistryResponse{Days: make([]dto.RegistryDayDTO, len(res.Days))}
+	for i, d := range res.Days {
+		day := dto.RegistryDayDTO{
+			Date: d.Date.In(a.loc).Format("2006-01-02"), Basis: d.Basis,
+			Segments: make([]dto.RegistrySegmentDTO, len(d.Segments)), Hours: make([]dto.RegistryHourDTO, len(d.Hours)),
+		}
+		for j, s := range d.Segments {
+			day.Segments[j] = dto.RegistrySegmentDTO{
+				Track: s.Track, Value: s.Value, From: s.From.In(a.loc), To: s.To.In(a.loc), Assumed: s.Assumed,
+				Reason: boardReasonDTO(s.Reason), IncidentID: s.IncidentID,
+			}
+		}
+		staff := !actor.Can(domain.PermPublishedRead)
+		for j, h := range d.Hours {
+			day.Hours[j] = dto.RegistryHourDTO{Hour: h.Hour, Status: h.Status, DownMinutes: h.DownMinutes, Simulated: staff}
+		}
+		if d.Totals != nil {
+			f := figuresDTO(*d.Totals)
+			day.Totals = &f
+		}
+		if d.Report != nil {
+			day.Report = &dto.RegistryReportDTO{ID: d.Report.ID, Status: d.Report.Status, Source: d.Report.Source}
+		}
+		out.Days[i] = day
+	}
+	if len(res.Events) > 0 {
+		reasons, err := a.registry.ReasonIndex(c.Request.Context(), actor)
+		if err != nil {
+			a.fail(c, err)
+			return
+		}
+		out.Events = make([]dto.RegistryEventDTO, len(res.Events))
+		for i, e := range res.Events {
+			out.Events[i] = a.registryEventDTO(e, reasons)
+		}
+	}
+	a.respondNamed(c, http.StatusOK, out)
+}
+
+// recordRegistryEvent godoc
+//
+//	@Summary		Record a change on a site
+//	@Description	Marks a site UP or DOWN, or records the generator or grid changing. A DOWN entry needs a reason from GET /downtime-reasons (and a description when the reason asks for one); it opens the site's incident automatically, tells the people chosen for the site, and can record whether the generator is still running. An UP entry records restoration on that incident. occurred_at defaults to now; further back than the backdating window it is saved as pending_approval and a supervisor has to approve it before it counts. An entry must change the track: marking an UP site UP answers 409. Send a client_key so a retry returns the same entry (200 instead of 201).
+//	@Tags			registry
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		string						true	"Site id"
+//	@Param			body	body		dto.RegistryEventRequest	true	"The change"
+//	@Success		201		{object}	dto.RegistryRecordResponse
+//	@Failure		400		{object}	dto.ErrorResponse
+//	@Failure		409		{object}	dto.ErrorResponse
+//	@Router			/api/v1/sites/{id}/registry/events [post]
+func (a *api) recordRegistryEvent(c *gin.Context) {
+	var req dto.RegistryEventRequest
+	if err := bindJSON(c, &req); err != nil {
+		a.fail(c, err)
+		return
+	}
+	actor := actorFrom(c)
+	res, err := a.registry.Record(c.Request.Context(), actor, c.Param("id"), services.RecordInput{
+		Track: domain.RegistryTrack(req.Track), Value: req.Value, OccurredAt: req.OccurredAt, ReasonCode: req.ReasonCode,
+		Note: req.Note, GeneratorRunning: req.GeneratorRunning, ClientKey: req.ClientKey,
+	})
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	status := http.StatusCreated
+	if res.Repeated {
+		status = http.StatusOK
+	}
+	a.respondNamed(c, status, a.recordResponse(c, actor, res))
+}
+
+func (a *api) recordResponse(c *gin.Context, actor domain.Actor, res services.RecordResult) dto.RegistryRecordResponse {
+	reasons, _ := a.registry.ReasonIndex(c.Request.Context(), actor)
+	out := dto.RegistryRecordResponse{
+		Event: a.registryEventDTO(res.Event, reasons), Incident: registryIncidentRef(res.IncidentID),
+		Pending: res.Pending, Repeated: res.Repeated,
+	}
+	if res.Generator != nil {
+		g := a.registryEventDTO(*res.Generator, reasons)
+		out.GeneratorEvent = &g
+	}
+	return out
+}
+
+// voidRegistryEvent godoc
+//
+//	@Summary		Void a registry entry
+//	@Description	Takes a mistaken entry out of the record, with a reason; nothing is deleted or edited. The person who made it may void it unless it is older than the backdating window; a supervisor may void any. The incident it opened gets a note asking staff to check and close it.
+//	@Tags			registry
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		string						true	"Entry id"
+//	@Param			body	body		dto.RegistryDecisionRequest	true	"Why"
+//	@Success		200		{object}	dto.RegistryEventDTO
+//	@Failure		403		{object}	dto.ErrorResponse
+//	@Router			/api/v1/registry/events/{id}/void [post]
+func (a *api) voidRegistryEvent(c *gin.Context) {
+	a.decideRegistry(c, func(ctx *gin.Context, actor domain.Actor, id, reason string) (dto.RegistryEventDTO, error) {
+		ev, err := a.registry.Void(ctx.Request.Context(), actor, id, reason)
+		return a.registryEventDTO(ev, a.reasonsFor(ctx, actor)), err
+	})
+}
+
+// rejectRegistryEvent godoc
+//
+//	@Summary		Reject a late registry entry
+//	@Description	Turns a pending_approval entry down; the reason is required. Never the person who made it.
+//	@Tags			registry
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		string						true	"Entry id"
+//	@Param			body	body		dto.RegistryDecisionRequest	true	"Why"
+//	@Success		200		{object}	dto.RegistryEventDTO
+//	@Router			/api/v1/registry/events/{id}/reject [post]
+func (a *api) rejectRegistryEvent(c *gin.Context) {
+	a.decideRegistry(c, func(ctx *gin.Context, actor domain.Actor, id, reason string) (dto.RegistryEventDTO, error) {
+		ev, err := a.registry.Reject(ctx.Request.Context(), actor, id, reason)
+		return a.registryEventDTO(ev, a.reasonsFor(ctx, actor)), err
+	})
+}
+
+// approveRegistryEvent godoc
+//
+//	@Summary		Approve a late registry entry
+//	@Description	Lets a pending_approval entry count. A DOWN entry then opens its incident and sends its alert; an UP entry records restoration. Never the person who made it, and it has to still fit the record.
+//	@Tags			registry
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		string						true	"Entry id"
+//	@Param			body	body		dto.RegistryDecisionRequest	false	"Optional note"
+//	@Success		200		{object}	dto.RegistryRecordResponse
+//	@Router			/api/v1/registry/events/{id}/approve [post]
+func (a *api) approveRegistryEvent(c *gin.Context) {
+	var req dto.RegistryDecisionRequest
+	if err := bindOptionalJSON(c, &req); err != nil {
+		a.fail(c, err)
+		return
+	}
+	actor := actorFrom(c)
+	res, err := a.registry.Approve(c.Request.Context(), actor, c.Param("id"), req.Reason)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	a.respondNamed(c, http.StatusOK, a.recordResponse(c, actor, res))
+}
+
+func (a *api) reasonsFor(c *gin.Context, actor domain.Actor) map[string]domain.DowntimeReason {
+	r, _ := a.registry.ReasonIndex(c.Request.Context(), actor)
+	return r
+}
+
+func (a *api) decideRegistry(c *gin.Context, do func(*gin.Context, domain.Actor, string, string) (dto.RegistryEventDTO, error)) {
+	var req dto.RegistryDecisionRequest
+	if err := bindJSON(c, &req); err != nil {
+		a.fail(c, err)
+		return
+	}
+	out, err := do(c, actorFrom(c), c.Param("id"), req.Reason)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	a.respondNamed(c, http.StatusOK, out)
+}
+
+// registryOutages godoc
+//
+//	@Summary		Outages by day or period
+//	@Description	The outage incidents that DOWN entries opened, newest first, for a day or a period (default the last 7 days). Every one is listed; the customer sees status open or restored, the component and the times, and never the owner, severity or notes.
+//	@Tags			registry
+//	@Produce		json
+//	@Param			from	query		string	false	"First day, 2026-11-20"
+//	@Param			to		query		string	false	"Last day, 2026-11-26"
+//	@Param			site_id	query		string	false	"One site"
+//	@Param			status	query		string	false	"open or restored"
+//	@Param			limit	query		int		false	"Page size (default 50, max 200)"
+//	@Param			offset	query		int		false	"Offset"
+//	@Success		200		{object}	dto.RegistryOutagesResponse
+//	@Router			/api/v1/registry/outages [get]
+func (a *api) registryOutages(c *gin.Context) {
+	in := services.OutageFilterInput{SiteID: c.Query("site_id"), Status: c.Query("status"), Limit: intQuery(c, "limit"), Offset: intQuery(c, "offset")}
+	if v := c.Query("from"); v != "" {
+		d, err := services.ParseDate(v)
+		if err != nil {
+			a.fail(c, err)
+			return
+		}
+		in.From, _ = domain.DayBounds(d, a.loc)
+	}
+	if v := c.Query("to"); v != "" {
+		d, err := services.ParseDate(v)
+		if err != nil {
+			a.fail(c, err)
+			return
+		}
+		_, in.To = domain.DayBounds(d, a.loc)
+	}
+	actor := actorFrom(c)
+	rows, total, err := a.registry.Outages(c.Request.Context(), actor, in)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	staff := !actor.Can(domain.PermPublishedRead)
+	now := time.Now()
+	limit, offset := services.Page(in.Limit, in.Offset)
+	out := dto.RegistryOutagesResponse{Outages: make([]dto.RegistryOutageDTO, len(rows)), Total: total, Limit: limit, Offset: offset}
+	for i, r := range rows {
+		end := now
+		var restored *time.Time
+		if r.RestoredAt != nil {
+			t := r.RestoredAt.In(a.loc)
+			restored, end = &t, *r.RestoredAt
+		}
+		status := "open"
+		if restored != nil {
+			status = "restored"
+		}
+		row := dto.RegistryOutageDTO{
+			IncidentID: r.IncidentID, Incident: registryIncidentRef(r.IncidentID), SiteID: r.SiteID, Category: string(r.Category),
+			Status: status, StartedAt: r.StartedAt.In(a.loc), RestoredAt: restored,
+			DurationMinutes: int(end.Sub(r.StartedAt) / time.Minute), Reason: boardReasonDTO(r.Reason),
+		}
+		if staff {
+			row.Severity, row.Status, row.OwnerID = string(r.Severity), string(r.Status), r.OwnerID
+		}
+		out.Outages[i] = row
+	}
+	a.respondNamed(c, http.StatusOK, out)
+}
+
+func operationsDTO(v services.OperationsView) dto.SiteOperationsDTO {
+	out := dto.SiteOperationsDTO{
+		ConsumptionLPH: v.ConsumptionLPH, TankCapacityLitres: v.TankCapacityLitres,
+		FuelThresholdLitres: v.FuelThresholdLitres, VoltageMin: v.VoltageMin, VoltageMax: v.VoltageMax,
+	}
+	if v.RegistryStartedOn != nil {
+		d := v.RegistryStartedOn.Format("2006-01-02")
+		out.RegistryStartedOn = &d
+	}
+	return out
+}
+
+// siteOperations godoc
+//
+//	@Summary		A site's operating values
+//	@Description	Fuel use in litres per hour and tank size (from the site), the low-fuel threshold, the simulated voltage range, and the first day the site's reports come from the registry. For Coloplus staff.
+//	@Tags			registry
+//	@Produce		json
+//	@Param			id	path		string	true	"Site id"
+//	@Success		200	{object}	dto.SiteOperationsDTO
+//	@Router			/api/v1/sites/{id}/operations [get]
+func (a *api) siteOperations(c *gin.Context) {
+	v, err := a.registry.Operations(c.Request.Context(), actorFrom(c), c.Param("id"))
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, operationsDTO(v))
+}
+
+// saveSiteOperations godoc
+//
+//	@Summary		Set a site's operating values
+//	@Description	Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. Recorded in the audit log.
+//	@Tags			registry
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		string					true	"Site id"
+//	@Param			body	body		dto.SiteOperationsDTO	true	"Values"
+//	@Success		200		{object}	dto.SiteOperationsDTO
+//	@Router			/api/v1/sites/{id}/operations [put]
+func (a *api) saveSiteOperations(c *gin.Context) {
+	var req dto.SiteOperationsDTO
+	if err := bindJSON(c, &req); err != nil {
+		a.fail(c, err)
+		return
+	}
+	in := services.OperationsView{
+		ConsumptionLPH: req.ConsumptionLPH, TankCapacityLitres: req.TankCapacityLitres,
+		FuelThresholdLitres: req.FuelThresholdLitres, VoltageMin: req.VoltageMin, VoltageMax: req.VoltageMax,
+	}
+	if req.RegistryStartedOn != nil && *req.RegistryStartedOn != "" {
+		d, err := services.ParseDate(*req.RegistryStartedOn)
+		if err != nil {
+			a.fail(c, err)
+			return
+		}
+		in.RegistryStartedOn = &d
+	}
+	v, err := a.registry.SaveOperations(c.Request.Context(), actorFrom(c), c.Param("id"), in)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, operationsDTO(v))
+}
+
+func alertRuleDTO(v services.AlertRuleView) dto.AlertRuleDTO {
+	out := dto.AlertRuleDTO{
+		Kind: string(v.Rule.Kind), Mode: string(v.Rule.Mode), UserIDs: v.Rule.UserIDs, IsDefault: v.IsDefault,
+		Resolved: make([]dto.AlertPersonDTO, len(v.Resolved)),
+	}
+	if out.UserIDs == nil {
+		out.UserIDs = []string{}
+	}
+	for i, u := range v.Resolved {
+		out.Resolved[i] = dto.AlertPersonDTO{ID: u.ID, Name: u.FullName}
+	}
+	return out
+}
+
+// alertRule godoc
+//
+//	@Summary		Who is told about a kind of site alert
+//	@Description	kind is site_down, site_up or fuel_low. mode is supervisors, supervisors_and_reporters or selected (chosen people by name). A site nobody has configured uses the default (is_default true): supervisors for site_down and site_up, supervisors and reporters for fuel_low. resolved lists the people it comes to today.
+//	@Tags			registry
+//	@Produce		json
+//	@Param			id		path		string	true	"Site id"
+//	@Param			kind	path		string	true	"site_down, site_up or fuel_low"
+//	@Success		200		{object}	dto.AlertRuleDTO
+//	@Router			/api/v1/sites/{id}/alert-recipients/{kind} [get]
+func (a *api) alertRule(c *gin.Context) {
+	v, err := a.registry.AlertRule(c.Request.Context(), actorFrom(c), c.Param("id"), domain.AlertKind(c.Param("kind")))
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	a.respondNamed(c, http.StatusOK, alertRuleDTO(v))
+}
+
+// saveAlertRule godoc
+//
+//	@Summary		Choose who is told about a kind of site alert
+//	@Description	For supervisors on the site and administrators. Each site and each kind is independent. With mode selected, user_ids must be Coloplus staff assigned to the site. Recorded in the audit log.
+//	@Tags			registry
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		string					true	"Site id"
+//	@Param			kind	path		string					true	"site_down, site_up or fuel_low"
+//	@Param			body	body		dto.AlertRuleRequest	true	"Who"
+//	@Success		200		{object}	dto.AlertRuleDTO
+//	@Router			/api/v1/sites/{id}/alert-recipients/{kind} [put]
+func (a *api) saveAlertRule(c *gin.Context) {
+	var req dto.AlertRuleRequest
+	if err := bindJSON(c, &req); err != nil {
+		a.fail(c, err)
+		return
+	}
+	v, err := a.registry.SaveAlertRule(c.Request.Context(), actorFrom(c), c.Param("id"), domain.AlertRule{
+		Kind: domain.AlertKind(c.Param("kind")), Mode: domain.AlertMode(req.Mode), UserIDs: req.UserIDs,
+	})
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	a.respondNamed(c, http.StatusOK, alertRuleDTO(v))
+}

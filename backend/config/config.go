@@ -162,6 +162,9 @@ type Figures struct {
 	MaintenanceNoticeHours     int
 	MaintenanceMaxHours        int
 	MaintenanceMonthlyCapHours int
+	// RegistryBackdateHours is how far back a person may set the time something
+	// happened in the uptime registry; an older entry waits for a supervisor.
+	RegistryBackdateHours int
 }
 
 // Periods configures closing reporting months.
@@ -300,6 +303,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			MaintenanceNoticeHours:     r.integer("MAINTENANCE_NOTICE_HOURS", 48),
 			MaintenanceMaxHours:        r.integer("MAINTENANCE_MAX_HOURS", 8),
 			MaintenanceMonthlyCapHours: r.integer("MAINTENANCE_MONTHLY_CAP_HOURS", 12),
+			RegistryBackdateHours:      r.integer("REGISTRY_BACKDATE_HOURS", 6),
 		},
 		Periods:   Periods{CloseGraceDays: r.integer("PERIOD_CLOSE_GRACE_DAYS", 5)},
 		SLA:       SLA{TargetPercent: r.float("SLA_TARGET_PERCENT", 99.5), AtRiskPoints: r.float("SLA_AT_RISK_POINTS", 0.2)},
@@ -424,6 +428,9 @@ func (c Config) validate() []error {
 	if f := c.Figures; f.MaintenanceNoticeHours < 0 || f.MaintenanceNoticeHours > 720 || f.MaintenanceMaxHours < 1 || f.MaintenanceMaxHours > 24 ||
 		f.MonthlyCapOutOfRange() {
 		bad("MAINTENANCE_NOTICE_HOURS must be 0 to 720, MAINTENANCE_MAX_HOURS 1 to 24 and MAINTENANCE_MONTHLY_CAP_HOURS 1 to 720 (and at least the maximum)")
+	}
+	if c.Figures.RegistryBackdateHours < 1 || c.Figures.RegistryBackdateHours > 72 {
+		bad("REGISTRY_BACKDATE_HOURS must be 1 to 72")
 	}
 	if c.Response.DisputeHours < 0 || c.Response.DisputeHours > 24*60 || c.Response.AcceptanceEscalateDays < 0 || c.Response.AcceptanceEscalateDays > 365 {
 		bad("DISPUTE_RESPONSE_HOURS must be 0 to 1440 and ACCEPTANCE_ESCALATE_DAYS 0 to 365 (0 turns the alert off)")

@@ -184,6 +184,7 @@ func newStack(t *testing.T) *stack {
 	tickets := services.NewTicketService(ticketRepo, incidentRepo, siteRepo, userRepo, tx, audit, clock, notifications, "https://app.test")
 	store := newFakeStore()
 	periodRepo := postgres.NewPeriodClosureRepository(db)
+	registryRepo := postgres.NewRegistryRepository(db)
 	exportService := services.NewExportService(siteRepo, reportRepo, disputeRepo, incidentRepo, tx, audit, clock, loc).WithAcceptances(acceptanceRepo).WithSnapshots(postgres.NewIssuedExportRepository(db), store).WithRuns(postgres.NewCalculationRunRepository(db)).WithAdjustments(adjustments)
 	periods := services.NewPeriodService(periodRepo, exportService, tx, audit, clock, loc, 5)
 	attachments := services.NewAttachmentService(attachmentRepo, store, ticketRepo, incidentRepo, disputeRepo, acceptanceRepo,
@@ -220,8 +221,10 @@ func newStack(t *testing.T) *stack {
 		Exports:       exportService,
 		Periods:       periods,
 		Dashboard:     dashboard,
-		Directory:     directory,
-		Digest:        digest,
+		Registry: services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, tx, audit, clock, notifications, loc,
+			"https://app.test", domain.RegistryRules{BackdateWindow: 6 * time.Hour}),
+		Directory: directory,
+		Digest:    digest,
 	})
 	return &stack{t: t, handler: handler, pool: pool, users: userRepo, hasher: hasher, loc: loc, batcher: batcher,
 		box: box, authenticator: map[string]string{},

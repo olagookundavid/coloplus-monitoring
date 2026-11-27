@@ -58,6 +58,7 @@ type Deps struct {
 	SiteOverviews *services.SiteOverviewService
 	Exports       *services.ExportService
 	Dashboard     *services.DashboardService
+	Registry      *services.RegistryService
 	// Directory names the users and sites a response mentions. Optional.
 	Directory *services.DirectoryService
 }
@@ -89,6 +90,7 @@ type api struct {
 	siteOverviews *services.SiteOverviewService
 	exports       *services.ExportService
 	dashboard     *services.DashboardService
+	registry      *services.RegistryService
 	directory     *services.DirectoryService
 }
 
@@ -128,7 +130,7 @@ func NewRouter(d Deps) *gin.Engine {
 
 	h := &api{
 		log: d.Log, cookie: d.Cookie, loc: d.Loc, clock: clock{d.Now},
-		auth: d.Auth, accounts: d.Accounts, notifications: d.Notifications, users: d.Users, sites: d.Sites, reports: d.Reports, incidents: d.Incidents, corrections: d.Corrections, disputes: d.Disputes, tickets: d.Tickets, attachments: d.Attachments, fuel: d.Fuel, alerts: d.Alerts, digest: d.Digest, periods: d.Periods, maintenance: d.Maintenance, audit: d.Audit, acceptance: d.Acceptance, siteOverviews: d.SiteOverviews, exports: d.Exports, dashboard: d.Dashboard, directory: d.Directory,
+		auth: d.Auth, accounts: d.Accounts, notifications: d.Notifications, users: d.Users, sites: d.Sites, reports: d.Reports, incidents: d.Incidents, corrections: d.Corrections, disputes: d.Disputes, tickets: d.Tickets, attachments: d.Attachments, fuel: d.Fuel, alerts: d.Alerts, digest: d.Digest, periods: d.Periods, maintenance: d.Maintenance, audit: d.Audit, acceptance: d.Acceptance, siteOverviews: d.SiteOverviews, exports: d.Exports, dashboard: d.Dashboard, registry: d.Registry, directory: d.Directory,
 	}
 
 	v1 := r.Group("/api/v1", limitBody(), jsonWrites())
@@ -215,6 +217,18 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.GET("/alerts", h.listAlerts)
 	authed.POST("/alerts/acknowledge-all", h.acknowledgeAllAlerts)
 	authed.POST("/alerts/:id/acknowledge", h.acknowledgeAlert)
+	authed.GET("/registry/board", h.registryBoard)
+	authed.GET("/registry/outages", h.registryOutages)
+	authed.GET("/downtime-reasons", h.downtimeReasons)
+	authed.GET("/sites/:id/registry", h.siteRegistry)
+	authed.POST("/sites/:id/registry/events", h.recordRegistryEvent)
+	authed.POST("/registry/events/:id/void", h.voidRegistryEvent)
+	authed.POST("/registry/events/:id/approve", h.approveRegistryEvent)
+	authed.POST("/registry/events/:id/reject", h.rejectRegistryEvent)
+	authed.GET("/sites/:id/operations", h.siteOperations)
+	authed.PUT("/sites/:id/operations", h.saveSiteOperations)
+	authed.GET("/sites/:id/alert-recipients/:kind", h.alertRule)
+	authed.PUT("/sites/:id/alert-recipients/:kind", h.saveAlertRule)
 	authed.POST("/sites/:id/maintenance", h.requestMaintenance)
 	authed.GET("/maintenance", h.listMaintenance)
 	authed.POST("/maintenance/:id/approve", h.approveMaintenance)

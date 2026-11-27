@@ -524,3 +524,50 @@ func appendUnique(users []domain.User, u domain.User) []domain.User {
 	}
 	return append(users, u)
 }
+
+// registryActor lets the uptime registry act for the person who made an entry.
+// The registry has already checked that they may record at this site, so the
+// incident steps it takes run with exactly the two rights they need, whatever the
+// person's role (an administrator can mark a site down without holding
+// incidents.create).
+func registryActor(byID string) domain.Actor {
+	return domain.Actor{
+		UserID: byID, AllSites: true,
+		Permissions: map[domain.Permission]struct{}{
+			domain.PermIncidentsCreate: {}, domain.PermIncidentsRead: {},
+		},
+	}
+}
+
+// OpenFromRegistry opens the incident that a DOWN entry stands for. It is the
+// same record, with the same rules, as one reported by hand.
+func (s *IncidentService) OpenFromRegistry(ctx context.Context, byID string, in IncidentInput) (domain.Incident, error) {
+	return s.Report(ctx, registryActor(byID), in)
+}
+
+// RestoreFromRegistry records restoration on the incident a DOWN entry opened,
+// when the matching UP entry is made. An incident that is already restored or
+// further on is left as it is. Verification stays a separate act by someone else.
+func (s *IncidentService) RestoreFromRegistry(ctx context.Context, byID, incidentID string, at time.Time) error {
+	i, err := s.incidents.GetByID(ctx, incidentID, false)
+	if err != nil {
+		return err
+	}
+	if !i.CanMoveTo(domain.IncidentRestored) {
+		return nil
+	}
+	if at.Before(i.StartedAt) {
+		at = i.StartedAt
+	}
+	_, err = s.Transition(ctx, registryActor(byID), incidentID, domain.Transition{
+		To: domain.IncidentRestored, At: &at, Note: "Site marked UP in the uptime registry",
+	})
+	return err
+}
+
+// NoteFromRegistry adds a staff note to an incident, for example when the
+// registry entry behind it is voided.
+func (s *IncidentService) NoteFromRegistry(ctx context.Context, byID, incidentID, body string) error {
+	_, err := s.AddUpdate(ctx, registryActor(byID), incidentID, IncidentUpdateInput{Body: body})
+	return err
+}

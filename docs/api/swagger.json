@@ -1595,6 +1595,29 @@
                 }
             }
         },
+        "/api/v1/downtime-reasons": {
+            "get": {
+                "description": "The two-level list shown in the Mark DOWN form: the component (grid, generator, rectifier, other), then the fault. needs_note means the person must also describe what happened. Retired reasons are left out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Faults a site can be marked down for",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.DowntimeReasonDTO"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/exports/commissioning-backlog.csv": {
             "get": {
                 "description": "The sites not yet accepted, with the stage, whose move it is, the next action and when it is due. Time since ready for inspection is reported apart from operational performance. Needs export access and acceptance access; audited.",
@@ -2880,6 +2903,220 @@
                 }
             }
         },
+        "/api/v1/registry/board": {
+            "get": {
+                "description": "Every site the person can see: up or down now, since when and why, the incident, generator and grid, and today's figures so far, with the sites that are down first. A status nobody entered today is marked assumed. The customer gets the status, the component and today's figures only: no generator, grid, fuel, voltage or names. Today is live and not yet approved.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "The uptime registry board",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "One region",
+                        "name": "region",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryBoardResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/registry/events/{id}/approve": {
+            "post": {
+                "description": "Lets a pending_approval entry count. A DOWN entry then opens its incident and sends its alert; an UP entry records restoration. Never the person who made it, and it has to still fit the record.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Approve a late registry entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Entry id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Optional note",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryRecordResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/registry/events/{id}/reject": {
+            "post": {
+                "description": "Turns a pending_approval entry down; the reason is required. Never the person who made it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Reject a late registry entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Entry id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Why",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryEventDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/registry/events/{id}/void": {
+            "post": {
+                "description": "Takes a mistaken entry out of the record, with a reason; nothing is deleted or edited. The person who made it may void it unless it is older than the backdating window; a supervisor may void any. The incident it opened gets a note asking staff to check and close it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Void a registry entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Entry id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Why",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryEventDTO"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/registry/outages": {
+            "get": {
+                "description": "The outage incidents that DOWN entries opened, newest first, for a day or a period (default the last 7 days). Every one is listed; the customer sees status open or restored, the component and the times, and never the owner, severity or notes.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Outages by day or period",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "First day, 2026-11-20",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last day, 2026-11-26",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "One site",
+                        "name": "site_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "open or restored",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryOutagesResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/sites": {
             "get": {
                 "produces": [
@@ -3247,6 +3484,88 @@
                 }
             }
         },
+        "/api/v1/sites/{id}/alert-recipients/{kind}": {
+            "get": {
+                "description": "kind is site_down, site_up or fuel_low. mode is supervisors, supervisors_and_reporters or selected (chosen people by name). A site nobody has configured uses the default (is_default true): supervisors for site_down and site_up, supervisors and reporters for fuel_low. resolved lists the people it comes to today.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Who is told about a kind of site alert",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "site_down, site_up or fuel_low",
+                        "name": "kind",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.AlertRuleDTO"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "For supervisors on the site and administrators. Each site and each kind is independent. With mode selected, user_ids must be Coloplus staff assigned to the site. Recorded in the audit log.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Choose who is told about a kind of site alert",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "site_down, site_up or fuel_low",
+                        "name": "kind",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Who",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.AlertRuleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.AlertRuleDTO"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/sites/{id}/daily-reports": {
             "post": {
                 "description": "Creates a draft for a site and reporting day. Intervals must stay within the day (Africa/Lagos), be whole minutes, and not end in the future. A served interval names its source; an outage has none. Served and outage intervals may not overlap.",
@@ -3533,6 +3852,74 @@
                 }
             }
         },
+        "/api/v1/sites/{id}/operations": {
+            "get": {
+                "description": "Fuel use in litres per hour and tank size (from the site), the low-fuel threshold, the simulated voltage range, and the first day the site's reports come from the registry. For Coloplus staff.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "A site's operating values",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.SiteOperationsDTO"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. Recorded in the audit log.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Set a site's operating values",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Values",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.SiteOperationsDTO"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.SiteOperationsDTO"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/sites/{id}/overview": {
             "get": {
                 "description": "Profile, current condition and as-of time, the last days (gaps included, never shown as zero or available), open incidents, open disputes and the acceptance process. Sections the caller may not see are left out; the customer gets published incidents only.",
@@ -3567,6 +3954,106 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/sites/{id}/registry": {
+            "get": {
+                "description": "Each local day, newest first: the status, generator and grid as stretches, the 24 hourly cells, the totals (downtime minutes, outages, MTTR, availability, assumed minutes) and the day's report. Staff also get the list of changes with who made each, when it happened and when it was entered. A customer sees today live and earlier days only from approved reports; a day without one reads awaiting_approval and shows nothing. Default is the last 7 days; at most 62.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "A site's record, day by day",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "First day, 2026-11-20",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last day, 2026-11-26",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.SiteRegistryResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/sites/{id}/registry/events": {
+            "post": {
+                "description": "Marks a site UP or DOWN, or records the generator or grid changing. A DOWN entry needs a reason from GET /downtime-reasons (and a description when the reason asks for one); it opens the site's incident automatically, tells the people chosen for the site, and can record whether the generator is still running. An UP entry records restoration on that incident. occurred_at defaults to now; further back than the backdating window it is saved as pending_approval and a supervisor has to approve it before it counts. An entry must change the track: marking an UP site UP answers 409. Send a client_key so a retry returns the same entry (200 instead of 201).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Record a change on a site",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryEventRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryRecordResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -4306,6 +4793,61 @@
                 }
             }
         },
+        "dto.AlertPersonDTO": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.AlertRuleDTO": {
+            "type": "object",
+            "properties": {
+                "is_default": {
+                    "description": "IsDefault is true when nobody has configured this site and kind yet.",
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "site_down"
+                },
+                "mode": {
+                    "description": "Mode is supervisors, supervisors_and_reporters or selected.",
+                    "type": "string",
+                    "example": "supervisors"
+                },
+                "resolved": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AlertPersonDTO"
+                    }
+                },
+                "user_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "dto.AlertRuleRequest": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string"
+                },
+                "user_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "dto.AssignIncidentRequest": {
             "type": "object",
             "properties": {
@@ -4911,6 +5453,37 @@
                 }
             }
         },
+        "dto.DowntimeReasonDTO": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "code": {
+                    "type": "string",
+                    "example": "rect_tripped"
+                },
+                "component": {
+                    "type": "string",
+                    "example": "rectifier"
+                },
+                "incident_category": {
+                    "type": "string",
+                    "example": "rectifier_fault"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Rectifier tripped"
+                },
+                "needs_note": {
+                    "type": "boolean"
+                },
+                "subgroup": {
+                    "type": "string",
+                    "example": "Mechanical"
+                }
+            }
+        },
         "dto.EnableMFARequest": {
             "type": "object",
             "properties": {
@@ -5431,6 +6004,17 @@
                 "total_minutes": {
                     "description": "TotalMinutes is the outage inside the window, each minute counted once.",
                     "type": "integer"
+                }
+            }
+        },
+        "dto.IncidentRefDTO": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
                 }
             }
         },
@@ -6406,6 +6990,493 @@
                 }
             }
         },
+        "dto.RegistryBoardResponse": {
+            "type": "object",
+            "properties": {
+                "as_of": {
+                    "type": "string"
+                },
+                "sites": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RegistryBoardSiteDTO"
+                    }
+                },
+                "summary": {
+                    "$ref": "#/definitions/dto.RegistrySummaryDTO"
+                }
+            }
+        },
+        "dto.RegistryBoardSiteDTO": {
+            "type": "object",
+            "properties": {
+                "can_change": {
+                    "type": "boolean"
+                },
+                "customer_site_code": {
+                    "type": "string"
+                },
+                "fuel": {
+                    "$ref": "#/definitions/dto.RegistryFuelDTO"
+                },
+                "generator": {
+                    "type": "string"
+                },
+                "generator_since": {
+                    "type": "string"
+                },
+                "grid": {
+                    "type": "string"
+                },
+                "grid_since": {
+                    "type": "string"
+                },
+                "incident": {
+                    "$ref": "#/definitions/dto.IncidentRefDTO"
+                },
+                "live": {
+                    "description": "Live is always true on the board: today is live and not yet approved.",
+                    "type": "boolean"
+                },
+                "pending_entries": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "$ref": "#/definitions/dto.RegistryReasonDTO"
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "site_name": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is up or down. StatusBasis is entered when someone entered a\nstatus today, otherwise assumed.",
+                    "type": "string",
+                    "example": "down"
+                },
+                "status_basis": {
+                    "type": "string",
+                    "example": "entered"
+                },
+                "status_since": {
+                    "type": "string"
+                },
+                "today": {
+                    "$ref": "#/definitions/dto.RegistryFiguresDTO"
+                },
+                "voltage": {
+                    "$ref": "#/definitions/dto.RegistryVoltageDTO"
+                }
+            }
+        },
+        "dto.RegistryDayDTO": {
+            "type": "object",
+            "properties": {
+                "basis": {
+                    "description": "Basis is live (staff, and today for everyone), approved (a customer's past\nday with an approved report) or awaiting_approval (a customer's past day\nwithout one: nothing is shown for it, never UP).",
+                    "type": "string",
+                    "example": "live"
+                },
+                "changed_after_approval": {
+                    "type": "boolean"
+                },
+                "date": {
+                    "type": "string",
+                    "example": "2026-11-26"
+                },
+                "hours": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RegistryHourDTO"
+                    }
+                },
+                "report": {
+                    "$ref": "#/definitions/dto.RegistryReportDTO"
+                },
+                "segments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RegistrySegmentDTO"
+                    }
+                },
+                "totals": {
+                    "$ref": "#/definitions/dto.RegistryFiguresDTO"
+                }
+            }
+        },
+        "dto.RegistryDecisionRequest": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.RegistryEventDTO": {
+            "type": "object",
+            "properties": {
+                "decided_by": {
+                    "type": "string"
+                },
+                "decided_by_name": {
+                    "type": "string"
+                },
+                "decision_note": {
+                    "type": "string"
+                },
+                "entered_at": {
+                    "type": "string"
+                },
+                "entered_by": {
+                    "description": "EnteredBy and the decisions are Coloplus-only.",
+                    "type": "string"
+                },
+                "entered_by_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "incident": {
+                    "$ref": "#/definitions/dto.IncidentRefDTO"
+                },
+                "incident_id": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "occurred_at": {
+                    "type": "string"
+                },
+                "reason": {
+                    "$ref": "#/definitions/dto.RegistryReasonDTO"
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is active, pending_approval, rejected or voided.",
+                    "type": "string",
+                    "example": "active"
+                },
+                "track": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                },
+                "void_reason": {
+                    "type": "string"
+                },
+                "voided_by": {
+                    "type": "string"
+                },
+                "voided_by_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.RegistryEventRequest": {
+            "type": "object",
+            "properties": {
+                "client_key": {
+                    "description": "ClientKey makes a retry safe: the same key returns the same entry.",
+                    "type": "string"
+                },
+                "generator_running": {
+                    "description": "GeneratorRunning, with a DOWN entry, records whether the generator is\nstill running.",
+                    "type": "boolean"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "occurred_at": {
+                    "description": "OccurredAt is when it happened; now when left out. More than the\nbackdating window ago, a supervisor has to approve it.",
+                    "type": "string"
+                },
+                "reason_code": {
+                    "description": "ReasonCode is required with a DOWN entry, from GET /downtime-reasons.",
+                    "type": "string"
+                },
+                "track": {
+                    "description": "Track is status, generator or grid; Value is up or down, running or\nstopped, on or off.",
+                    "type": "string",
+                    "example": "status"
+                },
+                "value": {
+                    "type": "string",
+                    "example": "down"
+                }
+            }
+        },
+        "dto.RegistryFiguresDTO": {
+            "type": "object",
+            "properties": {
+                "assumed_minutes": {
+                    "description": "AssumedMinutes is up time nobody entered, shown as assumed, never confirmed.",
+                    "type": "integer"
+                },
+                "availability_percent": {
+                    "type": "number"
+                },
+                "downtime_minutes": {
+                    "type": "integer"
+                },
+                "mttr_minutes": {
+                    "description": "MttrMinutes is the downtime of outages restored in the window divided by\ntheir number; null while none has been restored.",
+                    "type": "number"
+                },
+                "outages": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.RegistryFuelDTO": {
+            "type": "object",
+            "properties": {
+                "basis": {
+                    "type": "string",
+                    "example": "estimate"
+                },
+                "hours_left": {
+                    "type": "number"
+                },
+                "litres": {
+                    "type": "number"
+                },
+                "low": {
+                    "type": "boolean"
+                },
+                "threshold_litres": {
+                    "type": "number"
+                }
+            }
+        },
+        "dto.RegistryHourDTO": {
+            "type": "object",
+            "properties": {
+                "down_minutes": {
+                    "type": "integer"
+                },
+                "hour": {
+                    "type": "integer"
+                },
+                "simulated": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "up"
+                },
+                "volts": {
+                    "type": "number"
+                }
+            }
+        },
+        "dto.RegistryOutageDTO": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string"
+                },
+                "duration_minutes": {
+                    "type": "integer"
+                },
+                "incident": {
+                    "$ref": "#/definitions/dto.IncidentRefDTO"
+                },
+                "incident_id": {
+                    "type": "string"
+                },
+                "owner_id": {
+                    "type": "string"
+                },
+                "owner_name": {
+                    "type": "string"
+                },
+                "reason": {
+                    "$ref": "#/definitions/dto.RegistryReasonDTO"
+                },
+                "restored_at": {
+                    "type": "string"
+                },
+                "severity": {
+                    "description": "Severity, the full workflow status and the owner are Coloplus-only; the\ncustomer gets status open or restored.",
+                    "type": "string"
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "site_name": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "open"
+                }
+            }
+        },
+        "dto.RegistryOutagesResponse": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "outages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RegistryOutageDTO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.RegistryReasonDTO": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "component": {
+                    "type": "string"
+                },
+                "fault": {
+                    "description": "Fault is the same words as Label, kept as the name the screens use.",
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "subgroup": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.RegistryRecordResponse": {
+            "type": "object",
+            "properties": {
+                "event": {
+                    "$ref": "#/definitions/dto.RegistryEventDTO"
+                },
+                "generator_event": {
+                    "description": "GeneratorEvent is the generator entry made beside a DOWN entry.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.RegistryEventDTO"
+                        }
+                    ]
+                },
+                "incident": {
+                    "description": "Incident is the incident a DOWN entry opened or an UP entry restored.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.IncidentRefDTO"
+                        }
+                    ]
+                },
+                "pending": {
+                    "description": "Pending is true when the entry waits for a supervisor's approval.",
+                    "type": "boolean"
+                },
+                "repeated": {
+                    "description": "Repeated is true when the same client_key had already been recorded.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "dto.RegistryReportDTO": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source is registry when the report was filled from the registry, manual\nwhen its periods were typed by hand.",
+                    "type": "string",
+                    "example": "manual"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.RegistrySegmentDTO": {
+            "type": "object",
+            "properties": {
+                "assumed": {
+                    "type": "boolean"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "incident_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "$ref": "#/definitions/dto.RegistryReasonDTO"
+                },
+                "to": {
+                    "type": "string"
+                },
+                "track": {
+                    "type": "string",
+                    "example": "status"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.RegistrySummaryDTO": {
+            "type": "object",
+            "properties": {
+                "down": {
+                    "type": "integer"
+                },
+                "downtime_minutes_today": {
+                    "type": "integer"
+                },
+                "generators_running": {
+                    "type": "integer"
+                },
+                "low_fuel": {
+                    "type": "integer"
+                },
+                "up": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.RegistryVoltageDTO": {
+            "type": "object",
+            "properties": {
+                "hour": {
+                    "type": "string"
+                },
+                "simulated": {
+                    "type": "boolean"
+                },
+                "volts": {
+                    "type": "number"
+                }
+            }
+        },
         "dto.RejectCorrectionRequest": {
             "type": "object",
             "properties": {
@@ -7066,6 +8137,30 @@
                 }
             }
         },
+        "dto.SiteOperationsDTO": {
+            "type": "object",
+            "properties": {
+                "consumption_lph": {
+                    "type": "number"
+                },
+                "fuel_threshold_litres": {
+                    "type": "number"
+                },
+                "registry_started_on": {
+                    "description": "RegistryStartedOn is the first day (2026-11-26) the site's reports come\nfrom the registry. Before it, periods are typed by hand.",
+                    "type": "string"
+                },
+                "tank_capacity_litres": {
+                    "type": "number"
+                },
+                "voltage_max": {
+                    "type": "number"
+                },
+                "voltage_min": {
+                    "type": "number"
+                }
+            }
+        },
         "dto.SiteOverviewResponse": {
             "type": "object",
             "properties": {
@@ -7126,6 +8221,23 @@
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "dto.SiteRegistryResponse": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RegistryDayDTO"
+                    }
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RegistryEventDTO"
+                    }
                 }
             }
         },

@@ -1,0 +1,425 @@
+package domain
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+)
+
+// The Uptime Registry (decision 076) keeps three tracks for each site: whether
+// the site is up or down, whether its generator is running and whether the grid
+// is on. Each entry says what changed and when. Nothing is stored for the time
+// in between: a value holds until the next entry, across midnight, so the day by
+// day record, the downtime minutes and the fuel use are all worked out from the
+// entries and cannot disagree with them.
+
+type RegistryTrack string
+
+const (
+	TrackStatus    RegistryTrack = "status"
+	TrackGenerator RegistryTrack = "generator"
+	TrackGrid      RegistryTrack = "grid"
+)
+
+const (
+	StatusUp   = "up"
+	StatusDown = "down"
+
+	GeneratorRunning = "running"
+	GeneratorStopped = "stopped"
+
+	GridOn  = "on"
+	GridOff = "off"
+)
+
+type EventState string
+
+const (
+	EventActive   EventState = "active"
+	EventPending  EventState = "pending"
+	EventRejected EventState = "rejected"
+	EventVoided   EventState = "voided"
+)
+
+// DefaultValue is what a track reads before anything has been entered: a site
+// is up, its generator stopped and the grid on. It is only ever an assumption,
+// and the figures say so.
+func (t RegistryTrack) DefaultValue() string {
+	switch t {
+	case TrackGenerator:
+		return GeneratorStopped
+	case TrackGrid:
+		return GridOn
+	}
+	return StatusUp
+}
+
+// ValidValue reports whether v is a value this track can take.
+func (t RegistryTrack) ValidValue(v string) bool {
+	switch t {
+	case TrackStatus:
+		return v == StatusUp || v == StatusDown
+	case TrackGenerator:
+		return v == GeneratorRunning || v == GeneratorStopped
+	case TrackGrid:
+		return v == GridOn || v == GridOff
+	}
+	return false
+}
+
+// RegistryEvent is one entry: at OccurredAt the track changed to Value.
+// EnteredAt is when someone recorded it; the two differ for a late entry.
+type RegistryEvent struct {
+	ID         string
+	Seq        int64
+	SiteID     string
+	Track      RegistryTrack
+	Value      string
+	OccurredAt time.Time
+	EnteredAt  time.Time
+	EnteredBy  string
+	// ReasonCode and Note explain a DOWN entry.
+	ReasonCode string
+	Note       string
+	State      EventState
+
+	DecidedBy    string
+	DecidedAt    *time.Time
+	DecisionNote string
+	VoidedBy     string
+	VoidedAt     *time.Time
+	VoidReason   string
+
+	// IncidentID is the incident a DOWN entry opened, or the one an UP entry
+	// restored. MaintenanceID links an entry made inside an approved window.
+	IncidentID    string
+	MaintenanceID string
+	ClientKey     string
+}
+
+// Counts reports whether the entry takes part in the record.
+func (e RegistryEvent) Counts() bool { return e.State == EventActive }
+
+// DowntimeReason is one choice in the two-level list shown when a site is marked down.
+type DowntimeReason struct {
+	Code             string
+	Component        string
+	Subgroup         string
+	Label            string
+	NeedsNote        bool
+	IncidentCategory IncidentCategory
+	Active           bool
+}
+
+// SiteOperations are the values a supervisor or administrator sets for a site.
+type SiteOperations struct {
+	SiteID string
+	// RegistryStartedOn is the first day the site's reports come from the
+	// registry. Before it, report periods are typed by hand.
+	RegistryStartedOn   *time.Time
+	FuelThresholdLitres *float64
+	VoltageMin          *float64
+	VoltageMax          *float64
+}
+
+type AlertKind string
+
+const (
+	AlertSiteDown AlertKind = "site_down"
+	AlertSiteUp   AlertKind = "site_up"
+	AlertFuelLow  AlertKind = "fuel_low"
+)
+
+func ValidAlertKind(k AlertKind) bool {
+	return k == AlertSiteDown || k == AlertSiteUp || k == AlertFuelLow
+}
+
+type AlertMode string
+
+const (
+	AlertSupervisors             AlertMode = "supervisors"
+	AlertSupervisorsAndReporters AlertMode = "supervisors_and_reporters"
+	AlertSelected                AlertMode = "selected"
+)
+
+func ValidAlertMode(m AlertMode) bool {
+	return m == AlertSupervisors || m == AlertSupervisorsAndReporters || m == AlertSelected
+}
+
+// AlertRule says who is told about one kind of alert at one site.
+type AlertRule struct {
+	SiteID  string
+	Kind    AlertKind
+	Mode    AlertMode
+	UserIDs []string
+}
+
+// DefaultAlertMode is used for a site nobody has configured. Low fuel keeps
+// going to the people who record fuel, as it always has.
+func DefaultAlertMode(k AlertKind) AlertMode {
+	if k == AlertFuelLow {
+		return AlertSupervisorsAndReporters
+	}
+	return AlertSupervisors
+}
+
+// RegistryRules are the limits entries are held to.
+type RegistryRules struct {
+	// BackdateWindow is how far back a person may set the time something
+	// happened. An older entry waits for a supervisor.
+	BackdateWindow time.Duration
+}
+
+// IsLate reports whether an entry is older than the backdating window.
+func (r RegistryRules) IsLate(occurred, now time.Time) bool {
+	return now.Sub(occurred) > r.BackdateWindow
+}
+
+// sortEvents orders entries by when they happened, then when they were entered.
+func sortEvents(events []RegistryEvent) {
+	sort.SliceStable(events, func(i, j int) bool {
+		if !events[i].OccurredAt.Equal(events[j].OccurredAt) {
+			return events[i].OccurredAt.Before(events[j].OccurredAt)
+		}
+		if !events[i].EnteredAt.Equal(events[j].EnteredAt) {
+			return events[i].EnteredAt.Before(events[j].EnteredAt)
+		}
+		return events[i].Seq < events[j].Seq
+	})
+}
+
+// forTrack returns the entries of one track that count, in order.
+func forTrack(events []RegistryEvent, track RegistryTrack) []RegistryEvent {
+	var out []RegistryEvent
+	for _, e := range events {
+		if e.Track == track && e.Counts() {
+			out = append(out, e)
+		}
+	}
+	sortEvents(out)
+	return out
+}
+
+// TrackState is a track's value at one moment.
+type TrackState struct {
+	Value string
+	// Since is when it took this value; the zero time when nothing has ever
+	// been entered and the value is only the default.
+	Since time.Time
+	// Event is the entry that set it, nil for the default.
+	Event *RegistryEvent
+}
+
+// StateAt reads a track at time t: the last entry at or before t, or the default.
+func StateAt(events []RegistryEvent, track RegistryTrack, t time.Time) TrackState {
+	state := TrackState{Value: track.DefaultValue()}
+	for _, e := range forTrack(events, track) {
+		if e.OccurredAt.After(t) {
+			break
+		}
+		e := e
+		state = TrackState{Value: e.Value, Since: e.OccurredAt, Event: &e}
+	}
+	return state
+}
+
+// RegistrySpan is a stretch of a track with one value, inside the window asked for.
+type RegistrySpan struct {
+	Value    string
+	From, To time.Time
+	// Event is the entry that began the span, nil while the value is the default.
+	Event *RegistryEvent
+	// EndedBy is the entry that ended it, nil when it runs to the end of the window.
+	EndedBy *RegistryEvent
+}
+
+func (s RegistrySpan) Minutes() float64 { return s.To.Sub(s.From).Minutes() }
+
+// Spans lays a track out as consecutive spans over [from, to). A value carries
+// across the start of the window from the entry before it.
+func RegistrySpans(events []RegistryEvent, track RegistryTrack, from, to time.Time) []RegistrySpan {
+	if !to.After(from) {
+		return nil
+	}
+	list := forTrack(events, track)
+	cur := StateAt(events, track, from)
+	var out []RegistrySpan
+	start := from
+	for _, e := range list {
+		if !e.OccurredAt.After(from) {
+			continue
+		}
+		if !e.OccurredAt.Before(to) {
+			break
+		}
+		if e.Value == cur.Value {
+			continue
+		}
+		ev := e
+		out = append(out, RegistrySpan{Value: cur.Value, From: start, To: e.OccurredAt, Event: cur.Event, EndedBy: &ev})
+		start = e.OccurredAt
+		cur = TrackState{Value: e.Value, Since: e.OccurredAt, Event: &ev}
+	}
+	return append(out, RegistrySpan{Value: cur.Value, From: start, To: to, Event: cur.Event})
+}
+
+// RegistryFigures are the numbers for a day, or for the part of today that has passed.
+type RegistryFigures struct {
+	WindowMinutes   int
+	DowntimeMinutes int
+	// Outages counts the down spans that touch the window.
+	Outages int
+	// MTTRMinutes is the downtime of the outages that were restored inside the
+	// window divided by their number; nil while none has been restored.
+	MTTRMinutes *float64
+	// AvailabilityPercent is the share of the window the site was not down; nil
+	// for an empty window.
+	AvailabilityPercent *float64
+	// AssumedMinutes is the up time nobody entered: before the day's first status
+	// entry, or all of it when there was none. It is assumed, never confirmed.
+	AssumedMinutes int
+}
+
+// RegistryDayFigures works out the figures for [from, to) from the status entries.
+func RegistryDayFigures(events []RegistryEvent, from, to time.Time) RegistryFigures {
+	f := RegistryFigures{}
+	if !to.After(from) {
+		return f
+	}
+	f.WindowMinutes = int(to.Sub(from) / time.Minute)
+	spans := RegistrySpans(events, TrackStatus, from, to)
+
+	var downtime, restoredDown time.Duration
+	restored := 0
+	for _, s := range spans {
+		if s.Value != StatusDown {
+			continue
+		}
+		d := s.To.Sub(s.From)
+		downtime += d
+		f.Outages++
+		if s.EndedBy != nil {
+			restoredDown += d
+			restored++
+		}
+	}
+	f.DowntimeMinutes = int(downtime / time.Minute)
+	if restored > 0 {
+		m := restoredDown.Minutes() / float64(restored)
+		f.MTTRMinutes = &m
+	}
+	if f.WindowMinutes > 0 {
+		a := 100 * float64(f.WindowMinutes-f.DowntimeMinutes) / float64(f.WindowMinutes)
+		f.AvailabilityPercent = &a
+	}
+
+	// Up time before the first status entry of the window was never entered.
+	var firstEntry *time.Time
+	for _, e := range forTrack(events, TrackStatus) {
+		if !e.OccurredAt.Before(from) && e.OccurredAt.Before(to) {
+			t := e.OccurredAt
+			firstEntry = &t
+			break
+		}
+	}
+	end := to
+	if firstEntry != nil {
+		end = *firstEntry
+	}
+	var assumed time.Duration
+	for _, s := range spans {
+		if s.Value != StatusUp || !s.From.Before(end) {
+			continue
+		}
+		to := s.To
+		if to.After(end) {
+			to = end
+		}
+		assumed += to.Sub(s.From)
+	}
+	f.AssumedMinutes = int(assumed / time.Minute)
+	return f
+}
+
+// RegistryHour is one hour of the day in the day view.
+type RegistryHour struct {
+	Hour        int
+	Status      string // "up", "down", "mixed", or "" for an hour that has not happened
+	DownMinutes int
+}
+
+// Hours splits a day into 24 cells from the status entries. dayStart is local
+// midnight; hours at or after windowEnd have not happened yet.
+func RegistryHours(events []RegistryEvent, dayStart, windowEnd time.Time) []RegistryHour {
+	spans := RegistrySpans(events, TrackStatus, dayStart, dayStart.Add(24*time.Hour))
+	out := make([]RegistryHour, 24)
+	for h := 0; h < 24; h++ {
+		hs := dayStart.Add(time.Duration(h) * time.Hour)
+		he := hs.Add(time.Hour)
+		out[h].Hour = h
+		if !hs.Before(windowEnd) {
+			continue
+		}
+		if he.After(windowEnd) {
+			he = windowEnd
+		}
+		var down time.Duration
+		for _, s := range spans {
+			if s.Value != StatusDown {
+				continue
+			}
+			from, to := s.From, s.To
+			if from.Before(hs) {
+				from = hs
+			}
+			if to.After(he) {
+				to = he
+			}
+			if to.After(from) {
+				down += to.Sub(from)
+			}
+		}
+		out[h].DownMinutes = int(down / time.Minute)
+		switch {
+		case down == 0:
+			out[h].Status = StatusUp
+		case down >= he.Sub(hs):
+			out[h].Status = StatusDown
+		default:
+			out[h].Status = "mixed"
+		}
+	}
+	return out
+}
+
+// GeneratorMinutes is how long the generator ran inside [from, to).
+func GeneratorMinutes(events []RegistryEvent, from, to time.Time) float64 {
+	var total time.Duration
+	for _, s := range RegistrySpans(events, TrackGenerator, from, to) {
+		if s.Value == GeneratorRunning {
+			total += s.To.Sub(s.From)
+		}
+	}
+	return total.Minutes()
+}
+
+// ConflictWith says why a new entry cannot be added to the record as it stands,
+// or "" when it can. An entry must change the track, and must not make the next
+// entry pointless.
+func ConflictWith(events []RegistryEvent, track RegistryTrack, value string, occurred time.Time, loc *time.Location) string {
+	before := StateAt(events, track, occurred)
+	if before.Value == value {
+		return fmt.Sprintf("it is already %s at that time", strings.ToUpper(value))
+	}
+	for _, e := range forTrack(events, track) {
+		if e.OccurredAt.After(occurred) {
+			if e.Value == value {
+				return fmt.Sprintf("an entry at %s already records it as %s; void that one first",
+					e.OccurredAt.In(loc).Format("2 Jan 15:04"), strings.ToUpper(value))
+			}
+			break
+		}
+	}
+	return ""
+}

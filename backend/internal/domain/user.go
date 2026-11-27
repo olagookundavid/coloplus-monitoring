@@ -76,6 +76,12 @@ const (
 	PermMaintenanceRequest Permission = "maintenance.request"
 	PermMaintenanceApprove Permission = "maintenance.approve"
 
+	PermRegistryRead    Permission = "registry.read"
+	PermRegistryRecord  Permission = "registry.record"
+	PermRegistryApprove Permission = "registry.approve"
+	PermSitesConfigure  Permission = "sites.configure"
+	PermAlertsConfigure Permission = "alerts.configure"
+
 	PermAcceptanceRead   Permission = "acceptance.read"
 	PermAcceptanceManage Permission = "acceptance.manage"
 	PermAcceptanceReview Permission = "acceptance.review"

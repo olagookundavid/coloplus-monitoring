@@ -1,0 +1,345 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"coloplus-backend/internal/domain"
+	"coloplus-backend/internal/ports"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// RegistryRepository implements ports.RegistryRepository.
+type RegistryRepository struct{ db *DB }
+
+func NewRegistryRepository(db *DB) *RegistryRepository { return &RegistryRepository{db: db} }
+
+const registryColumns = `id::text, seq, site_id::text, track, value, occurred_at, entered_at, entered_by::text,
+	coalesce(reason_code, ''), note, state, coalesce(decided_by::text, ''), decided_at, decision_note,
+	coalesce(voided_by::text, ''), voided_at, void_reason, coalesce(incident_id::text, ''),
+	coalesce(maintenance_id::text, ''), client_key`
+
+func scanRegistryEvent(row pgx.Row) (domain.RegistryEvent, error) {
+	var e domain.RegistryEvent
+	var track, state string
+	err := row.Scan(&e.ID, &e.Seq, &e.SiteID, &track, &e.Value, &e.OccurredAt, &e.EnteredAt, &e.EnteredBy,
+		&e.ReasonCode, &e.Note, &state, &e.DecidedBy, &e.DecidedAt, &e.DecisionNote,
+		&e.VoidedBy, &e.VoidedAt, &e.VoidReason, &e.IncidentID, &e.MaintenanceID, &e.ClientKey)
+	e.Track = domain.RegistryTrack(track)
+	e.State = domain.EventState(state)
+	return e, err
+}
+
+func scanRegistryRows(rows pgx.Rows) ([]domain.RegistryEvent, error) {
+	defer rows.Close()
+	var out []domain.RegistryEvent
+	for rows.Next() {
+		e, err := scanRegistryEvent(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scanning registry entry: %w", err)
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (r *RegistryRepository) LockSite(ctx context.Context, siteID string) error {
+	var id string
+	return mapErr(r.db.q(ctx).QueryRow(ctx, `SELECT id::text FROM sites WHERE id = $1 FOR UPDATE`, siteID).Scan(&id), "")
+}
+
+func (r *RegistryRepository) Insert(ctx context.Context, e domain.RegistryEvent) (domain.RegistryEvent, error) {
+	out, err := scanRegistryEvent(r.db.q(ctx).QueryRow(ctx,
+		`INSERT INTO registry_events (site_id, track, value, occurred_at, entered_at, entered_by, reason_code, note, state,
+		                              decided_by, decided_at, maintenance_id, client_key)
+		 VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, $9, NULLIF($10, '')::uuid, $11, NULLIF($12, '')::uuid, $13)
+		 RETURNING `+registryColumns,
+		e.SiteID, string(e.Track), e.Value, e.OccurredAt.UTC(), e.EnteredAt.UTC(), e.EnteredBy, e.ReasonCode, e.Note,
+		string(e.State), e.DecidedBy, e.DecidedAt, e.MaintenanceID, e.ClientKey))
+	return out, mapErr(err, "that entry was already recorded")
+}
+
+func (r *RegistryRepository) FindByClientKey(ctx context.Context, userID, key string) (domain.RegistryEvent, bool, error) {
+	e, err := scanRegistryEvent(r.db.q(ctx).QueryRow(ctx,
+		`SELECT `+registryColumns+` FROM registry_events WHERE entered_by = $1 AND client_key = $2 ORDER BY seq LIMIT 1`, userID, key))
+	if err == pgx.ErrNoRows {
+		return domain.RegistryEvent{}, false, nil
+	}
+	return e, err == nil, mapErr(err, "")
+}
+
+func (r *RegistryRepository) GetEvent(ctx context.Context, id string, forUpdate bool) (domain.RegistryEvent, error) {
+	q := `SELECT ` + registryColumns + ` FROM registry_events WHERE id = $1`
+	if forUpdate {
+		q += ` FOR UPDATE`
+	}
+	e, err := scanRegistryEvent(r.db.q(ctx).QueryRow(ctx, q, id))
+	return e, mapErr(err, "")
+}
+
+func (r *RegistryRepository) ActiveEvents(ctx context.Context, siteIDs []string, since time.Time) ([]domain.RegistryEvent, error) {
+	siteIDs = uuidsOnly(siteIDs)
+	if len(siteIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := r.db.q(ctx).Query(ctx,
+		`SELECT `+registryColumns+` FROM registry_events
+		  WHERE site_id = ANY($1::uuid[]) AND state = 'active' AND occurred_at >= $2
+		 UNION ALL
+		 SELECT * FROM (
+		   SELECT DISTINCT ON (site_id, track) `+registryColumns+` FROM registry_events
+		    WHERE site_id = ANY($1::uuid[]) AND state = 'active' AND occurred_at < $2
+		    ORDER BY site_id, track, occurred_at DESC, seq DESC) before`,
+		siteIDs, since.UTC())
+	if err != nil {
+		return nil, fmt.Errorf("reading registry entries: %w", err)
+	}
+	return scanRegistryRows(rows)
+}
+
+func (r *RegistryRepository) SiteEvents(ctx context.Context, siteID string, from, to time.Time) ([]domain.RegistryEvent, error) {
+	rows, err := r.db.q(ctx).Query(ctx,
+		`SELECT `+registryColumns+` FROM registry_events
+		  WHERE site_id = $1 AND occurred_at >= $2 AND occurred_at <= $3
+		  ORDER BY occurred_at DESC, seq DESC`, siteID, from.UTC(), to.UTC())
+	if err != nil {
+		return nil, mapErr(err, "")
+	}
+	return scanRegistryRows(rows)
+}
+
+func (r *RegistryRepository) PendingCounts(ctx context.Context, siteIDs []string) (map[string]int, error) {
+	out := map[string]int{}
+	siteIDs = uuidsOnly(siteIDs)
+	if len(siteIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.q(ctx).Query(ctx,
+		`SELECT site_id::text, count(*) FROM registry_events
+		  WHERE state = 'pending' AND site_id = ANY($1::uuid[]) GROUP BY site_id`, siteIDs)
+	if err != nil {
+		return nil, mapErr(err, "")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+func (r *RegistryRepository) Decide(ctx context.Context, id string, to domain.EventState, by, note string, at time.Time) (bool, error) {
+	tag, err := r.db.q(ctx).Exec(ctx,
+		`UPDATE registry_events SET state = $2, decided_by = $3, decided_at = $4, decision_note = $5
+		  WHERE id = $1 AND state = 'pending'`, id, string(to), by, at.UTC(), note)
+	if err != nil {
+		return false, mapErr(err, "")
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (r *RegistryRepository) Void(ctx context.Context, id, by, reason string, at time.Time) (bool, error) {
+	tag, err := r.db.q(ctx).Exec(ctx,
+		`UPDATE registry_events SET state = 'voided', voided_by = $2, voided_at = $3, void_reason = $4
+		  WHERE id = $1 AND state = 'active'`, id, by, at.UTC(), reason)
+	if err != nil {
+		return false, mapErr(err, "")
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (r *RegistryRepository) SetIncident(ctx context.Context, id, incidentID string) error {
+	_, err := r.db.q(ctx).Exec(ctx, `UPDATE registry_events SET incident_id = $2 WHERE id = $1`, id, incidentID)
+	return mapErr(err, "")
+}
+
+func (r *RegistryRepository) Reasons(ctx context.Context, activeOnly bool) ([]domain.DowntimeReason, error) {
+	q := `SELECT code, component, subgroup, label, needs_note, incident_category, active FROM downtime_reasons`
+	if activeOnly {
+		q += ` WHERE active`
+	}
+	rows, err := r.db.q(ctx).Query(ctx, q+` ORDER BY sort_order, code`)
+	if err != nil {
+		return nil, mapErr(err, "")
+	}
+	defer rows.Close()
+	var out []domain.DowntimeReason
+	for rows.Next() {
+		var d domain.DowntimeReason
+		var cat string
+		if err := rows.Scan(&d.Code, &d.Component, &d.Subgroup, &d.Label, &d.NeedsNote, &cat, &d.Active); err != nil {
+			return nil, err
+		}
+		d.IncidentCategory = domain.IncidentCategory(cat)
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+func (r *RegistryRepository) Reason(ctx context.Context, code string) (domain.DowntimeReason, error) {
+	var d domain.DowntimeReason
+	var cat string
+	err := r.db.q(ctx).QueryRow(ctx,
+		`SELECT code, component, subgroup, label, needs_note, incident_category, active FROM downtime_reasons WHERE code = $1`, code).
+		Scan(&d.Code, &d.Component, &d.Subgroup, &d.Label, &d.NeedsNote, &cat, &d.Active)
+	d.IncidentCategory = domain.IncidentCategory(cat)
+	return d, mapErr(err, "")
+}
+
+func (r *RegistryRepository) Operations(ctx context.Context, siteIDs []string) (map[string]domain.SiteOperations, error) {
+	out := map[string]domain.SiteOperations{}
+	siteIDs = uuidsOnly(siteIDs)
+	if len(siteIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.q(ctx).Query(ctx,
+		`SELECT site_id::text, registry_started_on, fuel_threshold_litres::float8, voltage_min::float8, voltage_max::float8
+		   FROM site_operations WHERE site_id = ANY($1::uuid[])`, siteIDs)
+	if err != nil {
+		return nil, mapErr(err, "")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var o domain.SiteOperations
+		if err := rows.Scan(&o.SiteID, &o.RegistryStartedOn, &o.FuelThresholdLitres, &o.VoltageMin, &o.VoltageMax); err != nil {
+			return nil, err
+		}
+		out[o.SiteID] = o
+	}
+	return out, rows.Err()
+}
+
+func (r *RegistryRepository) SaveOperations(ctx context.Context, ops domain.SiteOperations, by string, at time.Time) error {
+	_, err := r.db.q(ctx).Exec(ctx,
+		`INSERT INTO site_operations (site_id, registry_started_on, fuel_threshold_litres, voltage_min, voltage_max, updated_by, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		 ON CONFLICT (site_id) DO UPDATE SET registry_started_on = EXCLUDED.registry_started_on,
+		   fuel_threshold_litres = EXCLUDED.fuel_threshold_litres, voltage_min = EXCLUDED.voltage_min,
+		   voltage_max = EXCLUDED.voltage_max, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
+		ops.SiteID, ops.RegistryStartedOn, ops.FuelThresholdLitres, ops.VoltageMin, ops.VoltageMax, by, at.UTC())
+	return mapErr(err, "")
+}
+
+func (r *RegistryRepository) SetFuelRate(ctx context.Context, siteID string, lph, tankLitres *float64) error {
+	_, err := r.db.q(ctx).Exec(ctx,
+		`UPDATE sites SET consumption_lph = $2, tank_capacity_litres = $3, updated_at = now() WHERE id = $1`, siteID, lph, tankLitres)
+	return mapErr(err, "")
+}
+
+func (r *RegistryRepository) StartRegistry(ctx context.Context, siteID string, day time.Time) error {
+	_, err := r.db.q(ctx).Exec(ctx,
+		`INSERT INTO site_operations (site_id, registry_started_on) VALUES ($1, $2)
+		 ON CONFLICT (site_id) DO UPDATE SET registry_started_on = EXCLUDED.registry_started_on
+		  WHERE site_operations.registry_started_on IS NULL`, siteID, day)
+	return mapErr(err, "")
+}
+
+func (r *RegistryRepository) AlertRule(ctx context.Context, siteID string, kind domain.AlertKind) (domain.AlertRule, bool, error) {
+	rule := domain.AlertRule{SiteID: siteID, Kind: kind}
+	var mode string
+	err := r.db.q(ctx).QueryRow(ctx, `SELECT mode FROM site_alert_rules WHERE site_id = $1 AND kind = $2`, siteID, string(kind)).Scan(&mode)
+	if err == pgx.ErrNoRows {
+		return rule, false, nil
+	}
+	if err != nil {
+		return rule, false, mapErr(err, "")
+	}
+	rule.Mode = domain.AlertMode(mode)
+	rows, err := r.db.q(ctx).Query(ctx, `SELECT user_id::text FROM site_alert_rule_users WHERE site_id = $1 AND kind = $2 ORDER BY user_id`, siteID, string(kind))
+	if err != nil {
+		return rule, false, mapErr(err, "")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return rule, false, err
+		}
+		rule.UserIDs = append(rule.UserIDs, id)
+	}
+	return rule, true, rows.Err()
+}
+
+func (r *RegistryRepository) SaveAlertRule(ctx context.Context, rule domain.AlertRule, by string, at time.Time) error {
+	q := r.db.q(ctx)
+	if _, err := q.Exec(ctx,
+		`INSERT INTO site_alert_rules (site_id, kind, mode, updated_by, updated_at) VALUES ($1, $2, $3, $4, $5)
+		 ON CONFLICT (site_id, kind) DO UPDATE SET mode = EXCLUDED.mode, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
+		rule.SiteID, string(rule.Kind), string(rule.Mode), by, at.UTC()); err != nil {
+		return mapErr(err, "")
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM site_alert_rule_users WHERE site_id = $1 AND kind = $2`, rule.SiteID, string(rule.Kind)); err != nil {
+		return mapErr(err, "")
+	}
+	if rule.Mode != domain.AlertSelected {
+		return nil
+	}
+	for _, id := range rule.UserIDs {
+		if _, err := q.Exec(ctx,
+			`INSERT INTO site_alert_rule_users (site_id, kind, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+			rule.SiteID, string(rule.Kind), id); err != nil {
+			return mapErr(err, "")
+		}
+	}
+	return nil
+}
+
+func (r *RegistryRepository) Outages(ctx context.Context, f ports.OutageFilter) ([]ports.OutageRow, int, error) {
+	where := `WHERE i.started_at < $1 AND (i.restored_at IS NULL OR i.restored_at >= $2)
+	          AND ($3::boolean OR i.site_id = ANY($4::uuid[]))`
+	switch f.Status {
+	case "open":
+		where += ` AND i.restored_at IS NULL`
+	case "restored":
+		where += ` AND i.restored_at IS NOT NULL`
+	}
+	from := `FROM incidents i JOIN LATERAL (
+	           SELECT coalesce(reason_code, '') AS reason_code FROM registry_events
+	            WHERE incident_id = i.id AND track = 'status' AND value = 'down' ORDER BY seq LIMIT 1) e ON TRUE `
+	ids := uuidsOnly(f.SiteIDs)
+	var total int
+	if err := r.db.q(ctx).QueryRow(ctx, `SELECT count(*) `+from+where, f.To.UTC(), f.From.UTC(), f.AllSites, ids).Scan(&total); err != nil {
+		return nil, 0, mapErr(err, "")
+	}
+	limit := f.Limit
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := r.db.q(ctx).Query(ctx,
+		`SELECT i.id::text, i.number, i.site_id::text, i.category, i.severity, i.status, i.title, i.started_at, i.restored_at,
+		        coalesce(i.owner_id::text, ''), e.reason_code `+from+where+` ORDER BY i.started_at DESC LIMIT $5 OFFSET $6`,
+		f.To.UTC(), f.From.UTC(), f.AllSites, ids, limit, f.Offset)
+	if err != nil {
+		return nil, 0, mapErr(err, "")
+	}
+	defer rows.Close()
+	var out []ports.OutageRow
+	for rows.Next() {
+		var o ports.OutageRow
+		var cat, sev, status string
+		if err := rows.Scan(&o.IncidentID, &o.Number, &o.SiteID, &cat, &sev, &status, &o.Title, &o.StartedAt, &o.RestoredAt, &o.OwnerID, &o.ReasonCode); err != nil {
+			return nil, 0, err
+		}
+		o.Category, o.Severity, o.Status = domain.IncidentCategory(cat), domain.Severity(sev), domain.IncidentStatus(status)
+		out = append(out, o)
+	}
+	return out, total, rows.Err()
+}
+
+func (r *RegistryRepository) OpenIncidentFor(ctx context.Context, siteID string) (string, error) {
+	var id string
+	err := r.db.q(ctx).QueryRow(ctx,
+		`SELECT i.id::text FROM registry_events e JOIN incidents i ON i.id = e.incident_id
+		  WHERE e.site_id = $1 AND e.track = 'status' AND e.value = 'down' AND e.state = 'active' AND i.restored_at IS NULL
+		  ORDER BY e.occurred_at DESC, e.seq DESC LIMIT 1`, siteID).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return "", nil
+	}
+	return id, mapErr(err, "")
+}

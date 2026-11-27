@@ -1,0 +1,280 @@
+package dto
+
+import "time"
+
+// DowntimeReasonDTO is one choice in the list shown when a site is marked down:
+// the component, then the fault.
+type DowntimeReasonDTO struct {
+	Code             string `json:"code" example:"rect_tripped"`
+	Component        string `json:"component" example:"rectifier"`
+	Subgroup         string `json:"subgroup,omitempty" example:"Mechanical"`
+	Label            string `json:"label" example:"Rectifier tripped"`
+	NeedsNote        bool   `json:"needs_note"`
+	IncidentCategory string `json:"incident_category" example:"rectifier_fault"`
+	Active           bool   `json:"active"`
+}
+
+// RegistryReasonDTO says why a site is down. The customer gets the component
+// and its name only.
+type RegistryReasonDTO struct {
+	Code      string `json:"code,omitempty"`
+	Component string `json:"component"`
+	Subgroup  string `json:"subgroup,omitempty"`
+	Label     string `json:"label"`
+	// Fault is the same words as Label, kept as the name the screens use.
+	Fault string `json:"fault,omitempty"`
+	Note  string `json:"note,omitempty"`
+}
+
+// IncidentRefDTO points at an incident with its reference and title.
+type IncidentRefDTO struct {
+	ID    string `json:"id"`
+	Label string `json:"label,omitempty" names:"ID:incident"`
+}
+
+// RegistryEventRequest records one change on a site.
+type RegistryEventRequest struct {
+	// Track is status, generator or grid; Value is up or down, running or
+	// stopped, on or off.
+	Track string `json:"track" example:"status"`
+	Value string `json:"value" example:"down"`
+	// OccurredAt is when it happened; now when left out. More than the
+	// backdating window ago, a supervisor has to approve it.
+	OccurredAt *time.Time `json:"occurred_at,omitempty"`
+	// ReasonCode is required with a DOWN entry, from GET /downtime-reasons.
+	ReasonCode string `json:"reason_code,omitempty"`
+	Note       string `json:"note,omitempty"`
+	// GeneratorRunning, with a DOWN entry, records whether the generator is
+	// still running.
+	GeneratorRunning *bool `json:"generator_running,omitempty"`
+	// ClientKey makes a retry safe: the same key returns the same entry.
+	ClientKey string `json:"client_key,omitempty"`
+}
+
+// RegistryDecisionRequest carries the note on approving, rejecting or voiding.
+// It is required to reject and to void.
+type RegistryDecisionRequest struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+// RegistryEventDTO is one entry in a site's record.
+type RegistryEventDTO struct {
+	ID         string    `json:"id"`
+	SiteID     string    `json:"site_id"`
+	Track      string    `json:"track"`
+	Value      string    `json:"value"`
+	OccurredAt time.Time `json:"occurred_at"`
+	EnteredAt  time.Time `json:"entered_at"`
+	// EnteredBy and the decisions are Coloplus-only.
+	EnteredBy     string             `json:"entered_by,omitempty"`
+	EnteredByName string             `json:"entered_by_name,omitempty" names:"EnteredBy:user"`
+	Reason        *RegistryReasonDTO `json:"reason,omitempty"`
+	Note          string             `json:"note,omitempty"`
+	// State is active, pending_approval, rejected or voided.
+	State         string          `json:"state" example:"active"`
+	DecidedBy     string          `json:"decided_by,omitempty"`
+	DecidedByName string          `json:"decided_by_name,omitempty" names:"DecidedBy:user"`
+	DecisionNote  string          `json:"decision_note,omitempty"`
+	VoidedBy      string          `json:"voided_by,omitempty"`
+	VoidedByName  string          `json:"voided_by_name,omitempty" names:"VoidedBy:user"`
+	VoidReason    string          `json:"void_reason,omitempty"`
+	IncidentID    string          `json:"incident_id,omitempty"`
+	Incident      *IncidentRefDTO `json:"incident,omitempty"`
+}
+
+// RegistryRecordResponse says what a change did.
+type RegistryRecordResponse struct {
+	Event RegistryEventDTO `json:"event"`
+	// GeneratorEvent is the generator entry made beside a DOWN entry.
+	GeneratorEvent *RegistryEventDTO `json:"generator_event,omitempty"`
+	// Incident is the incident a DOWN entry opened or an UP entry restored.
+	Incident *IncidentRefDTO `json:"incident,omitempty"`
+	// Pending is true when the entry waits for a supervisor's approval.
+	Pending bool `json:"pending"`
+	// Repeated is true when the same client_key had already been recorded.
+	Repeated bool `json:"repeated,omitempty"`
+}
+
+// RegistryFiguresDTO are the numbers for a day or for today so far.
+type RegistryFiguresDTO struct {
+	DowntimeMinutes int `json:"downtime_minutes"`
+	Outages         int `json:"outages"`
+	// MttrMinutes is the downtime of outages restored in the window divided by
+	// their number; null while none has been restored.
+	MttrMinutes         *float64 `json:"mttr_minutes"`
+	AvailabilityPercent *float64 `json:"availability_percent"`
+	// AssumedMinutes is up time nobody entered, shown as assumed, never confirmed.
+	AssumedMinutes int `json:"assumed_minutes"`
+}
+
+// RegistryBoardSiteDTO is one site on the board.
+type RegistryBoardSiteDTO struct {
+	SiteID           string `json:"site_id"`
+	SiteName         string `json:"site_name"`
+	CustomerSiteCode string `json:"customer_site_code"`
+	State            string `json:"state"`
+	// Status is up or down. StatusBasis is entered when someone entered a
+	// status today, otherwise assumed.
+	Status         string              `json:"status" example:"down"`
+	StatusSince    *time.Time          `json:"status_since"`
+	StatusBasis    string              `json:"status_basis" example:"entered"`
+	Reason         *RegistryReasonDTO  `json:"reason"`
+	Incident       *IncidentRefDTO     `json:"incident"`
+	Generator      *string             `json:"generator"`
+	GeneratorSince *time.Time          `json:"generator_since"`
+	Grid           *string             `json:"grid"`
+	GridSince      *time.Time          `json:"grid_since"`
+	Fuel           *RegistryFuelDTO    `json:"fuel"`
+	Voltage        *RegistryVoltageDTO `json:"voltage"`
+	Today          RegistryFiguresDTO  `json:"today"`
+	// Live is always true on the board: today is live and not yet approved.
+	Live           bool `json:"live"`
+	PendingEntries int  `json:"pending_entries"`
+	CanChange      bool `json:"can_change"`
+}
+
+// RegistryFuelDTO is the site's estimated tank level, Coloplus-only.
+type RegistryFuelDTO struct {
+	Litres          float64  `json:"litres"`
+	HoursLeft       *float64 `json:"hours_left"`
+	ThresholdLitres *float64 `json:"threshold_litres"`
+	Low             bool     `json:"low"`
+	Basis           string   `json:"basis" example:"estimate"`
+}
+
+// RegistryVoltageDTO is the last hour's simulated reading, Coloplus-only.
+type RegistryVoltageDTO struct {
+	Hour      time.Time `json:"hour"`
+	Volts     *float64  `json:"volts"`
+	Simulated bool      `json:"simulated"`
+}
+
+// RegistrySummaryDTO feeds the tiles above the board.
+type RegistrySummaryDTO struct {
+	Up                   int `json:"up"`
+	Down                 int `json:"down"`
+	GeneratorsRunning    int `json:"generators_running"`
+	LowFuel              int `json:"low_fuel"`
+	DowntimeMinutesToday int `json:"downtime_minutes_today"`
+}
+
+// RegistryBoardResponse is the registry's home page: every site the person can
+// see, the ones that are down first.
+type RegistryBoardResponse struct {
+	AsOf    time.Time              `json:"as_of"`
+	Summary RegistrySummaryDTO     `json:"summary"`
+	Sites   []RegistryBoardSiteDTO `json:"sites"`
+}
+
+// RegistrySegmentDTO is a stretch of one track inside a day.
+type RegistrySegmentDTO struct {
+	Track      string             `json:"track" example:"status"`
+	Value      string             `json:"value"`
+	From       time.Time          `json:"from"`
+	To         time.Time          `json:"to"`
+	Assumed    bool               `json:"assumed"`
+	Reason     *RegistryReasonDTO `json:"reason,omitempty"`
+	IncidentID string             `json:"incident_id,omitempty"`
+}
+
+// RegistryHourDTO is one hour of a day: UP, DOWN or mixed, and the simulated
+// reading (Coloplus-only, null while the site was not up for the hour).
+type RegistryHourDTO struct {
+	Hour        int      `json:"hour"`
+	Status      string   `json:"status" example:"up"`
+	DownMinutes int      `json:"down_minutes"`
+	Volts       *float64 `json:"volts"`
+	Simulated   bool     `json:"simulated"`
+}
+
+// RegistryReportDTO points at the day's report.
+type RegistryReportDTO struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	// Source is registry when the report was filled from the registry, manual
+	// when its periods were typed by hand.
+	Source string `json:"source" example:"manual"`
+}
+
+// RegistryDayDTO is one local day of a site's record.
+type RegistryDayDTO struct {
+	Date string `json:"date" example:"2026-11-26"`
+	// Basis is live (staff, and today for everyone), approved (a customer's past
+	// day with an approved report) or awaiting_approval (a customer's past day
+	// without one: nothing is shown for it, never UP).
+	Basis                string               `json:"basis" example:"live"`
+	Segments             []RegistrySegmentDTO `json:"segments"`
+	Hours                []RegistryHourDTO    `json:"hours"`
+	Totals               *RegistryFiguresDTO  `json:"totals"`
+	Report               *RegistryReportDTO   `json:"report"`
+	ChangedAfterApproval bool                 `json:"changed_after_approval"`
+}
+
+// SiteRegistryResponse is a site's days, newest first, and for Coloplus the
+// list of changes.
+type SiteRegistryResponse struct {
+	Days   []RegistryDayDTO   `json:"days"`
+	Events []RegistryEventDTO `json:"events,omitempty"`
+}
+
+// RegistryOutageDTO is an outage incident that a DOWN entry opened.
+type RegistryOutageDTO struct {
+	IncidentID string          `json:"incident_id"`
+	Incident   *IncidentRefDTO `json:"incident"`
+	SiteID     string          `json:"site_id"`
+	SiteName   string          `json:"site_name,omitempty" names:"SiteID:site"`
+	Category   string          `json:"category"`
+	// Severity, the full workflow status and the owner are Coloplus-only; the
+	// customer gets status open or restored.
+	Severity        string             `json:"severity,omitempty"`
+	Status          string             `json:"status" example:"open"`
+	StartedAt       time.Time          `json:"started_at"`
+	RestoredAt      *time.Time         `json:"restored_at"`
+	DurationMinutes int                `json:"duration_minutes"`
+	Reason          *RegistryReasonDTO `json:"reason"`
+	OwnerID         string             `json:"owner_id,omitempty"`
+	OwnerName       string             `json:"owner_name,omitempty" names:"OwnerID:user"`
+}
+
+type RegistryOutagesResponse struct {
+	Outages []RegistryOutageDTO `json:"outages"`
+	Total   int                 `json:"total"`
+	Limit   int                 `json:"limit"`
+	Offset  int                 `json:"offset"`
+}
+
+// SiteOperationsDTO is a site's operating values. The fuel rate and tank belong
+// to the site record; the rest are set here by supervisors and administrators.
+type SiteOperationsDTO struct {
+	ConsumptionLPH      *float64 `json:"consumption_lph"`
+	TankCapacityLitres  *float64 `json:"tank_capacity_litres"`
+	FuelThresholdLitres *float64 `json:"fuel_threshold_litres"`
+	VoltageMin          *float64 `json:"voltage_min"`
+	VoltageMax          *float64 `json:"voltage_max"`
+	// RegistryStartedOn is the first day (2026-11-26) the site's reports come
+	// from the registry. Before it, periods are typed by hand.
+	RegistryStartedOn *string `json:"registry_started_on"`
+}
+
+// AlertPersonDTO names one person an alert goes to.
+type AlertPersonDTO struct {
+	ID   string `json:"id"`
+	Name string `json:"name" names:"ID:user"`
+}
+
+// AlertRuleDTO says who is told about one kind of alert at a site.
+type AlertRuleDTO struct {
+	Kind string `json:"kind" example:"site_down"`
+	// Mode is supervisors, supervisors_and_reporters or selected.
+	Mode     string           `json:"mode" example:"supervisors"`
+	UserIDs  []string         `json:"user_ids"`
+	Resolved []AlertPersonDTO `json:"resolved"`
+	// IsDefault is true when nobody has configured this site and kind yet.
+	IsDefault bool `json:"is_default"`
+}
+
+// AlertRuleRequest sets who is told. user_ids is used with mode selected.
+type AlertRuleRequest struct {
+	Mode    string   `json:"mode"`
+	UserIDs []string `json:"user_ids"`
+}
