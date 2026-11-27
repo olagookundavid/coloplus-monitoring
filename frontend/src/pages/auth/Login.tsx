@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, type Location } from 'react-router-dom'
 
 import { AuthLayout } from '../../components/auth'
 import {
@@ -56,7 +56,12 @@ function writeRememberedEmail(email: string | null): void {
 
 export function Login() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { refreshSession } = useAuth()
+  // Set by RequireAuth when it redirected here — either on first load with
+  // no session, or a session expiring mid-use. Only meaningful once fully
+  // authenticated below, not through the MFA-enrollment detour.
+  const from = (location.state as { from?: Location } | null)?.from
   const loginMutation = useLoginMutation()
 
   const [step, setStep] = useState<'credentials' | 'mfa'>('credentials')
@@ -104,10 +109,12 @@ export function Login() {
     if (!result.mfaSetupRequired) {
       toast.success('Welcome back.')
     }
-    navigate(
-      result.mfaSetupRequired ? ROUTES.MFA_SETUP : landingRouteFor(session?.permissions ?? []),
-      { replace: true }
-    )
+    const destination = result.mfaSetupRequired
+      ? ROUTES.MFA_SETUP
+      : from
+        ? `${from.pathname}${from.search}`
+        : landingRouteFor(session?.permissions ?? [])
+    navigate(destination, { replace: true })
   }
 
   async function handleCredentialsSubmit(event: FormEvent<HTMLFormElement>) {

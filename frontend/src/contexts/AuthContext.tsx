@@ -3,8 +3,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 
-import { fetchMe, logout as logoutRequest } from '../services'
+import { fetchMe, logout as logoutRequest, setSessionExpiredHandler } from '../services'
 import type { MeResult, User } from '../types'
+import { toast } from '../utils'
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated'
 
@@ -51,6 +52,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [session, setSession] = useState<SessionState>(() => emptySession())
   const initialized = useRef(false)
+  // Several queries can 401 in the same burst once a session expires —
+  // this keeps the toast and the state flip to a single occurrence per
+  // expiry, resetting whenever a session is established again below.
+  const sessionExpired = useRef(false)
 
   // The session cookie is HttpOnly, so the client has no way to know
   // whether one exists without asking the server — /auth/me is the one
@@ -58,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function refreshSession(): Promise<MeResult | null> {
     try {
       const me = await fetchMe()
+      sessionExpired.current = false
       flushSync(() => {
         setSession({
           user: me.user,
@@ -85,6 +91,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refreshSession()
   }, [])
 
+  // Registered with the one axios instance (services/api.ts) so a 401 from
+  // any authenticated call — not just the initial /auth/me check — sends
+  // the user back to /login via RequireAuth's existing redirect, carrying
+  // the page they were on (frontend/CLAUDE.md §15).
+  useEffect(() => {
+    function markSessionExpired() {
+      if (sessionExpired.current) return
+      sessionExpired.current = true
+      setSession(emptySession())
+      setStatus('unauthenticated')
+      toast.error('Your session has expired. Sign in again.')
+    }
+    setSessionExpiredHandler(markSessionExpired)
+    return () => setSessionExpiredHandler(null)
+  }, [])
+
   async function logout() {
     try {
       await logoutRequest()
@@ -92,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // A failed network call shouldn't trap the user signed in locally —
       // clear local state regardless.
     } finally {
+      sessionExpired.current = false
       setSession(emptySession())
       setStatus('unauthenticated')
     }

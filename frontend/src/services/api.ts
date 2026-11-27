@@ -14,9 +14,32 @@ import { env } from '../config'
  */
 let instance: AxiosInstance | null = null
 
+// Set by AuthContext so a 401 arising mid-session (anywhere other than the
+// /auth/* endpoints, which already handle their own 401s) can flip the app
+// to "unauthenticated" and let RequireAuth's existing redirect take over —
+// see frontend/CLAUDE.md §15.
+let sessionExpiredHandler: (() => void) | null = null
+
+export function setSessionExpiredHandler(handler: (() => void) | null): void {
+  sessionExpiredHandler = handler
+}
+
 export function getApi(): AxiosInstance {
   if (!instance) {
     instance = axios.create({ baseURL: env.apiBaseUrl, withCredentials: true })
+    instance.interceptors.response.use(
+      (response) => response,
+      (error: unknown) => {
+        if (
+          axios.isAxiosError(error) &&
+          error.response?.status === 401 &&
+          !error.config?.url?.startsWith('/auth/')
+        ) {
+          sessionExpiredHandler?.()
+        }
+        return Promise.reject(error)
+      }
+    )
   }
   return instance
 }

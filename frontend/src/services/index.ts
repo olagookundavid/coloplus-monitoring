@@ -1,4 +1,4 @@
-export { getApi } from './api'
+export { getApi, setSessionExpiredHandler } from './api'
 export {
   login,
   logout,
