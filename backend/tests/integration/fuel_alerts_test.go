@@ -10,9 +10,10 @@ import (
 )
 
 // A low tank is emailed once per episode to the people who record fuel, never
-// to the customer; the customer and the dashboard see the same estimate; a
-// reading far from the estimate is flagged for review rather than corrected;
-// and the dashboard says how much of a site rests on reports.
+// to the customer; Coloplus staff and the dashboard row see the same estimate
+// and the customer sees none (DECISIONS 074); a reading far from the estimate
+// is flagged for review rather than corrected; and the dashboard says how much
+// of a site rests on reports.
 func TestFuel_LowAlertsVarianceAndDashboardRows(t *testing.T) {
 	w := newWorkflow(t)
 	audEmail, _ := w.seedUser(domain.RoleAuditor, w.site)
@@ -41,7 +42,7 @@ func TestFuel_LowAlertsVarianceAndDashboardRows(t *testing.T) {
 	report(1, map[string]any{"power_status": "served"})
 
 	// The estimate is low (about 20 hours left, at or under 24), and the flag says so.
-	est := w.expect(w.call("GET", fuelURL, nil, w.customer), 200).Body["estimate"].(map[string]any)
+	est := w.expect(w.call("GET", fuelURL, nil, w.supervisor), 200).Body["estimate"].(map[string]any)
 	if est["litres"] != 20.0 || est["low"] != true || est["hours_remaining"] != 20.0 {
 		t.Fatalf("40 L less 20 hours should be a low 20 L estimate: %v", est)
 	}
@@ -83,8 +84,11 @@ func TestFuel_LowAlertsVarianceAndDashboardRows(t *testing.T) {
 		t.Fatal("site missing from the dashboard")
 		return nil
 	}
-	if f, _ := row(w.customer)["fuel"].(map[string]any); f == nil || f["litres"] != 20.0 || f["low"] != true || f["basis"] != "estimate" {
-		t.Fatalf("the dashboard row should carry the low estimate: %v", row(w.customer)["fuel"])
+	if f, _ := row(w.supervisor)["fuel"].(map[string]any); f == nil || f["litres"] != 20.0 || f["low"] != true || f["basis"] != "estimate" {
+		t.Fatalf("the dashboard row should carry the low estimate: %v", row(w.supervisor)["fuel"])
+	}
+	if row(w.customer)["fuel"] != nil {
+		t.Fatalf("the customer must not get fuel from the dashboard: %v", row(w.customer)["fuel"])
 	}
 	if row(auditor)["fuel"] != nil {
 		t.Fatalf("the auditor has no fuel access and must not get it from the dashboard: %v", row(auditor)["fuel"])
@@ -103,7 +107,7 @@ func TestFuel_LowAlertsVarianceAndDashboardRows(t *testing.T) {
 	if v, _ := far.Body["variance"].(map[string]any); v == nil || v["review_warning"] != true {
 		t.Fatalf("500 L found against about 18 expected must be flagged for review: %s", far.Raw)
 	}
-	if e := w.expect(w.call("GET", fuelURL, nil, w.customer), 200).Body["estimate"].(map[string]any); e["litres"] != 500.0 || e["low"] != false {
+	if e := w.expect(w.call("GET", fuelURL, nil, w.supervisor), 200).Body["estimate"].(map[string]any); e["litres"] != 500.0 || e["low"] != false {
 		t.Fatalf("the reading wins and the estimate restarts from it: %v", e)
 	}
 	alert()

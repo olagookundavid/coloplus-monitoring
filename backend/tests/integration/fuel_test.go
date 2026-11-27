@@ -4,22 +4,21 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"coloplus-backend/internal/domain"
 )
 
 // The fuel level is an estimate from what people entered and the agreed rate.
-// It must follow the arithmetic, never invent a number without a rate, keep
-// internal notes from the customer, hide voided entries from the customer, and
-// stay inside the caller's sites.
-func TestFuel_EstimateFollowsTheRateAndNothingInternalLeaks(t *testing.T) {
+// It must follow the arithmetic, never invent a number without a rate, stay
+// inside the caller's sites, and be closed to the customer altogether: fuel is
+// Coloplus's own working figure (DECISIONS 074).
+func TestFuel_EstimateFollowsTheRateAndStaysInside(t *testing.T) {
 	w := newWorkflow(t)
-	elseEmail, _ := w.seedUser(domain.RoleViewer, w.newSite(w.admin))
-	elsewhere := w.login(elseEmail)
 	fuelURL := "/api/v1/sites/" + w.site + "/fuel"
 
+	// The customer cannot read fuel at all.
+	w.expect(w.call("GET", fuelURL, nil, w.customer), 403)
+
 	// No agreed rate: unavailable, with the reason, and never a number.
-	st := w.expect(w.call("GET", fuelURL, nil, w.customer), 200)
+	st := w.expect(w.call("GET", fuelURL, nil, w.supervisor), 200)
 	est := st.Body["estimate"].(map[string]any)
 	if est["available"] != false || est["litres"] != nil || est["reason"] == "" {
 		t.Fatalf("with no agreed rate there must be no number: %s", st.Raw)
@@ -61,7 +60,7 @@ func TestFuel_EstimateFollowsTheRateAndNothingInternalLeaks(t *testing.T) {
 	level := func(tok string) map[string]any {
 		return w.expect(w.call("GET", fuelURL, nil, tok), 200).Body["estimate"].(map[string]any)
 	}
-	if e := level(w.customer); e["available"] != true || e["litres"] != 980.0 || e["basis"] != "estimate" ||
+	if e := level(w.supervisor); e["available"] != true || e["litres"] != 980.0 || e["basis"] != "estimate" ||
 		e["provisional"] != false || e["assumed_empty_start"] != true {
 		t.Fatalf("1,000 L less 20 hours at 1 L/h should be an estimated 980: %v", e)
 	}
@@ -72,30 +71,23 @@ func TestFuel_EstimateFollowsTheRateAndNothingInternalLeaks(t *testing.T) {
 		t.Fatalf("a missing day must be flagged: %v", e)
 	}
 
-	// Coloplus sees notes and who recorded; the customer sees neither.
-	if raw := w.expect(w.call("GET", fuelURL, nil, w.customer), 200).Raw; strings.Contains(raw, "driver Ade") || strings.Contains(raw, "recorded_by") {
-		t.Fatalf("the customer sees Coloplus-only detail: %s", raw)
-	}
+	// Coloplus sees the note.
 	if raw := w.expect(w.call("GET", fuelURL, nil, w.supervisor), 200).Raw; !strings.Contains(raw, "driver Ade") {
 		t.Fatalf("Coloplus should see the note: %s", raw)
 	}
 
-	// A mistaken entry is voided with a reason, stays on record for Coloplus,
-	// vanishes for the customer, and no longer counts.
+	// A mistaken entry is voided with a reason, stays on record, and no longer counts.
 	id := first.str("id")
 	w.expect(w.call("POST", "/api/v1/fuel/"+id+"/void", map[string]any{"reason": "typo"}, w.reporter), 403)
 	w.expect(w.call("POST", "/api/v1/fuel/"+id+"/void", map[string]any{"reason": "x"}, w.supervisor), 400)
 	w.expect(w.call("POST", "/api/v1/fuel/"+id+"/void", map[string]any{"reason": "Entered against the wrong site"}, w.supervisor), 200)
-	if e := level(w.customer); e["available"] != false {
+	if e := level(w.supervisor); e["available"] != false {
 		t.Fatalf("with its only entry voided there is nothing to estimate from: %v", e)
-	}
-	if n := len(w.expect(w.call("GET", fuelURL, nil, w.customer), 200).list("entries")); n != 0 {
-		t.Fatalf("a voided entry reached the customer")
 	}
 	if n := len(w.expect(w.call("GET", fuelURL, nil, w.supervisor), 200).list("entries")); n != 1 {
 		t.Fatalf("Coloplus should still see the voided entry")
 	}
-	w.expect(w.call("GET", fuelURL, nil, elsewhere), 404)
+	w.expect(w.call("GET", fuelURL, nil, w.ot), 404)
 	if c := w.countAudit("fuel.voided", id); c != 1 {
 		t.Fatalf("voiding was not audited: %d", c)
 	}
