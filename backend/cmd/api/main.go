@@ -368,6 +368,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Reports:       services.NewReportService(reportRepo, siteRepo, txManager, audit, clock, loc).WithPeriods(periodRepo).WithAdjustments(adjustments),
 		Incidents:     incidents,
 		Registry:      registryService,
+		Approvals:     services.NewApprovalService(reportRepo, incidentRepo, maintenanceRepo, registryRepo, siteRepo),
 		Corrections:   corrections,
 		Disputes:      disputes,
 		Tickets:       tickets,

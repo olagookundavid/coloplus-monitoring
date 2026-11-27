@@ -148,6 +148,40 @@
                 }
             }
         },
+        "/api/v1/approvals": {
+            "get": {
+                "description": "One list of every second-person decision the person may make, oldest first: submitted daily reports, report corrections, late registry entries, restorations to confirm and planned maintenance requests. Each kind appears only to people who may decide it, within their sites. The list decides nothing; each item is decided through its own kind's endpoint (see ApprovalItemDTO). can_decide is false for something the person made themselves.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Everything waiting for the person's decision",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "daily_report, report_correction, registry_entry, restoration or maintenance",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "One site",
+                        "name": "site_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ApprovalsResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/attachments": {
             "get": {
                 "description": "Received files only. Coloplus's internal files are left out for the customer. For acceptance, owner_id is the site's id.",
@@ -4852,6 +4886,58 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "dto.ApprovalItemDTO": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "description": "By is who made or asked for it, and may not decide it themselves.",
+                    "type": "string"
+                },
+                "by_name": {
+                    "type": "string"
+                },
+                "can_decide": {
+                    "description": "CanDecide is false for something the person made themselves.",
+                    "type": "boolean"
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "registry_entry"
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "site_name": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.ApprovalsResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.ApprovalItemDTO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },

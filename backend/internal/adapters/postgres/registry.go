@@ -405,3 +405,14 @@ func (r *RegistryRepository) LatestVoltage(ctx context.Context, siteIDs []string
 	}
 	return out, rows.Err()
 }
+
+func (r *RegistryRepository) PendingEvents(ctx context.Context, allSites bool, siteIDs []string, limit int) ([]domain.RegistryEvent, error) {
+	rows, err := r.db.q(ctx).Query(ctx,
+		`SELECT `+registryColumns+` FROM registry_events
+		  WHERE state = 'pending' AND ($1::boolean OR site_id = ANY($2::uuid[]))
+		  ORDER BY entered_at, seq LIMIT $3`, allSites, uuidsOnly(siteIDs), limit)
+	if err != nil {
+		return nil, mapErr(err, "")
+	}
+	return scanRegistryRows(rows)
+}

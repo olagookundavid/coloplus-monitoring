@@ -227,6 +227,7 @@ func newStack(t *testing.T) *stack {
 		Periods:       periods,
 		Dashboard:     dashboard,
 		Registry:      registry,
+		Approvals:     services.NewApprovalService(reportRepo, incidentRepo, maintenanceRepo, registryRepo, siteRepo),
 		Directory:     directory,
 		Digest:        digest,
 	})

@@ -715,6 +715,8 @@ type RegistryRepository interface {
 	// [from, to], newest first, for the change list.
 	SiteEvents(ctx context.Context, siteID string, from, to time.Time) ([]domain.RegistryEvent, error)
 	PendingCounts(ctx context.Context, siteIDs []string) (map[string]int, error)
+	// PendingEvents lists late entries waiting for approval, oldest first.
+	PendingEvents(ctx context.Context, allSites bool, siteIDs []string, limit int) ([]domain.RegistryEvent, error)
 	// Decide moves a pending entry to active or rejected. It reports false when
 	// the entry was no longer pending.
 	Decide(ctx context.Context, id string, to domain.EventState, by, note string, at time.Time) (bool, error)

@@ -97,6 +97,21 @@ func TestRegistry_DownUpIncidentLateEntriesAndWhatTheCustomerSees(t *testing.T) 
 		t.Fatalf("late entry should wait: %s", late.Raw)
 	}
 	lateID := late.str("event", "id")
+	// The supervisor's inbox lists it, and only the supervisor's: neither the
+	// administrator who made it nor a reporter is offered it.
+	// The restoration waiting for someone to confirm it is in the same inbox.
+	if all := w.expect(w.call("GET", "/api/v1/approvals", nil, w.supervisor), 200); all.str("total") != "2" {
+		t.Fatalf("supervisor inbox = %s", all.Raw)
+	}
+	inbox := w.expect(w.call("GET", "/api/v1/approvals?kind=registry_entry", nil, w.supervisor), 200)
+	if inbox.str("total") != "1" || inbox.list("items")[0].(map[string]any)["kind"] != "registry_entry" || inbox.list("items")[0].(map[string]any)["can_decide"] != true {
+		t.Fatalf("supervisor inbox = %s", inbox.Raw)
+	}
+	for _, tok := range []string{w.admin, w.reporter} {
+		if got := w.expect(w.call("GET", "/api/v1/approvals", nil, tok), 200).str("total"); got != "0" {
+			t.Fatalf("this person must not be offered the late entry, inbox total = %s", got)
+		}
+	}
 	w.expect(w.call("POST", "/api/v1/registry/events/"+lateID+"/approve", nil, w.admin), 403)
 	w.expect(w.call("POST", "/api/v1/registry/events/"+lateID+"/approve", nil, w.reporter), 403)
 	w.expect(w.call("POST", "/api/v1/registry/events/"+lateID+"/approve", nil, w.supervisor), 200)
@@ -158,13 +173,34 @@ func TestRegistry_FuelFollowsTheGeneratorAndTheLowAlertGoesToChosenPeople(t *tes
 	w.expect(w.call("PUT", ops, map[string]any{
 		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 495, "registry_started_on": started,
 	}, w.supervisor), 200)
-	ctx := t.Context()
-	first, err := w.fuel.AlertLow(ctx)
-	if err != nil || first != 2 {
-		t.Fatalf("first low-fuel run queued %d emails (err %v), want 2: the supervisor and the reporter", first, err)
+	lowMails := func(addr string) int {
+		n := 0
+		for _, m := range w.mailer.to(addr) {
+			if strings.Contains(m.Subject, "Fuel running low") {
+				n++
+			}
+		}
+		return n
 	}
-	if again, _ := w.fuel.AlertLow(ctx); again != 0 {
-		t.Fatalf("the same episode must not be repeated, queued %d", again)
+	alert := func() {
+		t.Helper()
+		if _, err := w.fuel.AlertLow(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		w.dispatch()
+	}
+	alert()
+	for _, addr := range []string{w.repEmail, w.supEmail} {
+		if got := lowMails(addr); got != 1 {
+			t.Fatalf("%s should get one low-fuel email by default, got %d", addr, got)
+		}
+	}
+	if got := lowMails(w.airEmail); got != 0 {
+		t.Fatalf("the customer was emailed %d times about low fuel", got)
+	}
+	alert()
+	if got := lowMails(w.repEmail); got != 1 {
+		t.Fatalf("the same episode must not be repeated, the reporter has %d emails", got)
 	}
 
 	// Choose only the supervisor for this site; a new entry starts a new episode and only they are told.
@@ -175,8 +211,9 @@ func TestRegistry_FuelFollowsTheGeneratorAndTheLowAlertGoesToChosenPeople(t *tes
 	}
 	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/alert-recipients/fuel_low", map[string]any{"mode": "selected", "user_ids": []string{w.reporterID}}, w.customer), 403)
 	w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/fuel", map[string]any{"kind": "reading", "litres": 480, "occurred_at": ago(time.Minute)}, w.reporter), 201)
-	if n, _ := w.fuel.AlertLow(ctx); n != 1 {
-		t.Fatalf("with only the supervisor chosen, queued %d emails, want 1", n)
+	alert()
+	if sup, rep := lowMails(w.supEmail), lowMails(w.repEmail); sup != 2 || rep != 1 {
+		t.Fatalf("with only the supervisor chosen, the supervisor has %d emails (want 2) and the reporter %d (want 1)", sup, rep)
 	}
 }
 

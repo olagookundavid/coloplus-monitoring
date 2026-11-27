@@ -280,3 +280,29 @@ type AlertRuleRequest struct {
 	Mode    string   `json:"mode"`
 	UserIDs []string `json:"user_ids"`
 }
+
+// ApprovalItemDTO is one second-person decision waiting for the person. It is
+// decided through the endpoint of its own kind: daily_report and
+// report_correction through /daily-reports/:id/approve|reject, registry_entry
+// through /registry/events/:id/approve|reject, restoration through
+// /incidents/:id/transition (verified), maintenance through
+// /maintenance/:id/approve|reject.
+type ApprovalItemDTO struct {
+	Kind     string `json:"kind" example:"registry_entry"`
+	ID       string `json:"id"`
+	SiteID   string `json:"site_id"`
+	SiteName string `json:"site_name,omitempty" names:"SiteID:site"`
+	Title    string `json:"title"`
+	Detail   string `json:"detail,omitempty"`
+	// By is who made or asked for it, and may not decide it themselves.
+	By     string    `json:"by,omitempty"`
+	ByName string    `json:"by_name,omitempty" names:"By:user"`
+	At     time.Time `json:"at"`
+	// CanDecide is false for something the person made themselves.
+	CanDecide bool `json:"can_decide"`
+}
+
+type ApprovalsResponse struct {
+	Items []ApprovalItemDTO `json:"items"`
+	Total int               `json:"total"`
+}

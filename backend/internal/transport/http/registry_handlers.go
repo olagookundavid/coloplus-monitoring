@@ -551,3 +551,29 @@ func (a *api) saveAlertRule(c *gin.Context) {
 	}
 	a.respondNamed(c, http.StatusOK, alertRuleDTO(v))
 }
+
+// listApprovals godoc
+//
+//	@Summary		Everything waiting for the person's decision
+//	@Description	One list of every second-person decision the person may make, oldest first: submitted daily reports, report corrections, late registry entries, restorations to confirm and planned maintenance requests. Each kind appears only to people who may decide it, within their sites. The list decides nothing; each item is decided through its own kind's endpoint (see ApprovalItemDTO). can_decide is false for something the person made themselves.
+//	@Tags			registry
+//	@Produce		json
+//	@Param			kind	query		string	false	"daily_report, report_correction, registry_entry, restoration or maintenance"
+//	@Param			site_id	query		string	false	"One site"
+//	@Success		200		{object}	dto.ApprovalsResponse
+//	@Router			/api/v1/approvals [get]
+func (a *api) listApprovals(c *gin.Context) {
+	items, err := a.approvals.Inbox(c.Request.Context(), actorFrom(c), c.Query("kind"), c.Query("site_id"))
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	out := dto.ApprovalsResponse{Items: make([]dto.ApprovalItemDTO, len(items)), Total: len(items)}
+	for i, it := range items {
+		out.Items[i] = dto.ApprovalItemDTO{
+			Kind: it.Kind, ID: it.ID, SiteID: it.SiteID, Title: it.Title, Detail: it.Detail, By: it.By,
+			At: it.At.In(a.loc), CanDecide: it.CanDecide,
+		}
+	}
+	a.respondNamed(c, http.StatusOK, out)
+}
