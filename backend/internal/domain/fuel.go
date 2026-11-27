@@ -116,6 +116,11 @@ type FuelEstimate struct {
 	EstimatedEmpty bool
 	OverCapacity   bool
 
+	// FromRegistry is set when the use was worked out from the generator's
+	// running state in the uptime registry, minute by minute, instead of from
+	// the generator hours on approved reports.
+	FromRegistry bool
+
 	AsOf    time.Time
 	Formula string
 	Version string
@@ -281,4 +286,128 @@ func CompareReading(site Site, entries []FuelEntry, hoursByDay map[string]*float
 		EstimatedBefore: *est.Litres, Reading: reading.Litres, Difference: diff,
 		Provisional: est.Provisional, ReviewWarning: math.Abs(diff) > limit,
 	}
+}
+
+// EstimateFuelFromRegistry works out the tank level at asOf for a site whose
+// generator is kept in the uptime registry (decision 078). It uses the
+// generator's actual running state, minute by minute, and never the site's up or
+// down status: a generator left running behind a failed rectifier keeps burning
+// fuel while the site is DOWN, and a site that is UP on the grid burns none.
+//
+//	level now = level at the anchor
+//	            + deliveries since the anchor
+//	            - agreed litres per hour x hours the generator ran since the anchor
+//
+// The anchor is the latest tank reading, or the first delivery when nobody has
+// taken a reading (the tank is taken to have been empty before it). It is an
+// estimate, never a meter reading. The generator reads as stopped until a
+// registry entry says it ran, so use that was never entered is not counted.
+func EstimateFuelFromRegistry(site Site, entries []FuelEntry, events []RegistryEvent, asOf time.Time) FuelEstimate {
+	out := FuelEstimate{AsOf: asOf, Formula: FuelFormula, Version: FuelFormulaVersion, FromRegistry: true}
+	if site.ConsumptionLPH == nil {
+		out.Reason = "no fuel consumption rate has been agreed for this site yet"
+		return out
+	}
+	out.ConsumptionLPH = *site.ConsumptionLPH
+
+	live := make([]FuelEntry, 0, len(entries))
+	for _, e := range entries {
+		if !e.Voided() && !e.OccurredAt.After(asOf) {
+			live = append(live, e)
+		}
+	}
+	if len(live) == 0 {
+		out.Reason = "no fuel has been recorded for this site yet"
+		return out
+	}
+	sort.SliceStable(live, func(i, j int) bool { return live[i].OccurredAt.Before(live[j].OccurredAt) })
+
+	anchor := -1
+	for i, e := range live {
+		if e.Kind == FuelReading {
+			anchor = i
+		}
+	}
+	var level float64
+	var cursor time.Time
+	var rest []FuelEntry
+	if anchor >= 0 {
+		level, cursor, rest = live[anchor].Litres, live[anchor].OccurredAt, live[anchor+1:]
+		out.AnchorKind, out.AnchorAt = FuelReading, cursor
+	} else {
+		cursor, rest = live[0].OccurredAt, live
+		out.AnchorKind, out.AnchorAt, out.AssumedEmptyStart = live[0].Kind, cursor, true
+	}
+
+	emptied := false
+	var minutes, litres float64
+	burn := func(from, to time.Time) {
+		if !to.After(from) {
+			return
+		}
+		m := GeneratorMinutes(events, from, to)
+		used := *site.ConsumptionLPH / 60 * m
+		minutes += m
+		litres += used
+		level -= used
+		if level < 0 {
+			level, emptied = 0, true
+		}
+	}
+	for _, e := range rest {
+		if e.Kind != FuelDelivery {
+			continue
+		}
+		burn(cursor, e.OccurredAt)
+		level += e.Litres
+		cursor = e.OccurredAt
+	}
+	burn(cursor, asOf)
+
+	level = math.Round(level*10) / 10
+	out.Available = true
+	out.Litres = &level
+	out.EstimatedEmpty = emptied && level == 0
+	if site.TankCapacityLitres != nil && level > *site.TankCapacityLitres {
+		out.OverCapacity = true
+	}
+	if *site.ConsumptionLPH > 0 {
+		h := math.Round(level / *site.ConsumptionLPH * 10) / 10
+		out.HoursRemaining = &h
+	}
+	out.HoursRun = math.Round(minutes/60*10) / 10
+	out.ConsumedLitres = math.Round(litres*10) / 10
+	return out
+}
+
+// CompareReadingRegistry is CompareReading for a site whose generator is in the
+// registry: what the estimate expected just before the reading, from the
+// generator's running minutes.
+func CompareReadingRegistry(site Site, entries []FuelEntry, events []RegistryEvent, reading FuelEntry) *FuelVariance {
+	if reading.Kind != FuelReading || reading.Voided() {
+		return nil
+	}
+	var before []FuelEntry
+	for _, e := range entries {
+		if e.ID != reading.ID && !e.Voided() && e.OccurredAt.Before(reading.OccurredAt) {
+			before = append(before, e)
+		}
+	}
+	est := EstimateFuelFromRegistry(site, before, events, reading.OccurredAt)
+	if !est.Available || est.Litres == nil {
+		return nil
+	}
+	diff := math.Round((reading.Litres-*est.Litres)*10) / 10
+	limit := math.Max(fuelVarianceFloor, fuelVarianceShare*math.Max(reading.Litres, *est.Litres))
+	return &FuelVariance{EstimatedBefore: *est.Litres, Reading: reading.Litres, Difference: diff, ReviewWarning: math.Abs(diff) > limit}
+}
+
+// LowAgainst reports whether the tank is low. A site with its own threshold in
+// litres is low at or under it (or when the estimate ran out); a site without
+// one keeps the older rule of no more than lowHours of running left.
+func (e FuelEstimate) LowAgainst(thresholdLitres *float64, lowHours float64) bool {
+	if thresholdLitres == nil || !e.Available || e.Litres == nil {
+		return e.Low(lowHours)
+	}
+	return e.EstimatedEmpty || *e.Litres <= *thresholdLitres
 }

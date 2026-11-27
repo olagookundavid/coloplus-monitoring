@@ -215,6 +215,7 @@ type Jobs struct {
 	AcceptanceAlertsCron string
 	AttachmentGCCron     string
 	FuelAlertsCron       string
+	VoltageCron          string
 	WeeklyDigestCron     string
 	// WeeklyDigestEnabled turns the Monday email on (the default, DECISIONS 060);
 	// every user can opt out of it.
@@ -327,7 +328,8 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			ReportAlertsCron:     r.str("JOB_REPORT_ALERTS_CRON", "*/30 * * * *"),
 			AcceptanceAlertsCron: r.str("JOB_ACCEPTANCE_ALERTS_CRON", "*/30 * * * *"),
 			AttachmentGCCron:     r.str("JOB_ATTACHMENT_GC_CRON", "17 3 * * *"),
-			FuelAlertsCron:       r.str("JOB_FUEL_ALERTS_CRON", "*/30 * * * *"),
+			FuelAlertsCron:       r.str("JOB_FUEL_ALERTS_CRON", "*/10 * * * *"),
+			VoltageCron:          r.str("JOB_VOLTAGE_CRON", "2 * * * *"),
 			WeeklyDigestCron:     r.str("JOB_WEEKLY_DIGEST_CRON", "0 7 * * 1"),
 			WeeklyDigestEnabled:  r.boolean("WEEKLY_DIGEST_ENABLED", true),
 			RetentionCron:        r.str("JOB_RETENTION_CRON", "37 3 * * *"),

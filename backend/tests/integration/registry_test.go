@@ -117,3 +117,98 @@ func TestRegistry_DownUpIncidentLateEntriesAndWhatTheCustomerSees(t *testing.T) 
 		t.Fatalf("voiding the UP entry should leave the site down: %s", board.Raw)
 	}
 }
+
+// The estimated tank follows the generator's running minutes (not the site's
+// status), the low-fuel alert uses the site's own threshold and goes once per
+// episode to the people chosen for that site, and each site keeps its own choice.
+func TestRegistry_FuelFollowsTheGeneratorAndTheLowAlertGoesToChosenPeople(t *testing.T) {
+	w := newWorkflow(t)
+	ago := func(d time.Duration) string { return time.Now().Add(-d).UTC().Format(time.RFC3339) }
+	events := "/api/v1/sites/" + w.site + "/registry/events"
+	ops := "/api/v1/sites/" + w.site + "/operations"
+	started := time.Now().In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
+
+	// A supervisor sets the fuel rate, the tank, the threshold and the voltage range.
+	w.expect(w.call("PUT", ops, map[string]any{
+		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 450,
+		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
+	}, w.supervisor), 200)
+	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10, "voltage_min": 235, "voltage_max": 215}, w.supervisor), 400)
+	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10}, w.reporter), 403)
+	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10}, w.customer), 403)
+
+	// 500 litres in at -4h. Down from -3h with the generator running, stopped at -2h.
+	w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/fuel", map[string]any{"kind": "delivery", "litres": 500, "occurred_at": ago(4 * time.Hour)}, w.reporter), 201)
+	w.expect(w.call("POST", events, map[string]any{
+		"track": "status", "value": "down", "occurred_at": ago(3 * time.Hour), "reason_code": "rect_tripped", "generator_running": true,
+	}, w.reporter), 201)
+	w.expect(w.call("POST", events, map[string]any{"track": "generator", "value": "stopped", "occurred_at": ago(2 * time.Hour)}, w.reporter), 201)
+
+	// One hour of running (10 L) while the site was DOWN, then none: 490 L, an estimate.
+	board := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.supervisor), 200)
+	fuel, _ := board.list("sites")[0].(map[string]any)["fuel"].(map[string]any)
+	if fuel == nil || fuel["basis"] != "estimate" || fuel["litres"].(float64) < 489 || fuel["litres"].(float64) > 491 || fuel["low"] != false {
+		t.Fatalf("fuel on the board = %v", fuel)
+	}
+	if crow := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.customer), 200).list("sites")[0].(map[string]any); crow["fuel"] != nil || crow["voltage"] != nil {
+		t.Fatalf("the customer must not see fuel or voltage: %v", crow)
+	}
+
+	// Raise the threshold above the level: low. The default goes to the supervisors and reporters on the site.
+	w.expect(w.call("PUT", ops, map[string]any{
+		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 495, "registry_started_on": started,
+	}, w.supervisor), 200)
+	ctx := t.Context()
+	first, err := w.fuel.AlertLow(ctx)
+	if err != nil || first != 2 {
+		t.Fatalf("first low-fuel run queued %d emails (err %v), want 2: the supervisor and the reporter", first, err)
+	}
+	if again, _ := w.fuel.AlertLow(ctx); again != 0 {
+		t.Fatalf("the same episode must not be repeated, queued %d", again)
+	}
+
+	// Choose only the supervisor for this site; a new entry starts a new episode and only they are told.
+	me := w.expect(w.call("GET", "/api/v1/auth/me", nil, w.supervisor), 200).str("user", "id")
+	rule := w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/alert-recipients/fuel_low", map[string]any{"mode": "selected", "user_ids": []string{me}}, w.supervisor), 200)
+	if len(rule.list("resolved")) != 1 || len(rule.list("candidates")) < 2 {
+		t.Fatalf("rule = %s", rule.Raw)
+	}
+	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/alert-recipients/fuel_low", map[string]any{"mode": "selected", "user_ids": []string{w.reporterID}}, w.customer), 403)
+	w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/fuel", map[string]any{"kind": "reading", "litres": 480, "occurred_at": ago(time.Minute)}, w.reporter), 201)
+	if n, _ := w.fuel.AlertLow(ctx); n != 1 {
+		t.Fatalf("with only the supervisor chosen, queued %d emails, want 1", n)
+	}
+}
+
+// The simulated voltage stays inside the site's range, is labelled simulated,
+// is staff-only, and an hour with downtime has no reading.
+func TestRegistry_SimulatedVoltageStaysInRangeAndIsStaffOnly(t *testing.T) {
+	w := newWorkflow(t)
+	started := time.Now().In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
+	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{
+		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
+	}, w.supervisor), 200)
+
+	n, err := w.registry.GenerateVoltage(t.Context())
+	if err != nil || n < 1 {
+		t.Fatalf("readings made = %d (err %v)", n, err)
+	}
+	if again, _ := w.registry.GenerateVoltage(t.Context()); again != 0 {
+		t.Fatalf("an hour keeps the reading it has, made %d more", again)
+	}
+	row := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.supervisor), 200).list("sites")[0].(map[string]any)
+	v, _ := row["voltage"].(map[string]any)
+	if v == nil || v["simulated"] != true || v["volts"].(float64) < 215 || v["volts"].(float64) > 235 {
+		t.Fatalf("voltage = %v", row["voltage"])
+	}
+	if crow := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.customer), 200).list("sites")[0].(map[string]any); crow["voltage"] != nil {
+		t.Fatal("the customer must not see voltage")
+	}
+
+	// Down: no supply, so no reading is shown.
+	w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/registry/events", map[string]any{"track": "status", "value": "down", "reason_code": "grid_outage"}, w.reporter), 201)
+	row = w.expect(w.call("GET", "/api/v1/registry/board", nil, w.supervisor), 200).list("sites")[0].(map[string]any)
+	if v, _ := row["voltage"].(map[string]any); v == nil || v["volts"] != nil {
+		t.Fatalf("a DOWN site must show no reading: %v", row["voltage"])
+	}
+}

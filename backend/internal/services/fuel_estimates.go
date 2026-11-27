@@ -55,13 +55,15 @@ func fuelHours(ctx context.Context, reports ports.ReportRepository, entries map[
 type siteFuel struct {
 	Estimate    domain.FuelEstimate
 	LastEntryID string
+	// ThresholdLitres is the site's own low-fuel level, nil when none is set.
+	ThresholdLitres *float64
 }
 
 // fuelEstimates works out the tank estimate for many sites with two queries,
 // for the sites that have an agreed rate and at least one live entry. Sites
 // without are left out: there is nothing to say about them.
 func fuelEstimates(
-	ctx context.Context, fuel ports.FuelRepository, reports ports.ReportRepository,
+	ctx context.Context, fuel ports.FuelRepository, reports ports.ReportRepository, reg ports.RegistryRepository,
 	sites []domain.Site, now time.Time, loc *time.Location,
 ) (map[string]siteFuel, error) {
 	ids := make([]string, 0, len(sites))
@@ -83,6 +85,12 @@ func fuelEstimates(
 	if err != nil {
 		return nil, err
 	}
+	// Sites whose generator is kept in the uptime registry are worked out from
+	// its running minutes instead of the hours on approved reports.
+	ops, events, err := registryFuelFeed(ctx, reg, entries, now)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[string]siteFuel, len(entries))
 	for id, es := range entries {
 		last := es[0]
@@ -91,7 +99,63 @@ func fuelEstimates(
 				last = e
 			}
 		}
-		out[id] = siteFuel{Estimate: domain.EstimateFuel(bySite[id], es, hours[id], now, loc), LastEntryID: last.ID}
+		sf := siteFuel{LastEntryID: last.ID, ThresholdLitres: ops[id].FuelThresholdLitres}
+		if _, onRegistry := events[id]; onRegistry {
+			sf.Estimate = domain.EstimateFuelFromRegistry(bySite[id], es, events[id], now)
+		} else {
+			sf.Estimate = domain.EstimateFuel(bySite[id], es, hours[id], now, loc)
+		}
+		out[id] = sf
 	}
 	return out, nil
+}
+
+// registryFuelFeed returns, for the sites that have a registry start date, their
+// operating values and generator entries (an entry, even an empty list, marks the
+// site as on the registry). Nil when there is no registry.
+func registryFuelFeed(ctx context.Context, reg ports.RegistryRepository, entries map[string][]domain.FuelEntry, now time.Time) (map[string]domain.SiteOperations, map[string][]domain.RegistryEvent, error) {
+	if reg == nil || len(entries) == 0 {
+		return nil, nil, nil
+	}
+	ids := make([]string, 0, len(entries))
+	for id := range entries {
+		ids = append(ids, id)
+	}
+	ops, err := reg.Operations(ctx, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	var onRegistry []string
+	since := now
+	for id, o := range ops {
+		if o.RegistryStartedOn == nil {
+			continue
+		}
+		onRegistry = append(onRegistry, id)
+		for _, e := range entries[id] {
+			if e.OccurredAt.Before(since) {
+				since = e.OccurredAt
+			}
+		}
+	}
+	events := map[string][]domain.RegistryEvent{}
+	if len(onRegistry) == 0 {
+		return ops, events, nil
+	}
+	if bound := now.AddDate(0, 0, -fuelLookbackDays); since.Before(bound) {
+		since = bound
+	}
+	all, err := reg.ActiveEvents(ctx, onRegistry, since)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, id := range onRegistry {
+		events[id] = nil
+	}
+	for _, e := range all {
+		if e.Track == domain.TrackGenerator {
+			events[e.SiteID] = append(events[e.SiteID], e)
+		}
+	}
+	return ops, events, nil
 }

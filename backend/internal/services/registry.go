@@ -31,6 +31,25 @@ type RegistryService struct {
 	loc       *time.Location
 	baseURL   string
 	rules     domain.RegistryRules
+
+	// fuel and fuelLowHours let the board show each site's estimated tank level;
+	// random draws the simulated voltage. All three are optional.
+	fuel         ports.FuelRepository
+	fuelLowHours float64
+	random       func() float64
+}
+
+// WithFuel lets the board show each site's estimated fuel to people who may see it.
+func (s *RegistryService) WithFuel(fuel ports.FuelRepository, lowHours float64) *RegistryService {
+	s.fuel, s.fuelLowHours = fuel, lowHours
+	return s
+}
+
+// WithRandom replaces the source of the simulated voltage readings (a test uses
+// a fixed one); the default is math/rand.
+func (s *RegistryService) WithRandom(f func() float64) *RegistryService {
+	s.random = f
+	return s
 }
 
 func NewRegistryService(
@@ -620,6 +639,8 @@ func (s *RegistryService) operators(ctx context.Context, siteID string) ([]domai
 type AlertRuleView struct {
 	Rule     domain.AlertRule
 	Resolved []domain.User
+	// Candidates are the Coloplus staff who can be picked by name at this site.
+	Candidates []domain.User
 	// IsDefault is set when nobody has configured this site and kind.
 	IsDefault bool
 }
@@ -650,7 +671,11 @@ func (s *RegistryService) AlertRule(ctx context.Context, actor domain.Actor, sit
 		rule = domain.AlertRule{SiteID: siteID, Kind: kind, Mode: domain.DefaultAlertMode(kind)}
 	}
 	resolved, err := s.Recipients(ctx, siteID, kind)
-	return AlertRuleView{Rule: rule, Resolved: resolved, IsDefault: !found}, err
+	if err != nil {
+		return AlertRuleView{}, err
+	}
+	candidates, err := s.operators(ctx, siteID)
+	return AlertRuleView{Rule: rule, Resolved: resolved, Candidates: candidates, IsDefault: !found}, err
 }
 
 // SaveAlertRule sets who is told about one kind of alert at a site.
@@ -699,7 +724,11 @@ func (s *RegistryService) SaveAlertRule(ctx context.Context, actor domain.Actor,
 		return AlertRuleView{}, err
 	}
 	resolved, err := s.Recipients(ctx, siteID, rule.Kind)
-	return AlertRuleView{Rule: rule, Resolved: resolved}, err
+	if err != nil {
+		return AlertRuleView{}, err
+	}
+	candidates, err := s.operators(ctx, siteID)
+	return AlertRuleView{Rule: rule, Resolved: resolved, Candidates: candidates}, err
 }
 
 // OperationsView is a site's operating values.

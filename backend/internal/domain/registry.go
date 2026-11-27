@@ -423,3 +423,13 @@ func ConflictWith(events []RegistryEvent, track RegistryTrack, value string, occ
 	}
 	return ""
 }
+
+// VoltageReading is one simulated hourly reading, never a measurement. The range
+// it was drawn from is kept with it.
+type VoltageReading struct {
+	SiteID    string
+	HourStart time.Time
+	Volts     float64
+	RangeMin  float64
+	RangeMax  float64
+}

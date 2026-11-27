@@ -73,6 +73,7 @@ type stack struct {
 	digest        *services.DigestService
 	anomalies     *services.AnomalyService
 	disputes      *services.DisputeService
+	registry      *services.RegistryService
 }
 
 // fakeMailer records what would have been sent, and fails on demand.
@@ -192,6 +193,10 @@ func newStack(t *testing.T) *stack {
 			MaxBytes: 10 << 20, UploadTTL: 15 * time.Minute, DownloadTTL: 2 * time.Minute, PendingTTL: 24 * time.Hour,
 		}).WithReports(reportRepo)
 	fuel := services.NewFuelService(fuelRepo, siteRepo, reportRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test", 24)
+	registry := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, tx, audit, clock, notifications, loc,
+		"https://app.test", domain.RegistryRules{BackdateWindow: 6 * time.Hour}).WithFuel(fuelRepo, 24).WithRandom(func() float64 { return 0.5 })
+	fuel.WithRegistry(registryRepo, registry)
+	dashboard.WithRegistry(registryRepo)
 	rlCtx, cancel := context.WithCancel(ctx)
 	t.Cleanup(cancel)
 
@@ -221,14 +226,13 @@ func newStack(t *testing.T) *stack {
 		Exports:       exportService,
 		Periods:       periods,
 		Dashboard:     dashboard,
-		Registry: services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, tx, audit, clock, notifications, loc,
-			"https://app.test", domain.RegistryRules{BackdateWindow: 6 * time.Hour}),
-		Directory: directory,
-		Digest:    digest,
+		Registry:      registry,
+		Directory:     directory,
+		Digest:        digest,
 	})
 	return &stack{t: t, handler: handler, pool: pool, users: userRepo, hasher: hasher, loc: loc, batcher: batcher,
 		box: box, authenticator: map[string]string{},
-		store: store, mailer: mailer, notifications: notifications, incidents: incidents, corrections: corrections, reportAlerts: reportAlerts, audit: audit, acceptance: acceptance, fuel: fuel, digest: digest, anomalies: anomalies, disputes: disputes}
+		store: store, mailer: mailer, notifications: notifications, incidents: incidents, corrections: corrections, reportAlerts: reportAlerts, audit: audit, acceptance: acceptance, fuel: fuel, digest: digest, anomalies: anomalies, disputes: disputes, registry: registry}
 }
 
 // reply is a decoded response.

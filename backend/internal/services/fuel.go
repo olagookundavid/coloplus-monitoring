@@ -30,6 +30,58 @@ type FuelService struct {
 	baseURL  string
 	// lowHours is the run time left at or under which the tank counts as low.
 	lowHours float64
+	// registry and recipients, when set, work fuel out from the generator's
+	// running state in the uptime registry and send the low-fuel alert to the
+	// people chosen for each site (decision 078).
+	registry   ports.RegistryRepository
+	recipients func(ctx context.Context, siteID string) ([]domain.User, error)
+}
+
+// WithRegistry makes sites whose generator is kept in the uptime registry use it
+// for fuel use, and sends their low-fuel alert to the people chosen for the site.
+func (s *FuelService) WithRegistry(repo ports.RegistryRepository, registry *RegistryService) *FuelService {
+	s.registry = repo
+	s.recipients = func(ctx context.Context, siteID string) ([]domain.User, error) {
+		return registry.Recipients(ctx, siteID, domain.AlertFuelLow)
+	}
+	return s
+}
+
+// generatorEvents returns the site's generator entries when its use is worked
+// out from the registry, and whether it is. A site with no rate, or no registry
+// start date, is not.
+func (s *FuelService) generatorEvents(ctx context.Context, site domain.Site, entries []domain.FuelEntry) ([]domain.RegistryEvent, bool, error) {
+	if s.registry == nil || site.ConsumptionLPH == nil {
+		return nil, false, nil
+	}
+	ops, err := s.registry.Operations(ctx, []string{site.ID})
+	if err != nil {
+		return nil, false, err
+	}
+	if o, ok := ops[site.ID]; !ok || o.RegistryStartedOn == nil {
+		return nil, false, nil
+	}
+	now := s.clock.Now()
+	since := now
+	for _, e := range entries {
+		if !e.Voided() && e.OccurredAt.Before(since) {
+			since = e.OccurredAt
+		}
+	}
+	if bound := now.AddDate(0, 0, -fuelLookbackDays); since.Before(bound) {
+		since = bound
+	}
+	all, err := s.registry.ActiveEvents(ctx, []string{site.ID}, since)
+	if err != nil {
+		return nil, false, err
+	}
+	var gen []domain.RegistryEvent
+	for _, e := range all {
+		if e.Track == domain.TrackGenerator {
+			gen = append(gen, e)
+		}
+	}
+	return gen, true, nil
 }
 
 func NewFuelService(
@@ -134,11 +186,17 @@ func (s *FuelService) record(ctx context.Context, actor domain.Actor, siteID str
 		if err != nil {
 			return domain.FuelEntry{}, nil, err
 		}
-		_, hours, err := s.estimateWithHours(ctx, site, prior)
-		if err != nil {
+		if events, on, err := s.generatorEvents(ctx, site, prior); err != nil {
 			return domain.FuelEntry{}, nil, err
+		} else if on {
+			variance = domain.CompareReadingRegistry(site, prior, events, e)
+		} else {
+			_, hours, err := s.estimateWithHours(ctx, site, prior)
+			if err != nil {
+				return domain.FuelEntry{}, nil, err
+			}
+			variance = domain.CompareReading(site, prior, hours, e, s.loc)
 		}
-		variance = domain.CompareReading(site, prior, hours, e, s.loc)
 	}
 
 	var created domain.FuelEntry
@@ -179,8 +237,15 @@ func (s *FuelService) Status(ctx context.Context, actor domain.Actor, siteID str
 	if err != nil {
 		return FuelView{}, err
 	}
-	est, hours, err := s.estimateWithHours(ctx, site, entries)
+	events, onRegistry, err := s.generatorEvents(ctx, site, entries)
 	if err != nil {
+		return FuelView{}, err
+	}
+	var est domain.FuelEstimate
+	var hours map[string]*float64
+	if onRegistry {
+		est = domain.EstimateFuelFromRegistry(site, entries, events, s.clock.Now())
+	} else if est, hours, err = s.estimateWithHours(ctx, site, entries); err != nil {
 		return FuelView{}, err
 	}
 	view := FuelView{Site: site, Estimate: est, Entries: entries, Variances: map[string]*domain.FuelVariance{}, LowHours: s.lowHours}
@@ -191,7 +256,11 @@ func (s *FuelService) Status(ctx context.Context, actor domain.Actor, siteID str
 				continue
 			}
 			n++
-			if v := domain.CompareReading(site, entries, hours, e, s.loc); v != nil {
+			v := domain.CompareReading(site, entries, hours, e, s.loc)
+			if onRegistry {
+				v = domain.CompareReadingRegistry(site, entries, events, e)
+			}
+			if v != nil {
 				view.Variances[e.ID] = v
 			}
 		}
@@ -270,17 +339,23 @@ func (s *FuelService) AlertLow(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	found, err := fuelEstimates(ctx, s.fuel, s.reports, sites, now, s.loc)
+	found, err := fuelEstimates(ctx, s.fuel, s.reports, s.registry, sites, now, s.loc)
 	if err != nil {
 		return 0, err
 	}
 	queued := 0
 	for _, site := range sites {
 		f, ok := found[site.ID]
-		if !ok || !f.Estimate.Low(s.lowHours) {
+		if !ok || !f.Estimate.LowAgainst(f.ThresholdLitres, s.lowHours) {
 			continue
 		}
-		recipients, err := s.users.UsersWithPermission(ctx, domain.PermFuelRecord, site.ID)
+		var recipients []domain.User
+		var err error
+		if s.recipients != nil {
+			recipients, err = s.recipients(ctx, site.ID)
+		} else {
+			recipients, err = s.users.UsersWithPermission(ctx, domain.PermFuelRecord, site.ID)
+		}
 		if err != nil {
 			return queued, err
 		}

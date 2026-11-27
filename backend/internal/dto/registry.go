@@ -269,6 +269,8 @@ type AlertRuleDTO struct {
 	Mode     string           `json:"mode" example:"supervisors"`
 	UserIDs  []string         `json:"user_ids"`
 	Resolved []AlertPersonDTO `json:"resolved"`
+	// Candidates are the Coloplus staff who can be picked by name at this site.
+	Candidates []AlertPersonDTO `json:"candidates"`
 	// IsDefault is true when nobody has configured this site and kind yet.
 	IsDefault bool `json:"is_default"`
 }

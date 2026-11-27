@@ -4807,6 +4807,13 @@
         "dto.AlertRuleDTO": {
             "type": "object",
             "properties": {
+                "candidates": {
+                    "description": "Candidates are the Coloplus staff who can be picked by name at this site.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AlertPersonDTO"
+                    }
+                },
                 "is_default": {
                     "description": "IsDefault is true when nobody has configured this site and kind yet.",
                     "type": "boolean"

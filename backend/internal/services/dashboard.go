@@ -21,6 +21,9 @@ type DashboardService struct {
 	reports   ports.ReportRepository
 	incidents ports.IncidentRepository
 	fuel      ports.FuelRepository
+	// registry, when set, lets fuel be worked out from the generator's running
+	// state in the uptime registry.
+	registry ports.RegistryRepository
 	// fuelLowHours is the run time left at or under which a tank counts as low.
 	fuelLowHours float64
 	// sla is the availability target; the zero value judges nothing.
@@ -118,6 +121,13 @@ type StatusCounts struct {
 
 // WithAdjustments makes the figures take planned maintenance and the midnight
 // carry-over into account.
+// WithRegistry makes sites whose generator is in the uptime registry show fuel
+// worked out from its running minutes.
+func (s *DashboardService) WithRegistry(r ports.RegistryRepository) *DashboardService {
+	s.registry = r
+	return s
+}
+
 func (s *DashboardService) WithAdjustments(a *Adjustments) *DashboardService {
 	s.adjust = a
 	return s
@@ -358,7 +368,7 @@ func (s *DashboardService) overview(ctx context.Context, actor domain.Actor, p P
 	// Fuel, only for those who may see it, for the sites that have a rate.
 	var fuels map[string]siteFuel
 	if actor.Can(domain.PermFuelRead) {
-		if fuels, err = fuelEstimates(ctx, s.fuel, s.reports, sc.sites, sc.now, s.loc); err != nil {
+		if fuels, err = fuelEstimates(ctx, s.fuel, s.reports, s.registry, sc.sites, sc.now, s.loc); err != nil {
 			return Overview{}, err
 		}
 	}
@@ -406,7 +416,7 @@ func (s *DashboardService) overview(ctx context.Context, actor domain.Actor, p P
 		row.SLA = s.sla.Assess(pooled)
 		if f, ok := fuels[site.ID]; ok && f.Estimate.Available {
 			row.Fuel = &FuelBrief{
-				Litres: f.Estimate.Litres, HoursRemaining: f.Estimate.HoursRemaining, Low: f.Estimate.Low(s.fuelLowHours),
+				Litres: f.Estimate.Litres, HoursRemaining: f.Estimate.HoursRemaining, Low: f.Estimate.LowAgainst(f.ThresholdLitres, s.fuelLowHours),
 				Empty: f.Estimate.EstimatedEmpty, Provisional: f.Estimate.Provisional,
 			}
 		}
@@ -611,7 +621,7 @@ func (s *DashboardService) MySites(ctx context.Context, actor domain.Actor) (MyS
 	// Fuel, only for those who may see it, for the sites that have a rate.
 	var fuels map[string]siteFuel
 	if actor.Can(domain.PermFuelRead) {
-		if fuels, err = fuelEstimates(ctx, s.fuel, s.reports, sites, now, s.loc); err != nil {
+		if fuels, err = fuelEstimates(ctx, s.fuel, s.reports, s.registry, sites, now, s.loc); err != nil {
 			return MySites{}, err
 		}
 	}
@@ -645,7 +655,7 @@ func (s *DashboardService) MySites(ctx context.Context, actor domain.Actor) (MyS
 		}
 		if f, ok := fuels[site.ID]; ok && f.Estimate.Available {
 			row.Fuel = &FuelBrief{
-				Litres: f.Estimate.Litres, HoursRemaining: f.Estimate.HoursRemaining, Low: f.Estimate.Low(s.fuelLowHours),
+				Litres: f.Estimate.Litres, HoursRemaining: f.Estimate.HoursRemaining, Low: f.Estimate.LowAgainst(f.ThresholdLitres, s.fuelLowHours),
 				Empty: f.Estimate.EstimatedEmpty, Provisional: f.Estimate.Provisional,
 			}
 		}

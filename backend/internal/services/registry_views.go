@@ -39,6 +39,25 @@ type BoardSite struct {
 	Today     domain.RegistryFigures
 	Pending   int
 	CanChange bool
+	// Fuel and Voltage are Coloplus-only, nil for the customer. Fuel is an
+	// estimate; Voltage is simulated, and has no reading while the site is down.
+	Fuel    *BoardFuel
+	Voltage *BoardVoltage
+}
+
+// BoardFuel is the site's estimated tank level.
+type BoardFuel struct {
+	Litres          float64
+	HoursLeft       *float64
+	ThresholdLitres *float64
+	Low             bool
+}
+
+// BoardVoltage is the last simulated hourly reading. Volts is nil while the site
+// is down, when there is no supply to read.
+type BoardVoltage struct {
+	Hour  time.Time
+	Volts *float64
 }
 
 // BoardSummary counts what the tiles show.
@@ -130,6 +149,21 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 	}
 	canRecord := actor.Can(domain.PermRegistryRecord)
 
+	// Fuel and the last voltage reading are Coloplus's own: staff only, and fuel
+	// only for those who may read it.
+	var fuels map[string]siteFuel
+	var voltage map[string]domain.VoltageReading
+	if staff {
+		if actor.Can(domain.PermFuelRead) && s.fuel != nil {
+			if fuels, err = fuelEstimates(ctx, s.fuel, s.reports, s.repo, sites, now, s.loc); err != nil {
+				return Board{}, err
+			}
+		}
+		if voltage, err = s.repo.LatestVoltage(ctx, ids); err != nil {
+			return Board{}, err
+		}
+	}
+
 	for _, site := range sites {
 		ev := bySite[site.ID]
 		st := domain.StateAt(ev, domain.TrackStatus, now)
@@ -159,6 +193,21 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 			row.Pending = pending[site.ID]
 			if g.Value == domain.GeneratorRunning {
 				board.Summary.GeneratorsRunning++
+			}
+			if f, ok := fuels[site.ID]; ok && f.Estimate.Available && f.Estimate.Litres != nil {
+				low := f.Estimate.LowAgainst(f.ThresholdLitres, s.fuelLowHours)
+				row.Fuel = &BoardFuel{Litres: *f.Estimate.Litres, HoursLeft: f.Estimate.HoursRemaining, ThresholdLitres: f.ThresholdLitres, Low: low}
+				if low {
+					board.Summary.LowFuel++
+				}
+			}
+			if v, ok := voltage[site.ID]; ok {
+				bv := &BoardVoltage{Hour: v.HourStart}
+				if st.Value != domain.StatusDown {
+					volts := v.Volts
+					bv.Volts = &volts
+				}
+				row.Voltage = bv
 			}
 		}
 		if row.Status == domain.StatusDown {
@@ -227,8 +276,11 @@ type RegistryDay struct {
 	Basis    string
 	Segments []DaySegment
 	Hours    []domain.RegistryHour
-	Totals   *domain.RegistryFigures
-	Report   *ReportRef
+	// Volts is the simulated reading for each hour, nil where there is none.
+	// Coloplus-only.
+	Volts  []*float64
+	Totals *domain.RegistryFigures
+	Report *ReportRef
 }
 
 // SiteRegistry is a site's days and, for staff, the list of changes.
@@ -292,6 +344,18 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 		}
 	}
 
+	var volts map[time.Time]float64
+	if staff {
+		readings, err := s.repo.Voltage(ctx, []string{siteID}, first, last.AddDate(0, 0, 1))
+		if err != nil {
+			return SiteRegistry{}, err
+		}
+		volts = make(map[time.Time]float64, len(readings))
+		for _, r := range readings {
+			volts[r.HourStart.UTC()] = r.Volts
+		}
+	}
+
 	out := SiteRegistry{}
 	today := s.midnight(now)
 	for _, utcDate := range dates {
@@ -318,6 +382,9 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 		figures := domain.RegistryDayFigures(dayEvents, dayStart, windowEnd)
 		day.Totals = &figures
 		day.Hours = domain.RegistryHours(dayEvents, dayStart, windowEnd)
+		if staff {
+			day.Volts = s.dayVoltage(volts, dayStart)
+		}
 		tracks := []domain.RegistryTrack{domain.TrackStatus}
 		if staff {
 			tracks = append(tracks, domain.TrackGenerator, domain.TrackGrid)

@@ -129,6 +129,15 @@ func (a *api) registryBoard(c *gin.Context) {
 			since := r.StatusSince.In(a.loc)
 			row.StatusSince = &since
 		}
+		if r.Fuel != nil {
+			row.Fuel = &dto.RegistryFuelDTO{
+				Litres: r.Fuel.Litres, HoursLeft: r.Fuel.HoursLeft, ThresholdLitres: r.Fuel.ThresholdLitres,
+				Low: r.Fuel.Low, Basis: "estimate",
+			}
+		}
+		if r.Voltage != nil {
+			row.Voltage = &dto.RegistryVoltageDTO{Hour: r.Voltage.Hour.In(a.loc), Volts: r.Voltage.Volts, Simulated: true}
+		}
 		row.Generator, row.GeneratorSince = trackString(r.Generator)
 		row.Grid, row.GridSince = trackString(r.Grid)
 		out.Sites[i] = row
@@ -189,6 +198,9 @@ func (a *api) siteRegistry(c *gin.Context) {
 		staff := !actor.Can(domain.PermPublishedRead)
 		for j, h := range d.Hours {
 			day.Hours[j] = dto.RegistryHourDTO{Hour: h.Hour, Status: h.Status, DownMinutes: h.DownMinutes, Simulated: staff}
+			if staff && j < len(d.Volts) {
+				day.Hours[j].Volts = d.Volts[j]
+			}
 		}
 		if d.Totals != nil {
 			f := figuresDTO(*d.Totals)
@@ -479,7 +491,10 @@ func (a *api) saveSiteOperations(c *gin.Context) {
 func alertRuleDTO(v services.AlertRuleView) dto.AlertRuleDTO {
 	out := dto.AlertRuleDTO{
 		Kind: string(v.Rule.Kind), Mode: string(v.Rule.Mode), UserIDs: v.Rule.UserIDs, IsDefault: v.IsDefault,
-		Resolved: make([]dto.AlertPersonDTO, len(v.Resolved)),
+		Resolved: make([]dto.AlertPersonDTO, len(v.Resolved)), Candidates: make([]dto.AlertPersonDTO, len(v.Candidates)),
+	}
+	for i, u := range v.Candidates {
+		out.Candidates[i] = dto.AlertPersonDTO{ID: u.ID, Name: u.FullName}
 	}
 	if out.UserIDs == nil {
 		out.UserIDs = []string{}
