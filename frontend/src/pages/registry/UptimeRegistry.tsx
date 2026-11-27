@@ -24,9 +24,9 @@ import {
 import { SkeletonStatCards } from '../../components/skeletons'
 import { AlertBanner, Button, DataTable, StatusBadge, Tabs, type Column } from '../../components/ui'
 import { ROUTES } from '../../constants'
-import { useNow, usePermissions, useRegistryBoard } from '../../hooks'
+import { useNow, usePermissions, useRegistryBoard, useReportsOnDate } from '../../hooks'
 import type { AcceptanceStage, AwaitingAcceptanceSite, RegistryBoardSite } from '../../types'
-import { acceptanceStageLabel, formatMinutesTotal, formatTimeWAT } from '../../utils'
+import { acceptanceStageLabel, formatMinutesTotal, formatTimeWAT, shiftDate, watToday } from '../../utils'
 
 const NO_SITES: RegistryBoardSite[] = []
 const NO_AWAITING: AwaitingAcceptanceSite[] = []
@@ -130,6 +130,15 @@ export function UptimeRegistry() {
   const pendingTotal = sites.reduce((sum, site) => sum + site.pendingEntries, 0)
   const canApprove = permissions.can('registry.approve')
 
+  // Reporters: yesterday's reports drafted from the registry wait for them to
+  // check and submit (decision 077). Counted from the reports on their sites.
+  const writesReports = permissions.can('reports.create')
+  const yesterday = shiftDate(watToday(), -1)
+  const yesterdayReports = useReportsOnDate(yesterday, writesReports)
+  const readyToCheck = (yesterdayReports.data?.reports ?? []).filter(
+    (r) => r.status === 'draft' && r.source === 'registry'
+  ).length
+
   const visible = useMemo(() => {
     switch (filter) {
       case 'up':
@@ -215,6 +224,16 @@ export function UptimeRegistry() {
           <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />
           Live · as of {formatTimeWAT(board.asOf)} WAT · refreshes every 30 s
         </p>
+      )}
+
+      {writesReports && readyToCheck > 0 && (
+        <AlertBanner
+          tone="info"
+          icon={ClockIcon}
+          title={`Yesterday's reports are ready to check (${readyToCheck})`}
+          description="They were filled from the registry. Check each one, add notes or a late reason, and submit it for approval."
+          action={{ label: 'Check reports', to: `${ROUTES.OPS_DAILY_REPORTS}?day=yesterday` }}
+        />
       )}
 
       {boardQuery.isError && (
