@@ -22,6 +22,7 @@ import type {
   RegistryIncidentRef,
   RegistryOutage,
   RegistryOutageFilter,
+  RegistryOutagesPage,
   RegistryReason,
   RegistryReportSource,
   RegistrySegment,
@@ -44,8 +45,10 @@ import type {
  */
 
 interface ReasonDTO {
+  code?: string
   component: string
-  fault: string
+  subgroup?: string
+  fault?: string
   label: string
   note?: string
 }
@@ -115,8 +118,15 @@ function mapReason(dto?: ReasonDTO | string | null): RegistryReason | null {
   if (!dto) return null
   // A bare label is tolerated: the contract says "reason" without a shape on
   // segments and events.
-  if (typeof dto === 'string') return { component: '', fault: '', label: dto }
-  return { component: dto.component, fault: dto.fault, label: dto.label, note: dto.note }
+  if (typeof dto === 'string') return { component: '', fault: dto, label: dto }
+  return {
+    code: dto.code,
+    component: dto.component,
+    subgroup: dto.subgroup || undefined,
+    fault: dto.fault ?? dto.label,
+    label: dto.label,
+    note: dto.note,
+  }
 }
 
 function mapIncident(dto?: IncidentRefDTO | null): RegistryIncidentRef | null {
@@ -235,7 +245,7 @@ interface DayDTO {
   basis: RegistryDayBasis
   segments?: SegmentDTO[]
   hours?: HourDTO[]
-  totals: TotalsDTO
+  totals?: TotalsDTO | null
   report?: { id: string; status: string; source: RegistryReportSource } | null
   changed_after_approval?: boolean
 }
@@ -291,6 +301,7 @@ function mapHour(dto: HourDTO): RegistryHour {
     status: dto.status,
     downMinutes: dto.down_minutes,
     volts: dto.volts,
+    simulated: dto.simulated,
   }
 }
 
@@ -310,7 +321,7 @@ function mapDay(dto: DayDTO): RegistryDay {
     basis: dto.basis,
     segments: (dto.segments ?? []).map(mapSegment),
     hours: (dto.hours ?? []).map(mapHour),
-    totals: mapTotals(dto.totals),
+    totals: dto.totals ? mapTotals(dto.totals) : null,
     report: dto.report ?? null,
     changedAfterApproval: dto.changed_after_approval ?? false,
   }
@@ -348,33 +359,35 @@ export async function fetchSiteRegistry(
   }
 }
 
-// The contract gives no response shape for outages ("incidents by day or
-// period"). An array or a { outages | items } wrapper is accepted, with the
-// fields a list of incidents would naturally carry.
+// GET /registry/outages answers { outages, total, limit, offset }. A customer's
+// rows carry status open or restored and no severity or owner; staff rows carry
+// the incident's workflow status.
 interface OutageDTO {
-  id?: string
-  incident_id?: string
-  label?: string
-  number?: number
+  incident_id: string
+  incident?: IncidentRefDTO | null
   site_id?: string
   site_name?: string
   category?: string
+  severity?: string
   status: string
   started_at: string
   restored_at?: string | null
   duration_minutes?: number | null
+  reason?: ReasonDTO | null
+  owner_name?: string
 }
 
 function mapOutage(dto: OutageDTO): RegistryOutage {
-  const id = dto.incident_id ?? dto.id ?? ''
   return {
-    id,
-    label:
-      dto.label ?? (dto.number !== undefined ? `INC-${String(dto.number).padStart(6, '0')}` : id),
+    id: dto.incident_id,
+    label: dto.incident?.label || dto.incident?.id || dto.incident_id,
     siteId: dto.site_id,
     siteName: dto.site_name,
     category: dto.category,
     status: dto.status,
+    severity: dto.severity,
+    ownerName: dto.owner_name,
+    reason: mapReason(dto.reason),
     startedAt: dto.started_at,
     restoredAt: dto.restored_at ?? null,
     durationMinutes: dto.duration_minutes ?? null,
@@ -383,34 +396,45 @@ function mapOutage(dto: OutageDTO): RegistryOutage {
 
 export async function fetchRegistryOutages(
   filter: RegistryOutageFilter
-): Promise<RegistryOutage[]> {
+): Promise<RegistryOutagesPage> {
   try {
-    const { data } = await getApi().get<
-      OutageDTO[] | { outages?: OutageDTO[]; items?: OutageDTO[] }
-    >('/registry/outages', {
-      params: {
-        from: filter.from,
-        to: filter.to,
-        site_id: filter.siteId || undefined,
-        status: filter.status || undefined,
-      },
-    })
-    const rows = Array.isArray(data) ? data : (data.outages ?? data.items ?? [])
-    return rows.map(mapOutage)
+    const { data } = await getApi().get<{ outages?: OutageDTO[]; total?: number }>(
+      '/registry/outages',
+      {
+        params: {
+          from: filter.from,
+          to: filter.to,
+          site_id: filter.siteId || undefined,
+          status: filter.status || undefined,
+        },
+      }
+    )
+    const rows = (data.outages ?? []).map(mapOutage)
+    return { outages: rows, total: data.total ?? rows.length }
   } catch (error) {
     throw mapAxiosError(error, 'Could not load outages.')
   }
 }
 
-// The contract gives no response shape for a recorded event either; what the
-// toast needs (the opened incident, and whether the entry waits for approval)
-// is read if the response carries it and skipped if not.
+// POST /sites/:id/registry/events and POST /registry/events/:id/approve answer
+// { event, generator_event?, incident?, pending, repeated? }: 201 for a new
+// entry, 200 for a retry that had already been recorded.
 interface RecordResponseDTO {
-  state?: RegistryEventState
-  incident?: IncidentRefDTO | null
-  incident_label?: string
-  incident_id?: string
   event?: { state?: RegistryEventState; incident_id?: string }
+  incident?: IncidentRefDTO | null
+  pending?: boolean
+  repeated?: boolean
+}
+
+function mapRecordResponse(data: RecordResponseDTO | undefined): RecordRegistryEventResult {
+  const pending = data?.pending ?? data?.event?.state === 'pending_approval'
+  const incident = data?.incident
+  return {
+    state: data?.event?.state,
+    pending,
+    incident: incident ? { id: incident.id, label: incident.label } : undefined,
+    repeated: data?.repeated ?? false,
+  }
 }
 
 export async function recordRegistryEvent(
@@ -429,15 +453,7 @@ export async function recordRegistryEvent(
         client_key: input.clientKey,
       }
     )
-    const incidentId = data?.incident?.id ?? data?.incident_id ?? data?.event?.incident_id
-    const incidentLabel = data?.incident?.label ?? data?.incident_label
-    return {
-      state: data?.state ?? data?.event?.state,
-      incident:
-        incidentId || incidentLabel
-          ? { id: incidentId ?? '', label: incidentLabel ?? '' }
-          : undefined,
-    }
+    return mapRecordResponse(data)
   } catch (error) {
     throw mapAxiosError(error, 'Could not record this change.')
   }
@@ -451,9 +467,10 @@ export async function voidRegistryEvent(id: string, reason: string): Promise<voi
   }
 }
 
-export async function approveRegistryEvent(id: string): Promise<void> {
+export async function approveRegistryEvent(id: string): Promise<RecordRegistryEventResult> {
   try {
-    await getApi().post(`/registry/events/${id}/approve`, {})
+    const { data } = await getApi().post<RecordResponseDTO>(`/registry/events/${id}/approve`, {})
+    return mapRecordResponse(data)
   } catch (error) {
     throw mapAxiosError(error, 'Could not approve this entry.')
   }
@@ -470,6 +487,7 @@ export async function rejectRegistryEvent(id: string, reason: string): Promise<v
 interface DowntimeReasonDTO {
   code: string
   component: string
+  subgroup?: string
   label: string
   needs_note: boolean
   incident_category?: string
@@ -485,6 +503,7 @@ export async function fetchDowntimeReasons(): Promise<DowntimeReason[]> {
     return rows.map((dto) => ({
       code: dto.code,
       component: dto.component,
+      subgroup: dto.subgroup || undefined,
       label: dto.label,
       needsNote: dto.needs_note,
       incidentCategory: dto.incident_category,
@@ -548,6 +567,7 @@ interface AlertRecipientsDTO {
   user_ids?: string[]
   resolved?: AlertRecipientPerson[]
   candidates?: AlertRecipientPerson[]
+  is_default?: boolean
 }
 
 function mapRecipients(dto: AlertRecipientsDTO): AlertRecipients {
@@ -555,7 +575,8 @@ function mapRecipients(dto: AlertRecipientsDTO): AlertRecipients {
     mode: dto.mode,
     userIds: dto.user_ids ?? [],
     resolved: dto.resolved ?? [],
-    candidates: dto.candidates,
+    candidates: dto.candidates ?? [],
+    isDefault: dto.is_default ?? false,
   }
 }
 

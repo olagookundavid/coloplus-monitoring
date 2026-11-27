@@ -5,7 +5,7 @@ import {
   ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline'
 
-import { DashboardPageHeader } from '../../components/dashboard'
+import { DashboardPageHeader, ReportSourceBadge } from '../../components/dashboard'
 import { SkeletonDetailPane, SkeletonListItems } from '../../components/skeletons'
 import {
   AlertBanner,
@@ -116,7 +116,9 @@ export function Approvals() {
     const onSettled = {
       onSuccess: () => {
         toast.success(
-          kind === 'approve' ? 'Approved — now visible to the customer.' : 'Returned to the reporter.'
+          kind === 'approve'
+            ? 'Approved — now visible to the customer.'
+            : 'Returned to the reporter.'
         )
         setPendingAction(null)
         setSelectedReportId(null)
@@ -194,10 +196,13 @@ export function Approvals() {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <StatusBadge
-                          label={correction ? 'Correction' : 'Publication'}
-                          tone={correction ? 'warning' : 'info'}
-                        />
+                        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <StatusBadge
+                            label={correction ? 'Correction' : 'Publication'}
+                            tone={correction ? 'warning' : 'info'}
+                          />
+                          <ReportSourceBadge source={report.source} />
+                        </span>
                         <span className="shrink-0 text-xs text-text-muted">
                           {formatAge(report.submittedAt)}
                         </span>
@@ -310,10 +315,13 @@ function DetailCard({
   return (
     <div className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-5 sm:p-6">
       <div>
-        <StatusBadge
-          label={correction ? 'Correction' : 'Publication'}
-          tone={correction ? 'warning' : 'info'}
-        />
+        <span className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge
+            label={correction ? 'Correction' : 'Publication'}
+            tone={correction ? 'warning' : 'info'}
+          />
+          <ReportSourceBadge source={report.source} />
+        </span>
         <h2 className="mt-2 text-lg font-bold text-text">
           {nameOrId(report.siteName, report.siteId)} · {report.reportDate}
         </h2>

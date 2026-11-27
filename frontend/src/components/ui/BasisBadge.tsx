@@ -6,7 +6,14 @@ import { StatusBadge, type StatusTone } from './StatusBadge'
 // report/formula calculations.
 // "simulated" is the Uptime Registry's hourly voltage: random values inside the
 // site's configured range, never a meter reading (staff only).
-export type Basis = 'measured' | 'calculated' | 'estimated' | 'simulated' | 'unavailable'
+// "estimate" is the same idea worded as the registry's board labels it.
+export type Basis =
+  | 'measured'
+  | 'calculated'
+  | 'estimated'
+  | 'estimate'
+  | 'simulated'
+  | 'unavailable'
 
 export interface BasisBadgeProps {
   basis: Basis
@@ -17,6 +24,7 @@ const BASIS_LABEL: Record<Basis, string> = {
   measured: 'Measured',
   calculated: 'Calculated',
   estimated: 'Estimated',
+  estimate: 'Estimate',
   simulated: 'Simulated',
   unavailable: 'Unavailable',
 }
@@ -25,6 +33,7 @@ const BASIS_TONE: Record<Basis, StatusTone> = {
   measured: 'success',
   calculated: 'info',
   estimated: 'warning',
+  estimate: 'warning',
   simulated: 'info',
   unavailable: 'neutral',
 }

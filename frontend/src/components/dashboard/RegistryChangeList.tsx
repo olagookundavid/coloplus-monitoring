@@ -77,8 +77,12 @@ export function RegistryChangeList({ siteName, events }: RegistryChangeListProps
         await voidMutation.mutateAsync({ id: action.event.id, reason: reason.trim() })
         toast.success('Entry voided. It stays in the list.')
       } else if (action.kind === 'approve') {
-        await approveMutation.mutateAsync(action.event.id)
-        toast.success('Entry approved. It counts now.')
+        const approved = await approveMutation.mutateAsync(action.event.id)
+        toast.success(
+          approved.incident?.label
+            ? `Entry approved. It counts now, and incident ${approved.incident.label} is updated.`
+            : 'Entry approved. It counts now.'
+        )
       } else {
         await rejectMutation.mutateAsync({ id: action.event.id, reason: reason.trim() })
         toast.success('Entry rejected.')

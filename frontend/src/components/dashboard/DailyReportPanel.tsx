@@ -12,6 +12,8 @@ import {
   Textarea,
 } from '../ui'
 import { useAttachments, useDailyReportForm } from '../../hooks'
+import { RegistryDayNotice, RegistryReportPeriods } from './RegistryReportNotice'
+import { ReportSourceBadge } from './ReportSourceBadge'
 import type { PowerStatus, SiteReportRow } from '../../types'
 
 export type DailyReportPanelMode = 'create' | 'edit' | 'view'
@@ -65,8 +67,14 @@ export function DailyReportPanel({
     setLateReason,
     handleSaveDraft,
     handleSubmit,
+    isRegistry,
+    hasOutage,
+    registryRefusal,
+    fillFromRegistry,
+    filling,
   } = useDailyReportForm({ site, reportDate, reportId, mode, onSuccess: onClose })
 
+  const showFillNotice = !report && registryRefusal !== null
   const returned = report?.status === 'rejected'
   const frozen = report?.status === 'approved' || report?.status === 'superseded'
   const canAttachEvidence = Boolean(report?.id) && !readOnly && !frozen
@@ -78,8 +86,9 @@ export function DailyReportPanel({
       onClose={onClose}
       eyebrow={`Daily report · ${formatReportDateLabel(reportDate)}`}
       title={`${site.customerSiteCode} · ${site.name}`}
+      subtitle={report?.source ? <ReportSourceBadge source={report.source} /> : undefined}
       footer={
-        readOnly ? (
+        readOnly || showFillNotice ? (
           <Button variant="secondary" onClick={onClose}>
             Close
           </Button>
@@ -119,51 +128,79 @@ export function DailyReportPanel({
 
           {error && <p className="text-sm text-danger">{error}</p>}
 
-          <Field label="Grid power today">
-            <SegmentedToggle<PowerStatus>
-              aria-label="Grid power today"
-              value={powerStatus}
-              onChange={setPowerStatus}
-              disabled={readOnly}
-              options={[
-                { value: 'served', label: 'Power on all day' },
-                { value: 'outage', label: 'Had an outage' },
-              ]}
+          {showFillNotice ? (
+            <RegistryDayNotice
+              message={registryRefusal}
+              onFill={fillFromRegistry}
+              filling={filling}
             />
-          </Field>
+          ) : isRegistry && report ? (
+            <>
+              <RegistryReportPeriods report={report} reportDate={reportDate} />
+              {hasOutage && (
+                <Field
+                  label="Reason for outage"
+                  htmlFor="outage-reason"
+                  hint="Required to submit a day with an outage."
+                >
+                  <Textarea
+                    id="outage-reason"
+                    value={outageReason}
+                    onChange={(event) => setOutageReason(event.target.value)}
+                    disabled={readOnly}
+                  />
+                </Field>
+              )}
+            </>
+          ) : (
+            <>
+              <Field label="Grid power today">
+                <SegmentedToggle<PowerStatus>
+                  aria-label="Grid power today"
+                  value={powerStatus}
+                  onChange={setPowerStatus}
+                  disabled={readOnly}
+                  options={[
+                    { value: 'served', label: 'Power on all day' },
+                    { value: 'outage', label: 'Had an outage' },
+                  ]}
+                />
+              </Field>
 
-          {powerStatus === 'outage' && (
-            <Field
-              label="Reason for outage"
-              htmlFor="outage-reason"
-              hint="Required to submit a day with an outage."
-            >
-              <Textarea
-                id="outage-reason"
-                value={outageReason}
-                onChange={(event) => setOutageReason(event.target.value)}
-                disabled={readOnly}
-              />
-            </Field>
+              {powerStatus === 'outage' && (
+                <Field
+                  label="Reason for outage"
+                  htmlFor="outage-reason"
+                  hint="Required to submit a day with an outage."
+                >
+                  <Textarea
+                    id="outage-reason"
+                    value={outageReason}
+                    onChange={(event) => setOutageReason(event.target.value)}
+                    disabled={readOnly}
+                  />
+                </Field>
+              )}
+
+              <Field
+                label="Generator runtime (hours)"
+                htmlFor="generator-hours"
+                hint="Fuel use is estimated from this and shown to the customer as an estimate."
+              >
+                <Input
+                  id="generator-hours"
+                  type="number"
+                  min={0}
+                  max={24}
+                  step={0.5}
+                  inputMode="decimal"
+                  value={generatorHours}
+                  onChange={(event) => setGeneratorHours(event.target.value)}
+                  disabled={readOnly}
+                />
+              </Field>
+            </>
           )}
-
-          <Field
-            label="Generator runtime (hours)"
-            htmlFor="generator-hours"
-            hint="Fuel use is estimated from this and shown to the customer as an estimate."
-          >
-            <Input
-              id="generator-hours"
-              type="number"
-              min={0}
-              max={24}
-              step={0.5}
-              inputMode="decimal"
-              value={generatorHours}
-              onChange={(event) => setGeneratorHours(event.target.value)}
-              disabled={readOnly}
-            />
-          </Field>
 
           <Field label="Notes" htmlFor="report-notes" hint="(optional)">
             <Textarea
@@ -197,7 +234,9 @@ export function DailyReportPanel({
                   loading={attachmentsQuery.isLoading}
                   emptyMessage="No evidence attached yet."
                 />
-                {canAttachEvidence && <FileDropZone ownerType="report" ownerId={report.id} isStaff />}
+                {canAttachEvidence && (
+                  <FileDropZone ownerType="report" ownerId={report.id} isStaff />
+                )}
                 {frozen && (
                   <p className="text-xs text-text-muted">
                     This report is {report.status}; no more evidence can be added.

@@ -2,6 +2,11 @@ import type { FuelBrief } from './site'
 
 export type ReportStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'superseded'
 
+// Where a report's periods came from (decision 077): drafted from the uptime
+// registry, or typed by hand (days before the site joined the registry, and all
+// earlier history).
+export type ReportSource = 'registry' | 'manual'
+
 // The reporter's simplified day-level toggle, and the matching state of the
 // single interval the backend builds from it (backend/internal/domain
 // .DayLevelInterval). Mirrors backend's domain.IntervalState.
@@ -35,6 +40,8 @@ export interface DailyReport {
   generatorHours?: number | null
   outageReason?: string
   lateReason?: string
+  /** Absent on a response from before the registry existed. */
+  source?: ReportSource
   submittedAt?: string
   reviewedAt?: string
   reviewerId?: string

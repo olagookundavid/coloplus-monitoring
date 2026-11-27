@@ -15,6 +15,7 @@ import {
 import { useReportDetail } from '../../hooks'
 import type { CorrectionListItem, DailyReport, IncidentCorrection, MySiteRow } from '../../types'
 import { correctionFieldLabel, formatDateTimeWAT, nameOrId } from '../../utils'
+import { ReportSourceBadge } from './ReportSourceBadge'
 
 export interface CorrectionDetailPaneProps {
   item: CorrectionListItem
@@ -72,6 +73,7 @@ function ReturnedReportBody({
   const { report } = item
   return (
     <>
+      <ReportSourceBadge source={report.source} className="self-start" />
       <AlertBanner
         tone="warning"
         icon={ExclamationTriangleIcon}
@@ -138,6 +140,7 @@ function ReportCorrectionBody({
 
   return (
     <>
+      <ReportSourceBadge source={report.source} className="self-start" />
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
           What changed

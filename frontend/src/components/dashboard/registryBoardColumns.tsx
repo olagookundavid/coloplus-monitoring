@@ -134,7 +134,7 @@ export function buildRegistryBoardColumns(
                 {site.fuel.hoursLeft !== null && ` · ${Math.round(site.fuel.hoursLeft)} h left`}
               </p>
               <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                <BasisBadge basis="estimated" />
+                <BasisBadge basis="estimate" />
                 {site.fuel.low && <StatusBadge label="Low" tone="danger" />}
               </div>
             </div>

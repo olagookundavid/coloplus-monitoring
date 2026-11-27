@@ -14,8 +14,9 @@ import { AlertBanner, Button, Field, Input } from '../ui'
 
 export interface SiteOperationsFormProps {
   siteId: string
-  /** The registry start date is set by whoever manages sites (administrators);
-      supervisors configure everything else. */
+  /** The registry start date is set by anyone who may configure the site
+      (supervisors and administrators): it decides when its reports start coming
+      from the registry. */
   canEditStartDate: boolean
 }
 

@@ -15,8 +15,12 @@ export type RegistryTrack = 'status' | 'generator' | 'grid'
 export type RegistryEventState = 'active' | 'pending_approval' | 'voided' | 'rejected'
 
 export interface RegistryReason {
+  /** The downtime reason code; staff only (a customer gets the component alone). */
+  code?: string
   /** grid | generator | rectifier | other (from /downtime-reasons). */
   component: string
+  /** Mechanical or Electrical for a generator fault, otherwise empty. */
+  subgroup?: string
   fault: string
   label: string
   note?: string
@@ -114,8 +118,11 @@ export interface RegistryHour {
   hour: number
   status: 'up' | 'down' | 'mixed'
   downMinutes: number
-  /** undefined when the response carries no voltage (customer view). */
+  /** undefined when the response carries no voltage (customer view); null
+      where nothing was generated, such as an hour with downtime. */
   volts?: number | null
+  /** True for every reading: they are made up, never measured. */
+  simulated?: boolean
 }
 
 export interface RegistryTotals {
@@ -140,7 +147,8 @@ export interface RegistryDay {
   basis: RegistryDayBasis
   segments: RegistrySegment[]
   hours: RegistryHour[]
-  totals: RegistryTotals
+  /** null for a customer's past day that has no approved report yet. */
+  totals: RegistryTotals | null
   report: RegistryDayReport | null
   changedAfterApproval: boolean
 }
@@ -166,15 +174,27 @@ export interface SiteRegistry {
 }
 
 export interface RegistryOutage {
+  /** The incident's id. */
   id: string
+  /** The incident's reference and title, for example "INC-000214 · Site down: ...". */
   label: string
   siteId?: string
   siteName?: string
   category?: string
+  /** open or restored for a customer; the incident workflow status for staff. */
   status: string
+  /** Staff only. */
+  severity?: string
+  ownerName?: string
+  reason: RegistryReason | null
   startedAt: string
   restoredAt: string | null
   durationMinutes: number | null
+}
+
+export interface RegistryOutagesPage {
+  outages: RegistryOutage[]
+  total: number
 }
 
 export interface RegistryOutageFilter {
@@ -187,6 +207,8 @@ export interface RegistryOutageFilter {
 export interface DowntimeReason {
   code: string
   component: string
+  /** Mechanical or Electrical for a generator fault, otherwise empty. */
+  subgroup?: string
   label: string
   needsNote: boolean
   incidentCategory?: string
@@ -208,7 +230,12 @@ export interface RecordRegistryEventInput {
 
 export interface RecordRegistryEventResult {
   state?: RegistryEventState
+  /** True when the entry waits for a supervisor's approval. */
+  pending: boolean
+  /** The incident a DOWN opened or an UP restored. */
   incident?: RegistryIncidentRef
+  /** The same client_key had already been recorded. */
+  repeated: boolean
 }
 
 export interface SiteOperations {
@@ -233,8 +260,10 @@ export interface AlertRecipients {
   mode: AlertRecipientMode
   userIds: string[]
   resolved: AlertRecipientPerson[]
-  /** Staff the picker may offer, when the backend names them. */
-  candidates?: AlertRecipientPerson[]
+  /** The Coloplus staff assigned to the site, who can be picked by name. */
+  candidates: AlertRecipientPerson[]
+  /** True until someone sets this site and alert, when the default applies. */
+  isDefault: boolean
 }
 
 export const ALERT_KIND_LABELS: Record<AlertKind, string> = {

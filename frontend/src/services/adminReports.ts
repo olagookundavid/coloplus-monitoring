@@ -5,6 +5,7 @@ import type {
   PowerStatus,
   ReportCalculation,
   ReportDetail,
+  ReportSource,
   ReportStatus,
   ReportSummary,
 } from '../types'
@@ -45,6 +46,7 @@ interface ReportDTO {
   generator_hours?: number | null
   outage_reason?: string
   late_reason?: string
+  source?: ReportSource
   submitted_at?: string
   reviewed_at?: string
   reviewer_id?: string
@@ -129,6 +131,7 @@ function mapDailyReport(dto: ReportDTO): DailyReport {
     generatorHours: dto.generator_hours ?? null,
     outageReason: dto.outage_reason,
     lateReason: dto.late_reason,
+    source: dto.source,
     submittedAt: dto.submitted_at,
     reviewedAt: dto.reviewed_at,
     reviewerId: dto.reviewer_id,
@@ -219,9 +222,15 @@ export interface DailyReportFormInput {
   generatorHours: number | null
   outageReason: string
   notes: string
+  /** A report drafted from the registry: its periods and generator hours come
+      from the registry, so only the notes and the outage reason are sent. */
+  fromRegistry?: boolean
 }
 
 function reportFormBody(input: DailyReportFormInput) {
+  if (input.fromRegistry) {
+    return { notes: input.notes, outage_reason: input.outageReason }
+  }
   return {
     power_status: input.powerStatus,
     generator_hours: input.generatorHours,
@@ -329,5 +338,25 @@ export async function rejectReport(id: string, reason: string): Promise<DailyRep
     return mapDailyReport(data)
   } catch (error) {
     throw mapAxiosError(error, 'Could not return this record.')
+  }
+}
+
+// Drafts a day's report from the uptime registry (decision 077): 201 with a new
+// draft, 200 when the day already has a report. A day with nothing recorded
+// yet answers 400 with the reason in plain words.
+export async function draftReportFromRegistry(
+  siteId: string,
+  date: string
+): Promise<{ report: DailyReport; created: boolean }> {
+  try {
+    const response = await getApi().post<ReportDTO>(
+      `/sites/${siteId}/daily-reports/from-registry`,
+      {
+        date,
+      }
+    )
+    return { report: mapDailyReport(response.data), created: response.status === 201 }
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not fill this report from the registry.')
   }
 }

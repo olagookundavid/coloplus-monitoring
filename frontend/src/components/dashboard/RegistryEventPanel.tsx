@@ -160,6 +160,16 @@ export function RegistryEventPanel({ kind, site, onClose }: RegistryEventPanelPr
     () => reasons.filter((reason) => reason.component === component),
     [reasons, component]
   )
+  // Faults of one component are listed under their subgroup (a generator's
+  // Mechanical and Electrical faults); a component without subgroups is one list.
+  const faultGroups = useMemo(() => {
+    const groups = new Map<string, typeof faults>()
+    for (const fault of faults) {
+      const key = fault.subgroup ?? ''
+      groups.set(key, [...(groups.get(key) ?? []), fault])
+    }
+    return [...groups.entries()]
+  }, [faults])
   const chosenReason = reasons.find((reason) => reason.code === reasonCode)
 
   const occurredIso = occurredAt ? new Date(occurredAt).toISOString() : ''
@@ -218,7 +228,7 @@ export function RegistryEventPanel({ kind, site, onClose }: RegistryEventPanelPr
     }
     try {
       const result = await mutation.mutateAsync(input)
-      if (result.state === 'pending_approval') {
+      if (result.pending) {
         toast.success('Saved. Waiting for a supervisor to approve it.')
       } else if (kind === 'down') {
         toast.success(
@@ -235,7 +245,9 @@ export function RegistryEventPanel({ kind, site, onClose }: RegistryEventPanelPr
     } catch (error) {
       setConfirmOpen(false)
       if (error instanceof AuthApiError && error.status === 409) {
-        toast.info('Someone else already changed this site. The board is up to date now.')
+        // The API says why in plain words (already DOWN at that time, a month that
+        // is closed). The board refreshes either way.
+        toast.info(`${error.message.replace(/\.?$/, '.')} The board is up to date now.`)
         onClose()
         return
       }
@@ -377,11 +389,23 @@ export function RegistryEventPanel({ kind, site, onClose }: RegistryEventPanelPr
                   onBlur={() => blur('reasonCode')}
                 >
                   <option value="">{component ? 'Choose one' : 'Choose what failed first'}</option>
-                  {faults.map((reason) => (
-                    <option key={reason.code} value={reason.code}>
-                      {reason.label}
-                    </option>
-                  ))}
+                  {faultGroups.map(([group, list]) =>
+                    group === '' ? (
+                      list.map((reason) => (
+                        <option key={reason.code} value={reason.code}>
+                          {reason.label}
+                        </option>
+                      ))
+                    ) : (
+                      <optgroup key={group} label={group}>
+                        {list.map((reason) => (
+                          <option key={reason.code} value={reason.code}>
+                            {reason.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )
+                  )}
                 </Select>
               </Field>
 

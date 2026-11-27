@@ -1,11 +1,6 @@
 import { useState } from 'react'
 
-import {
-  useAlertRecipients,
-  useManagedUsers,
-  usePermissions,
-  useUpdateAlertRecipientsMutation,
-} from '../../hooks'
+import { useAlertRecipients, useUpdateAlertRecipientsMutation } from '../../hooks'
 import { AuthApiError } from '../../services'
 import {
   ALERT_KIND_LABELS,
@@ -128,25 +123,14 @@ function sameIds(a: string[], b: string[]): boolean {
 // One card per alert type, so each site and each alert type has its own
 // recipients, exactly as asked: low fuel and site down are independent.
 export function AlertRecipientsCard({ siteId, kind }: AlertRecipientsCardProps) {
-  const permissions = usePermissions()
   const query = useAlertRecipients(siteId, kind)
-  // The backend may name the staff the picker can offer. If it does not, an
-  // administrator's own user list stands in; a supervisor can then only keep
-  // or remove the people already chosen.
-  const usersQuery = useManagedUsers(permissions.can('users.manage') && !query.data?.candidates)
-
+  // The API names the Coloplus staff assigned to the site, so a supervisor can
+  // pick people too. Anyone already chosen who has since left the site stays
+  // listed so they can be removed.
   let options: AlertRecipientPerson[] = NO_PEOPLE
   if (query.data) {
-    const fromUsers: AlertRecipientPerson[] = (usersQuery.data ?? [])
-      .filter(
-        (user) =>
-          user.isActive &&
-          (user.role === 'supervisor' || user.role === 'reporter') &&
-          (user.siteIds ?? []).includes(siteId)
-      )
-      .map((user) => ({ id: user.id, name: user.name }))
     const merged = new Map<string, AlertRecipientPerson>()
-    for (const person of [...(query.data.candidates ?? fromUsers), ...query.data.resolved]) {
+    for (const person of [...query.data.candidates, ...query.data.resolved]) {
       merged.set(person.id, person)
     }
     options = [...merged.values()]
@@ -154,7 +138,12 @@ export function AlertRecipientsCard({ siteId, kind }: AlertRecipientsCardProps) 
 
   return (
     <section className="rounded-lg border border-border p-4">
-      <h4 className="text-sm font-semibold text-text">{ALERT_KIND_LABELS[kind]}</h4>
+      <h4 className="text-sm font-semibold text-text">
+        {ALERT_KIND_LABELS[kind]}
+        {query.data?.isDefault && (
+          <span className="ml-2 text-xs font-normal text-text-muted">Default, not set yet</span>
+        )}
+      </h4>
       <div className="mt-3">
         {query.isLoading ? (
           <ul className="flex flex-col gap-2">

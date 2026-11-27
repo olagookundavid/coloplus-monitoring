@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 
-import { useRegistryOutages } from '../../hooks'
+import { ROUTES } from '../../constants'
+import { usePermissions, useRegistryOutages } from '../../hooks'
 import type { IncidentWorkflowStatus, RegistryBoardSite, RegistryOutage } from '../../types'
 import {
+  componentLabel,
   describeIncidentStatus,
   formatDateTimeWAT,
   formatMinutesWords,
@@ -17,21 +20,37 @@ export interface RegistryOutagesTabProps {
 
 const NO_OUTAGES: RegistryOutage[] = []
 
+// The backend filters on whether the outage is restored; the incident's own
+// workflow status (reported, assigned, verified and so on) is shown on the row
+// for staff.
 const STATUS_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'Every status' },
-  { value: 'reported', label: 'Reported' },
-  { value: 'acknowledged', label: 'Acknowledged' },
-  { value: 'assigned', label: 'Assigned' },
-  { value: 'in_progress', label: 'In progress' },
+  { value: '', label: 'Open and restored' },
+  { value: 'open', label: 'Still down' },
   { value: 'restored', label: 'Restored' },
-  { value: 'verified', label: 'Verified' },
-  { value: 'closed', label: 'Closed' },
 ]
+
+const WORKFLOW_STATUSES = new Set<string>([
+  'reported',
+  'acknowledged',
+  'assigned',
+  'in_progress',
+  'restored',
+  'verified',
+  'closed',
+])
 
 // Every outage the registry has opened as an incident, browsable by day or
 // period. The same list is what a customer sees, limited server-side to the
 // fields that are safe for them, so this renders only what arrives.
 export function RegistryOutagesTab({ sites }: RegistryOutagesTabProps) {
+  const permissions = usePermissions()
+  // Staff can open the incident pages; a customer cannot open an incident that
+  // has not been published to them, so the reference is plain text for them.
+  const incidentsRoute = permissions.can('incidents.manage')
+    ? ROUTES.OPS_SUPERVISOR_INCIDENTS
+    : permissions.can('incidents.create')
+      ? ROUTES.OPS_INCIDENTS
+      : null
   const today = watToday()
   const [from, setFrom] = useState(() => shiftDate(today, -6))
   const [to, setTo] = useState(today)
@@ -40,7 +59,7 @@ export function RegistryOutagesTab({ sites }: RegistryOutagesTabProps) {
 
   const rangeOk = from !== '' && to !== '' && from <= to
   const query = useRegistryOutages({ from, to, siteId, status }, rangeOk)
-  const rows = query.data ?? NO_OUTAGES
+  const rows = query.data?.outages ?? NO_OUTAGES
 
   const columns = useMemo<Column<RegistryOutage>[]>(
     () => [
@@ -50,7 +69,15 @@ export function RegistryOutagesTab({ sites }: RegistryOutagesTabProps) {
         cell: (outage) => (
           <div className="min-w-40">
             <p className="font-medium text-text">{outage.siteName ?? 'Site'}</p>
-            <p className="mt-0.5 text-xs text-text-muted">{outage.label}</p>
+            <p className="mt-0.5 text-xs text-text-muted">
+              {incidentsRoute ? (
+                <Link to={incidentsRoute} className="text-primary-700 underline">
+                  {outage.label}
+                </Link>
+              ) : (
+                outage.label
+              )}
+            </p>
           </div>
         ),
       },
@@ -72,22 +99,36 @@ export function RegistryOutagesTab({ sites }: RegistryOutagesTabProps) {
       },
       {
         header: 'Cause',
-        accessor: (outage) => outage.category ?? '',
-        cell: (outage) =>
-          outage.category
+        accessor: (outage) => outage.reason?.label ?? outage.category ?? '',
+        cell: (outage) => {
+          if (outage.reason) {
+            // A customer gets the component only; staff also get the fault.
+            const component = componentLabel(outage.reason.component)
+            return outage.reason.code ? `${component}: ${outage.reason.label}` : component
+          }
+          return outage.category
             ? outage.category.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
-            : '—',
+            : '—'
+        },
       },
       {
         header: 'Status',
         accessor: (outage) => outage.status,
         cell: (outage) => {
+          if (!WORKFLOW_STATUSES.has(outage.status)) {
+            // A customer's row: open or restored.
+            return outage.status === 'restored' ? (
+              <StatusBadge label="Restored" tone="success" />
+            ) : (
+              <StatusBadge label="Still down" tone="danger" />
+            )
+          }
           const { label, tone } = describeIncidentStatus(outage.status as IncidentWorkflowStatus)
           return <StatusBadge label={label} tone={tone} />
         },
       },
     ],
-    []
+    [incidentsRoute]
   )
 
   return (

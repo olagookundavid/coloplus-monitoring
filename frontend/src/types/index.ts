@@ -100,6 +100,7 @@ export type {
   TransitionAcceptanceInput,
 } from './acceptance'
 export type {
+  ReportSource,
   ReportStatus,
   PowerStatus,
   PowerInterval,
@@ -180,6 +181,7 @@ export type {
   SiteRegistry,
   RegistryOutage,
   RegistryOutageFilter,
+  RegistryOutagesPage,
   DowntimeReason,
   RecordRegistryEventInput,
   RecordRegistryEventResult,

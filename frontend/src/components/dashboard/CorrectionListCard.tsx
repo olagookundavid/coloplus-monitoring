@@ -1,4 +1,5 @@
 import { StatusBadge } from '../ui'
+import { ReportSourceBadge } from './ReportSourceBadge'
 import type { CorrectionListItem, MySiteRow } from '../../types'
 import { correctionFieldLabel, correctionTabInfo, formatAuditWhen, nameOrId } from '../../utils'
 
@@ -57,7 +58,10 @@ export function CorrectionListCard({ item, site, selected, onSelect }: Correctio
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <StatusBadge label={badge} tone={badgeTone} />
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <StatusBadge label={badge} tone={badgeTone} />
+          {item.kind !== 'incidentCorrection' && <ReportSourceBadge source={item.report.source} />}
+        </span>
         {ref && <span className="shrink-0 text-xs text-text-muted">{ref}</span>}
       </div>
       <p className="mt-2 truncate font-medium text-text">{title}</p>
