@@ -1,0 +1,241 @@
+import { Link } from 'react-router-dom'
+
+import { registrySitePath } from '../../constants'
+import type { RegistryBoardSite } from '../../types'
+import {
+  componentLabel,
+  formatElapsed,
+  formatMinutesTotal,
+  formatTimeWAT,
+  watToday,
+} from '../../utils'
+import { BasisBadge, Button, RowActions, StatusBadge, type Column, type RowAction } from '../ui'
+import type { RegistryEventKind } from './RegistryEventPanel'
+import { RegistryStatusBadge } from './RegistryStatusBadge'
+
+export interface RegistryBoardColumnOptions {
+  /** True when the board carries staff-only fields (generator, grid, fuel,
+      voltage). Decided from what the response contains, never from a role. */
+  staffView: boolean
+  can: (permission: string | string[]) => boolean
+  onRecord: (kind: RegistryEventKind, site: RegistryBoardSite) => void
+  onOpenFuel: (site: RegistryBoardSite) => void
+  onReportFault: () => void
+  onPlanMaintenance: () => void
+  /** The current time, so elapsed times are not worked out while rendering. */
+  nowMs: number
+}
+
+/** "12:42" for today, "25 Nov 12:42" for an earlier day. */
+function sinceLabel(iso: string): string {
+  const day = new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' })
+  if (day === watToday()) return formatTimeWAT(iso)
+  const date = new Date(iso).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'Africa/Lagos',
+  })
+  return `${date} ${formatTimeWAT(iso)}`
+}
+
+const SUB = 'mt-0.5 text-xs text-text-muted'
+
+// The board's columns (spec section 8). One place builds them so the page
+// stays about layout; the first column names the row and opens the site panel
+// through a real link, since every row also carries status actions.
+export function buildRegistryBoardColumns(
+  options: RegistryBoardColumnOptions
+): Column<RegistryBoardSite>[] {
+  const { staffView, can, onRecord, onOpenFuel, onReportFault, onPlanMaintenance, nowMs } = options
+
+  const columns: Column<RegistryBoardSite>[] = [
+    {
+      header: 'Site',
+      accessor: (site) => site.siteName,
+      cell: (site) => (
+        <div className="min-w-40">
+          <Link
+            to={registrySitePath(site.siteId)}
+            className="font-medium text-text hover:text-primary-700 hover:underline"
+          >
+            {site.siteName}
+          </Link>
+          <p className={SUB}>
+            {site.customerSiteCode} · {site.state}
+          </p>
+        </div>
+      ),
+    },
+    {
+      header: 'Status now',
+      accessor: (site) => site.status,
+      cell: (site) => (
+        <div className="min-w-48">
+          <RegistryStatusBadge status={site.status} assumed={site.statusBasis === 'assumed'} />
+          <p className={SUB}>
+            {site.statusBasis === 'assumed' && site.status === 'up'
+              ? 'No entry recorded; carried forward'
+              : `since ${sinceLabel(site.statusSince)} · ${formatElapsed(site.statusSince, nowMs)}`}
+          </p>
+          {site.status === 'down' && site.reason && (
+            <p className={SUB}>
+              {site.reason.component ? `${componentLabel(site.reason.component)} · ` : ''}
+              {site.reason.label}
+              {site.incident ? ` · ${site.incident.label}` : ''}
+            </p>
+          )}
+          {site.status === 'down' && !site.reason && site.incident && (
+            <p className={SUB}>{site.incident.label}</p>
+          )}
+          {site.pendingEntries > 0 && (
+            <p className={SUB}>
+              {site.pendingEntries} {site.pendingEntries === 1 ? 'change' : 'changes'} awaiting
+              approval
+            </p>
+          )}
+        </div>
+      ),
+    },
+  ]
+
+  if (staffView) {
+    columns.push(
+      {
+        header: 'Generator · Grid',
+        accessor: (site) => site.generator ?? '',
+        cell: (site) => (
+          <div className="min-w-36">
+            {site.generator === 'running' ? (
+              <>
+                <StatusBadge label="Generator running" tone="warning" />
+                {site.generatorSince && (
+                  <p className={SUB}>since {sinceLabel(site.generatorSince)}</p>
+                )}
+              </>
+            ) : site.generator === 'stopped' ? (
+              <span className="text-sm text-text-muted">Generator stopped</span>
+            ) : (
+              <span className="text-sm text-text-muted">—</span>
+            )}
+            <p className={SUB}>
+              {site.grid === 'on' ? 'Grid on' : site.grid === 'off' ? 'Grid off' : 'Grid —'}
+            </p>
+          </div>
+        ),
+      },
+      {
+        header: 'Fuel',
+        accessor: (site) => site.fuel?.litres ?? '',
+        cell: (site) =>
+          site.fuel && site.fuel.litres !== null ? (
+            <div className="min-w-40">
+              <p className="text-sm text-text">
+                Est. {Math.round(site.fuel.litres)} L
+                {site.fuel.hoursLeft !== null && ` · ${Math.round(site.fuel.hoursLeft)} h left`}
+              </p>
+              <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                <BasisBadge basis="estimated" />
+                {site.fuel.low && <StatusBadge label="Low" tone="danger" />}
+              </div>
+            </div>
+          ) : (
+            <span className="text-sm text-text-muted">No agreed rate</span>
+          ),
+      },
+      {
+        header: 'Voltage (last hour)',
+        accessor: (site) => site.voltage?.volts ?? '',
+        cell: (site) =>
+          site.status === 'down' ? (
+            <div>
+              <span className="text-sm text-text-muted">—</span>
+              <p className={SUB}>No supply while DOWN</p>
+            </div>
+          ) : site.voltage && site.voltage.volts !== null ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-text">{Math.round(site.voltage.volts)} V</span>
+              <BasisBadge basis="simulated" />
+            </div>
+          ) : (
+            <div>
+              <span className="text-sm text-text-muted">—</span>
+              <p className={SUB}>No reading yet</p>
+            </div>
+          ),
+      }
+    )
+  }
+
+  columns.push({
+    header: 'Today',
+    accessor: (site) => site.today.downtimeMinutes,
+    cell: (site) => (
+      <div className="min-w-36">
+        <p className="text-sm text-text">
+          {formatMinutesTotal(site.today.downtimeMinutes)} down · {site.today.outages}{' '}
+          {site.today.outages === 1 ? 'outage' : 'outages'}
+        </p>
+        <p className={SUB}>
+          MTTR {site.today.mttrMinutes === null ? '—' : formatMinutesTotal(site.today.mttrMinutes)}
+        </p>
+        {site.today.assumedMinutes > 0 && (
+          <p className={SUB}>
+            {formatMinutesTotal(site.today.assumedMinutes)} assumed, not confirmed
+          </p>
+        )}
+        {!staffView && site.live && <p className={SUB}>Live · not yet approved</p>}
+      </div>
+    ),
+  })
+
+  // Inline solid Mark DOWN / Mark UP is the owner-approved exception to the
+  // "row actions live in the menu" rule (§4): changing status is this
+  // screen's core job. Everything else stays in the row menu.
+  const needsActions = (site: RegistryBoardSite) => site.canChange || rowActionsFor(site).length > 0
+
+  function rowActionsFor(site: RegistryBoardSite): RowAction[] {
+    const actions: RowAction[] = []
+    if (site.canChange && staffView) {
+      actions.push(
+        { label: 'Generator on or off', onClick: () => onRecord('generator', site) },
+        { label: 'Grid on or off', onClick: () => onRecord('grid', site) }
+      )
+    }
+    if (can('fuel.record')) {
+      actions.push({ label: 'Add fuel or tank reading', onClick: () => onOpenFuel(site) })
+    }
+    if (can('incidents.create')) {
+      actions.push({ label: 'Report a fault', onClick: onReportFault })
+    }
+    if (can('maintenance.request')) {
+      actions.push({ label: 'Plan maintenance', onClick: onPlanMaintenance })
+    }
+    return actions
+  }
+
+  columns.push({
+    header: 'Action',
+    accessor: () => null,
+    align: 'right',
+    cell: (site) =>
+      needsActions(site) ? (
+        <div className="flex items-center justify-end gap-2">
+          {site.canChange &&
+            (site.status === 'up' ? (
+              <Button variant="danger" onClick={() => onRecord('down', site)}>
+                Mark DOWN
+              </Button>
+            ) : (
+              <Button variant="success" onClick={() => onRecord('up', site)}>
+                Mark UP
+              </Button>
+            ))}
+          {rowActionsFor(site).length > 0 && (
+            <RowActions actions={rowActionsFor(site)} label={`More actions for ${site.siteName}`} />
+          )}
+        </div>
+      ) : null,
+  })
+
+  return columns
+}

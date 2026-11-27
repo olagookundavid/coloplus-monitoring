@@ -1,5 +1,6 @@
 import {
   DocumentTextIcon,
+  SignalIcon,
   ExclamationTriangleIcon,
   ScaleIcon,
   Squares2X2Icon,
@@ -23,6 +24,12 @@ export const CUSTOMER_NAV_GROUPS: NavGroup[] = [
   {
     label: 'Workspace',
     items: [
+      {
+        label: 'Uptime Registry',
+        to: ROUTES.UPTIME_REGISTRY,
+        icon: SignalIcon,
+        permission: 'registry.read',
+      },
       {
         label: 'Overview',
         to: ROUTES.HOME,

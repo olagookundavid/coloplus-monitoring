@@ -8,6 +8,12 @@ export const ROUTES = {
   // no separate CUSTOMER_OVERVIEW constant, to avoid two names drifting
   // apart for the same path.
   HOME: '/',
+  // The Uptime Registry is every role's landing page (it is what the product
+  // is for). It lives at its own path, not at HOME, because HOME is already
+  // the customer portal's Overview, which stays reachable unchanged until the
+  // consolidation pass.
+  UPTIME_REGISTRY: '/registry',
+  UPTIME_REGISTRY_SITE_PATTERN: '/registry/:siteId',
   CUSTOMER_SITES: '/sites',
   CUSTOMER_TICKETS: '/support-tickets',
   CUSTOMER_REPORTS: '/reports',
@@ -67,4 +73,8 @@ export function incidentDetailPath(id: string): string {
 
 export function calculationRunDetailPath(id: string): string {
   return `/calculation-runs/${id}`
+}
+
+export function registrySitePath(siteId: string): string {
+  return `/registry/${siteId}`
 }

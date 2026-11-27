@@ -11,6 +11,7 @@ import {
   LockClosedIcon,
   MapIcon,
   ScaleIcon,
+  SignalIcon,
   Squares2X2Icon,
   TicketIcon,
   UserGroupIcon,
@@ -80,6 +81,12 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
     {
       label: 'Workspace',
       items: [
+        {
+          label: 'Uptime Registry',
+          to: ROUTES.UPTIME_REGISTRY,
+          icon: SignalIcon,
+          permission: 'users.manage',
+        },
         {
           label: 'Overview',
           to: ROUTES.OPS_OVERVIEW,
@@ -157,6 +164,12 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
       label: 'Workspace',
       items: [
         {
+          label: 'Uptime Registry',
+          to: ROUTES.UPTIME_REGISTRY,
+          icon: SignalIcon,
+          permission: 'reports.review',
+        },
+        {
           label: 'Overview',
           to: ROUTES.OPS_SUPERVISOR_OVERVIEW,
           icon: Squares2X2Icon,
@@ -210,6 +223,12 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
       label: 'Workspace',
       items: [
         {
+          label: 'Uptime Registry',
+          to: ROUTES.UPTIME_REGISTRY,
+          icon: SignalIcon,
+          permission: 'reports.create',
+        },
+        {
           label: 'Overview',
           to: ROUTES.OPS_REPORTER_OVERVIEW,
           icon: Squares2X2Icon,
@@ -251,6 +270,13 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
     {
       label: 'Workspace',
       items: [
+        {
+          label: 'Uptime Registry',
+          to: ROUTES.UPTIME_REGISTRY,
+          icon: SignalIcon,
+          permission: 'audit.read',
+          excludePermission: AUDITOR_HOME_EXCLUDES,
+        },
         {
           label: 'Overview',
           to: ROUTES.OPS_AUDITOR_OVERVIEW,

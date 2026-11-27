@@ -4,4 +4,5 @@ export {
   ticketDetailPath,
   calculationRunDetailPath,
   incidentDetailPath,
+  registrySitePath,
 } from './routes'

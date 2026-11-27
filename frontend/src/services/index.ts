@@ -137,3 +137,17 @@ export {
 } from './calculationRuns'
 export { fetchIssuedExports, fetchIssuedExportDownload } from './issuedExports'
 export type { IssuedExportsQuery } from './issuedExports'
+export {
+  fetchRegistryBoard,
+  fetchSiteRegistry,
+  fetchRegistryOutages,
+  recordRegistryEvent,
+  voidRegistryEvent,
+  approveRegistryEvent,
+  rejectRegistryEvent,
+  fetchDowntimeReasons,
+  fetchSiteOperations,
+  updateSiteOperations,
+  fetchAlertRecipients,
+  updateAlertRecipients,
+} from './registry'

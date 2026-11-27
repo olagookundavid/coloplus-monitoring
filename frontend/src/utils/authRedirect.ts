@@ -5,6 +5,11 @@ import { ROUTES } from '../constants'
 // admin's, so a supervisor (reports.review, no users.manage) lands
 // somewhere real instead of the customer portal.
 export function landingRouteFor(permissions: string[]): string {
+  // The Uptime Registry is the first thing every role sees. registry.read is
+  // held by every role once the backend ships it; until then the older
+  // landing pages below still apply, so nobody lands on a page that would
+  // be refused.
+  if (permissions.includes('registry.read')) return ROUTES.UPTIME_REGISTRY
   if (permissions.includes('users.manage')) return ROUTES.OPS_OVERVIEW
   if (permissions.includes('reports.review')) return ROUTES.OPS_SUPERVISOR_OVERVIEW
   if (permissions.includes('reports.create')) return ROUTES.OPS_REPORTER_OVERVIEW

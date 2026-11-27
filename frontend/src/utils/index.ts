@@ -70,3 +70,21 @@ export {
   describeIssuedExportParams,
 } from './issuedExportDisplay'
 export { nameOrId } from './names'
+export {
+  COMPONENT_LABELS,
+  componentLabel,
+  watToday,
+  shiftDate,
+  formatDayHeading,
+  formatElapsed,
+  formatMinutesWords,
+  formatMinutesTotal,
+  formatPercent,
+  isOlderThan,
+  hourPieces,
+  trackWord,
+  trackSentence,
+} from './registryDisplay'
+export type { HourPiece } from './registryDisplay'
+export { siteOperationsErrors, parseOptionalNumber } from './registryValidation'
+export type { SiteOperationsFormValues } from './registryValidation'

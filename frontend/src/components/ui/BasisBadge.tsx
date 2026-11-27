@@ -4,7 +4,9 @@ import { StatusBadge, type StatusTone } from './StatusBadge'
 // shared primitive, never a one-off colored span. This is that primitive --
 // first used by the fuel estimate (FuelPanel), generic for later reuse by
 // report/formula calculations.
-export type Basis = 'measured' | 'calculated' | 'estimated' | 'unavailable'
+// "simulated" is the Uptime Registry's hourly voltage: random values inside the
+// site's configured range, never a meter reading (staff only).
+export type Basis = 'measured' | 'calculated' | 'estimated' | 'simulated' | 'unavailable'
 
 export interface BasisBadgeProps {
   basis: Basis
@@ -15,6 +17,7 @@ const BASIS_LABEL: Record<Basis, string> = {
   measured: 'Measured',
   calculated: 'Calculated',
   estimated: 'Estimated',
+  simulated: 'Simulated',
   unavailable: 'Unavailable',
 }
 
@@ -22,6 +25,7 @@ const BASIS_TONE: Record<Basis, StatusTone> = {
   measured: 'success',
   calculated: 'info',
   estimated: 'warning',
+  simulated: 'info',
   unavailable: 'neutral',
 }
 

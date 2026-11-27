@@ -16,6 +16,11 @@ import { lazyNamed } from './utils'
 // This codebase's pages use named exports; pages/customer/ and pages/ops/
 // are the lazy route groups (frontend/CLAUDE.md §9 — pages/auth/ is the
 // eager "landing" group).
+// The Uptime Registry is one page for every role (it is the landing page), so
+// it gets its own lazy group; RegistryLayout picks the customer or staff shell.
+const RegistryLayout = lazyNamed(() => import('./pages/registry/RegistryLayout'), 'RegistryLayout')
+const UptimeRegistry = lazyNamed(() => import('./pages/registry/UptimeRegistry'), 'UptimeRegistry')
+
 const CustomerLayout = lazyNamed(() => import('./pages/customer/CustomerLayout'), 'CustomerLayout')
 const Overview = lazyNamed(() => import('./pages/customer/Overview'), 'Overview')
 const Sites = lazyNamed(() => import('./pages/customer/Sites'), 'Sites')
@@ -95,6 +100,25 @@ export function App() {
             </RequireMfaSetup>
           }
         />
+
+        {/* registry.read is held by every role. The route picks the customer
+            or staff shell from what the person holds (RegistryLayout), and
+            the page renders on the fields the backend returns, so one block
+            serves all six roles. */}
+        <Route
+          element={
+            <RequireAuth>
+              <RequireRole permission="registry.read">
+                <Suspense fallback={<MainLoader />}>
+                  <RegistryLayout />
+                </Suspense>
+              </RequireRole>
+            </RequireAuth>
+          }
+        >
+          <Route path={ROUTES.UPTIME_REGISTRY} element={<UptimeRegistry />} />
+          <Route path={ROUTES.UPTIME_REGISTRY_SITE_PATTERN} element={<UptimeRegistry />} />
+        </Route>
 
         {/* published.read is the door key both viewer and
             reviewer hold -- the one permission unique to the two

@@ -1,0 +1,590 @@
+import { getApi } from './api'
+import { mapAxiosError } from './auth'
+import type {
+  AlertKind,
+  AlertRecipientMode,
+  AlertRecipientPerson,
+  AlertRecipients,
+  AwaitingAcceptanceSite,
+  DowntimeReason,
+  GeneratorState,
+  GridState,
+  RecordRegistryEventInput,
+  RecordRegistryEventResult,
+  RegistryBoard,
+  RegistryBoardSite,
+  RegistryDay,
+  RegistryDayBasis,
+  RegistryEvent,
+  RegistryEventState,
+  RegistryFuel,
+  RegistryHour,
+  RegistryIncidentRef,
+  RegistryOutage,
+  RegistryOutageFilter,
+  RegistryReason,
+  RegistryReportSource,
+  RegistrySegment,
+  RegistryStatus,
+  RegistryStatusBasis,
+  RegistryToday,
+  RegistryTotals,
+  RegistryTrack,
+  RegistryVoltage,
+  SiteOperations,
+  SiteRegistry,
+} from '../types'
+
+/**
+ * Real backend (spec section 12): GET /registry/board, GET /sites/:id/registry,
+ * GET /registry/outages, POST /sites/:id/registry/events,
+ * POST /registry/events/:id/void|approve|reject, GET /downtime-reasons,
+ * GET|PUT /sites/:id/operations, GET|PUT /sites/:id/alert-recipients/:kind.
+ * Request bodies are strict (decision 075): only declared fields are sent.
+ */
+
+interface ReasonDTO {
+  component: string
+  fault: string
+  label: string
+  note?: string
+}
+
+interface IncidentRefDTO {
+  id: string
+  label: string
+}
+
+interface FuelDTO {
+  litres: number | null
+  hours_left: number | null
+  threshold_litres: number | null
+  low: boolean
+  basis: 'estimate'
+}
+
+interface VoltageDTO {
+  hour?: string
+  volts: number | null
+  simulated: true
+}
+
+interface TodayDTO {
+  downtime_minutes: number
+  outages: number
+  mttr_minutes: number | null
+  availability_percent: number | null
+  assumed_minutes: number
+}
+
+interface BoardSiteDTO {
+  site_id: string
+  site_name: string
+  customer_site_code: string
+  state: string
+  status: RegistryStatus
+  status_since: string
+  status_basis: RegistryStatusBasis
+  reason?: ReasonDTO | null
+  incident?: IncidentRefDTO | null
+  generator?: GeneratorState | null
+  generator_since?: string
+  grid?: GridState | null
+  fuel?: FuelDTO | null
+  voltage?: VoltageDTO | null
+  today: TodayDTO
+  live?: boolean
+  pending_entries?: number
+  can_change?: boolean
+}
+
+interface BoardDTO {
+  as_of: string
+  summary: {
+    up: number
+    down: number
+    generators_running?: number
+    low_fuel?: number
+    downtime_minutes_today: number
+  }
+  sites: BoardSiteDTO[]
+  awaiting_acceptance?: { site_id: string; site_name: string; stage: string }[]
+}
+
+function mapReason(dto?: ReasonDTO | string | null): RegistryReason | null {
+  if (!dto) return null
+  // A bare label is tolerated: the contract says "reason" without a shape on
+  // segments and events.
+  if (typeof dto === 'string') return { component: '', fault: '', label: dto }
+  return { component: dto.component, fault: dto.fault, label: dto.label, note: dto.note }
+}
+
+function mapIncident(dto?: IncidentRefDTO | null): RegistryIncidentRef | null {
+  return dto ? { id: dto.id, label: dto.label } : null
+}
+
+function mapFuel(dto?: FuelDTO | null): RegistryFuel | null {
+  if (!dto) return null
+  return {
+    litres: dto.litres ?? null,
+    hoursLeft: dto.hours_left ?? null,
+    thresholdLitres: dto.threshold_litres ?? null,
+    low: dto.low,
+    basis: 'estimate',
+  }
+}
+
+function mapVoltage(dto?: VoltageDTO | null): RegistryVoltage | null {
+  if (!dto) return null
+  return { hour: dto.hour, volts: dto.volts ?? null, simulated: true }
+}
+
+function mapToday(dto: TodayDTO): RegistryToday {
+  return {
+    downtimeMinutes: dto.downtime_minutes,
+    outages: dto.outages,
+    mttrMinutes: dto.mttr_minutes ?? null,
+    availabilityPercent: dto.availability_percent ?? null,
+    assumedMinutes: dto.assumed_minutes,
+  }
+}
+
+function mapBoardSite(dto: BoardSiteDTO): RegistryBoardSite {
+  return {
+    siteId: dto.site_id,
+    siteName: dto.site_name,
+    customerSiteCode: dto.customer_site_code,
+    state: dto.state,
+    status: dto.status,
+    statusSince: dto.status_since,
+    statusBasis: dto.status_basis,
+    reason: mapReason(dto.reason),
+    incident: mapIncident(dto.incident),
+    generator: dto.generator,
+    generatorSince: dto.generator_since,
+    grid: dto.grid,
+    fuel: mapFuel(dto.fuel),
+    voltage: mapVoltage(dto.voltage),
+    today: mapToday(dto.today),
+    live: dto.live ?? true,
+    pendingEntries: dto.pending_entries ?? 0,
+    canChange: dto.can_change ?? false,
+  }
+}
+
+function mapAwaiting(dto: {
+  site_id: string
+  site_name: string
+  stage: string
+}): AwaitingAcceptanceSite {
+  return { siteId: dto.site_id, siteName: dto.site_name, stage: dto.stage }
+}
+
+export async function fetchRegistryBoard(region?: string): Promise<RegistryBoard> {
+  try {
+    const { data } = await getApi().get<BoardDTO>('/registry/board', {
+      params: region ? { region } : undefined,
+    })
+    return {
+      asOf: data.as_of,
+      summary: {
+        up: data.summary.up,
+        down: data.summary.down,
+        generatorsRunning: data.summary.generators_running,
+        lowFuel: data.summary.low_fuel,
+        downtimeMinutesToday: data.summary.downtime_minutes_today,
+      },
+      sites: data.sites.map(mapBoardSite),
+      awaitingAcceptance: (data.awaiting_acceptance ?? []).map(mapAwaiting),
+    }
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not load the Uptime Registry.')
+  }
+}
+
+interface SegmentDTO {
+  track: RegistryTrack
+  value: string
+  from: string
+  to?: string | null
+  assumed?: boolean
+  reason?: ReasonDTO | string | null
+  incident_id?: string
+}
+
+// "hour" is 0 to 23 in the contract's example; an ISO timestamp is tolerated
+// and reduced to its WAT hour.
+interface HourDTO {
+  hour: number | string
+  status: 'up' | 'down' | 'mixed'
+  down_minutes: number
+  volts?: number | null
+  simulated?: boolean
+}
+
+interface TotalsDTO {
+  downtime_minutes: number
+  outages: number
+  mttr_minutes: number | null
+  availability_percent: number | null
+  assumed_minutes: number
+}
+
+interface DayDTO {
+  date: string
+  basis: RegistryDayBasis
+  segments?: SegmentDTO[]
+  hours?: HourDTO[]
+  totals: TotalsDTO
+  report?: { id: string; status: string; source: RegistryReportSource } | null
+  changed_after_approval?: boolean
+}
+
+interface EventDTO {
+  id: string
+  track: RegistryTrack
+  value: string
+  occurred_at: string
+  entered_at: string
+  entered_by_name?: string
+  reason?: ReasonDTO | string | null
+  note?: string
+  state: RegistryEventState
+  decided_by_name?: string
+  void_reason?: string
+  incident_id?: string
+}
+
+interface SiteRegistryDTO {
+  days: DayDTO[]
+  events?: EventDTO[]
+}
+
+function parseHour(value: number | string): number {
+  if (typeof value === 'number') return value
+  if (/^\d{1,2}$/.test(value)) return Number(value)
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return 0
+  const hour = parsed.toLocaleString('en-GB', {
+    hour: '2-digit',
+    hour12: false,
+    timeZone: 'Africa/Lagos',
+  })
+  return Number(hour) % 24
+}
+
+function mapSegment(dto: SegmentDTO): RegistrySegment {
+  return {
+    track: dto.track,
+    value: dto.value,
+    from: dto.from,
+    to: dto.to ?? null,
+    assumed: dto.assumed ?? false,
+    reasonLabel: mapReason(dto.reason)?.label,
+    incidentId: dto.incident_id,
+  }
+}
+
+function mapHour(dto: HourDTO): RegistryHour {
+  return {
+    hour: parseHour(dto.hour),
+    status: dto.status,
+    downMinutes: dto.down_minutes,
+    volts: dto.volts,
+  }
+}
+
+function mapTotals(dto: TotalsDTO): RegistryTotals {
+  return {
+    downtimeMinutes: dto.downtime_minutes,
+    outages: dto.outages,
+    mttrMinutes: dto.mttr_minutes ?? null,
+    availabilityPercent: dto.availability_percent ?? null,
+    assumedMinutes: dto.assumed_minutes,
+  }
+}
+
+function mapDay(dto: DayDTO): RegistryDay {
+  return {
+    date: dto.date,
+    basis: dto.basis,
+    segments: (dto.segments ?? []).map(mapSegment),
+    hours: (dto.hours ?? []).map(mapHour),
+    totals: mapTotals(dto.totals),
+    report: dto.report ?? null,
+    changedAfterApproval: dto.changed_after_approval ?? false,
+  }
+}
+
+function mapEvent(dto: EventDTO): RegistryEvent {
+  return {
+    id: dto.id,
+    track: dto.track,
+    value: dto.value,
+    occurredAt: dto.occurred_at,
+    enteredAt: dto.entered_at,
+    enteredByName: dto.entered_by_name,
+    reason: mapReason(dto.reason),
+    note: dto.note,
+    state: dto.state,
+    decidedByName: dto.decided_by_name,
+    voidReason: dto.void_reason,
+    incidentId: dto.incident_id,
+  }
+}
+
+export async function fetchSiteRegistry(
+  siteId: string,
+  from: string,
+  to: string
+): Promise<SiteRegistry> {
+  try {
+    const { data } = await getApi().get<SiteRegistryDTO>(`/sites/${siteId}/registry`, {
+      params: { from, to },
+    })
+    return { days: data.days.map(mapDay), events: (data.events ?? []).map(mapEvent) }
+  } catch (error) {
+    throw mapAxiosError(error, "Could not load this site's registry.")
+  }
+}
+
+// The contract gives no response shape for outages ("incidents by day or
+// period"). An array or a { outages | items } wrapper is accepted, with the
+// fields a list of incidents would naturally carry.
+interface OutageDTO {
+  id?: string
+  incident_id?: string
+  label?: string
+  number?: number
+  site_id?: string
+  site_name?: string
+  category?: string
+  status: string
+  started_at: string
+  restored_at?: string | null
+  duration_minutes?: number | null
+}
+
+function mapOutage(dto: OutageDTO): RegistryOutage {
+  const id = dto.incident_id ?? dto.id ?? ''
+  return {
+    id,
+    label:
+      dto.label ?? (dto.number !== undefined ? `INC-${String(dto.number).padStart(6, '0')}` : id),
+    siteId: dto.site_id,
+    siteName: dto.site_name,
+    category: dto.category,
+    status: dto.status,
+    startedAt: dto.started_at,
+    restoredAt: dto.restored_at ?? null,
+    durationMinutes: dto.duration_minutes ?? null,
+  }
+}
+
+export async function fetchRegistryOutages(
+  filter: RegistryOutageFilter
+): Promise<RegistryOutage[]> {
+  try {
+    const { data } = await getApi().get<
+      OutageDTO[] | { outages?: OutageDTO[]; items?: OutageDTO[] }
+    >('/registry/outages', {
+      params: {
+        from: filter.from,
+        to: filter.to,
+        site_id: filter.siteId || undefined,
+        status: filter.status || undefined,
+      },
+    })
+    const rows = Array.isArray(data) ? data : (data.outages ?? data.items ?? [])
+    return rows.map(mapOutage)
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not load outages.')
+  }
+}
+
+// The contract gives no response shape for a recorded event either; what the
+// toast needs (the opened incident, and whether the entry waits for approval)
+// is read if the response carries it and skipped if not.
+interface RecordResponseDTO {
+  state?: RegistryEventState
+  incident?: IncidentRefDTO | null
+  incident_label?: string
+  incident_id?: string
+  event?: { state?: RegistryEventState; incident_id?: string }
+}
+
+export async function recordRegistryEvent(
+  input: RecordRegistryEventInput
+): Promise<RecordRegistryEventResult> {
+  try {
+    const { data } = await getApi().post<RecordResponseDTO>(
+      `/sites/${input.siteId}/registry/events`,
+      {
+        track: input.track,
+        value: input.value,
+        occurred_at: input.occurredAt,
+        reason_code: input.reasonCode,
+        note: input.note,
+        generator_running: input.generatorRunning,
+        client_key: input.clientKey,
+      }
+    )
+    const incidentId = data?.incident?.id ?? data?.incident_id ?? data?.event?.incident_id
+    const incidentLabel = data?.incident?.label ?? data?.incident_label
+    return {
+      state: data?.state ?? data?.event?.state,
+      incident:
+        incidentId || incidentLabel
+          ? { id: incidentId ?? '', label: incidentLabel ?? '' }
+          : undefined,
+    }
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not record this change.')
+  }
+}
+
+export async function voidRegistryEvent(id: string, reason: string): Promise<void> {
+  try {
+    await getApi().post(`/registry/events/${id}/void`, { reason })
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not void this entry.')
+  }
+}
+
+export async function approveRegistryEvent(id: string): Promise<void> {
+  try {
+    await getApi().post(`/registry/events/${id}/approve`, {})
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not approve this entry.')
+  }
+}
+
+export async function rejectRegistryEvent(id: string, reason: string): Promise<void> {
+  try {
+    await getApi().post(`/registry/events/${id}/reject`, { reason })
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not reject this entry.')
+  }
+}
+
+interface DowntimeReasonDTO {
+  code: string
+  component: string
+  label: string
+  needs_note: boolean
+  incident_category?: string
+  active: boolean
+}
+
+export async function fetchDowntimeReasons(): Promise<DowntimeReason[]> {
+  try {
+    const { data } = await getApi().get<DowntimeReasonDTO[] | { reasons: DowntimeReasonDTO[] }>(
+      '/downtime-reasons'
+    )
+    const rows = Array.isArray(data) ? data : data.reasons
+    return rows.map((dto) => ({
+      code: dto.code,
+      component: dto.component,
+      label: dto.label,
+      needsNote: dto.needs_note,
+      incidentCategory: dto.incident_category,
+      active: dto.active,
+    }))
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not load the downtime reasons.')
+  }
+}
+
+interface SiteOperationsDTO {
+  consumption_lph: number | null
+  tank_capacity_litres: number | null
+  fuel_threshold_litres: number | null
+  voltage_min: number | null
+  voltage_max: number | null
+  registry_started_on: string | null
+}
+
+function mapOperations(dto: SiteOperationsDTO): SiteOperations {
+  return {
+    consumptionLph: dto.consumption_lph ?? null,
+    tankCapacityLitres: dto.tank_capacity_litres ?? null,
+    fuelThresholdLitres: dto.fuel_threshold_litres ?? null,
+    voltageMin: dto.voltage_min ?? null,
+    voltageMax: dto.voltage_max ?? null,
+    registryStartedOn: dto.registry_started_on ?? null,
+  }
+}
+
+export async function fetchSiteOperations(siteId: string): Promise<SiteOperations> {
+  try {
+    const { data } = await getApi().get<SiteOperationsDTO>(`/sites/${siteId}/operations`)
+    return mapOperations(data)
+  } catch (error) {
+    throw mapAxiosError(error, "Could not load this site's operating values.")
+  }
+}
+
+export async function updateSiteOperations(
+  siteId: string,
+  values: SiteOperations
+): Promise<SiteOperations> {
+  try {
+    const { data } = await getApi().put<SiteOperationsDTO>(`/sites/${siteId}/operations`, {
+      consumption_lph: values.consumptionLph,
+      tank_capacity_litres: values.tankCapacityLitres,
+      fuel_threshold_litres: values.fuelThresholdLitres,
+      voltage_min: values.voltageMin,
+      voltage_max: values.voltageMax,
+      registry_started_on: values.registryStartedOn,
+    })
+    return mapOperations(data)
+  } catch (error) {
+    throw mapAxiosError(error, "Could not save this site's operating values.")
+  }
+}
+
+interface AlertRecipientsDTO {
+  mode: AlertRecipientMode
+  user_ids?: string[]
+  resolved?: AlertRecipientPerson[]
+  candidates?: AlertRecipientPerson[]
+}
+
+function mapRecipients(dto: AlertRecipientsDTO): AlertRecipients {
+  return {
+    mode: dto.mode,
+    userIds: dto.user_ids ?? [],
+    resolved: dto.resolved ?? [],
+    candidates: dto.candidates,
+  }
+}
+
+export async function fetchAlertRecipients(
+  siteId: string,
+  kind: AlertKind
+): Promise<AlertRecipients> {
+  try {
+    const { data } = await getApi().get<AlertRecipientsDTO>(
+      `/sites/${siteId}/alert-recipients/${kind}`
+    )
+    return mapRecipients(data)
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not load who gets this alert.')
+  }
+}
+
+export async function updateAlertRecipients(
+  siteId: string,
+  kind: AlertKind,
+  value: { mode: AlertRecipientMode; userIds: string[] }
+): Promise<AlertRecipients> {
+  try {
+    const { data } = await getApi().put<AlertRecipientsDTO>(
+      `/sites/${siteId}/alert-recipients/${kind}`,
+      { mode: value.mode, user_ids: value.mode === 'selected' ? value.userIds : [] }
+    )
+    return mapRecipients(data)
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not save who gets this alert.')
+  }
+}
