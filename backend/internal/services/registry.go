@@ -37,6 +37,15 @@ type RegistryService struct {
 	fuel         ports.FuelRepository
 	fuelLowHours float64
 	random       func() float64
+	// reportSvc tells the day view whether an approved registry day has since changed.
+	reportSvc *ReportService
+}
+
+// WithReportService lets the day view flag an approved registry day whose entries
+// have changed since, so a correction can be asked for.
+func (s *RegistryService) WithReportService(r *ReportService) *RegistryService {
+	s.reportSvc = r
+	return s
 }
 
 // WithFuel lets the board show each site's estimated fuel to people who may see it.

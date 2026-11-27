@@ -89,6 +89,14 @@ type ReportDTO struct {
 	LateReason string `json:"late_reason,omitempty"`
 	// OutageReason is why the site was unavailable that day.
 	OutageReason string `json:"outage_reason,omitempty"`
+	// Source is registry when the periods were drafted from the uptime registry,
+	// manual when they were typed by hand.
+	Source string `json:"source" example:"manual"`
+}
+
+// DraftFromRegistryRequest asks for a day's report to be drafted from the registry.
+type DraftFromRegistryRequest struct {
+	Date string `json:"date" example:"2026-11-26"`
 }
 
 // PublishedReportDTO is what the customer sees: approved facts only. Internal notes,
@@ -103,6 +111,7 @@ type PublishedReportDTO struct {
 	Intervals      []IntervalDTO `json:"intervals,omitempty"`
 	ApprovedAt     *time.Time    `json:"approved_at,omitempty"`
 	GeneratorHours *float64      `json:"generator_hours,omitempty"`
+	Source         string        `json:"source,omitempty"`
 }
 
 // ReportStatusDTO is a lightweight status-only view of a report, for a

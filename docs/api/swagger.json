@@ -3653,6 +3653,65 @@
                 }
             }
         },
+        "/api/v1/sites/{id}/daily-reports/from-registry": {
+            "post": {
+                "description": "Builds the day's report from the registry's entries: DOWN time becomes outage periods, UP time becomes served periods from the generator, the grid or the site's other source, and the generator hours and outage reasons come from the entries. The reporter then checks it, adds notes and submits; a second person approves as for any report. Only for days on or after the site's registry start date; earlier days are typed by hand. Safe to repeat: a day that already has a report returns it (200) instead of making another (201).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "daily-reports"
+                ],
+                "summary": "Draft a day's report from the uptime registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The day",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.DraftFromRegistryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReportDTO"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReportDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/sites/{id}/disputes": {
             "post": {
                 "description": "Disputes a site, a period, a published report, or one interval of it. Only an approved report can be disputed. The same thing cannot be disputed twice while the first dispute is open; that answers 409.",
@@ -5577,6 +5636,15 @@
                 }
             }
         },
+        "dto.DraftFromRegistryRequest": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string",
+                    "example": "2026-11-26"
+                }
+            }
+        },
         "dto.EnableMFARequest": {
             "type": "object",
             "properties": {
@@ -6957,6 +7025,9 @@
                 "site_name": {
                     "type": "string"
                 },
+                "source": {
+                    "type": "string"
+                },
                 "status": {
                     "type": "string"
                 }
@@ -7658,6 +7729,11 @@
                 },
                 "site_name": {
                     "type": "string"
+                },
+                "source": {
+                    "description": "Source is registry when the periods were drafted from the uptime registry,\nmanual when they were typed by hand.",
+                    "type": "string",
+                    "example": "manual"
                 },
                 "status": {
                     "type": "string"

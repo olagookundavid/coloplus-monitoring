@@ -16,7 +16,7 @@ import (
 var dailySummaryHeader = []string{
 	"site_id", "customer_site_code", "coloplus_code", "site_name", "site_status",
 	"date", "time_zone", "service_window",
-	"report_status", "report_id", "report_revision", "approved_at_utc", "is_correction",
+	"report_status", "report_id", "report_revision", "report_source", "approved_at_utc", "is_correction",
 	"eligible_minutes", "served_minutes", "outage_minutes", "unknown_minutes",
 	"coverage_percent", "reported_availability_percent", "confirmed_served_share_percent", "assumed_available_minutes", "assumed_outage_minutes", "excluded_maintenance_minutes", "source_minutes", "provisional",
 	"basis", "declared_intervals_ignored",
@@ -61,12 +61,12 @@ func (a *api) exportDailySummaries(c *gin.Context) {
 	generated := exp.GeneratedAt.UTC().Format(time.RFC3339)
 	for _, r := range exp.Rows {
 		sum := r.Summary
-		status, reportID, revision, approvedAt, correction := "no_approved_report", "", "", "", ""
+		status, reportID, revision, source, approvedAt, correction := "no_approved_report", "", "", "", "", ""
 		// Without an approved report there are no figures at all: not zero,
 		// not a percentage. Only the eligible and unknown minutes are known.
 		var served, outage, coverage, availability, confirmed string
 		if r.Report != nil {
-			status, reportID, revision = "approved", r.Report.ID, strconv.Itoa(r.Report.Revision)
+			status, reportID, revision, source = "approved", r.Report.ID, strconv.Itoa(r.Report.Revision), string(r.Report.Source)
 			if r.Report.ReviewedAt != nil {
 				approvedAt = r.Report.ReviewedAt.UTC().Format(time.RFC3339)
 			}
@@ -82,7 +82,7 @@ func (a *api) exportDailySummaries(c *gin.Context) {
 			r.Site.ID, safeCell(r.Site.CustomerSiteCode), safeCell(r.Site.ColoplusCode), safeCell(r.Site.Name), string(r.Site.Status),
 			r.Date.Format("2006-01-02"), exp.Timezone,
 			fmt.Sprintf("%02d:%02d-%02d:%02d", r.Site.ServiceStartMinute/60, r.Site.ServiceStartMinute%60, r.Site.ServiceEndMinute/60, r.Site.ServiceEndMinute%60),
-			status, reportID, revision, approvedAt, correction,
+			status, reportID, revision, source, approvedAt, correction,
 			strconv.Itoa(sum.EligibleMinutes), served, outage, strconv.Itoa(sum.UnknownMinutes),
 			coverage, availability, confirmed, strconv.Itoa(sum.AssumedMinutes), strconv.Itoa(sum.CarriedMinutes), strconv.Itoa(sum.ExcludedMinutes), sourceMinutesCell(sum.SourceMinutes), yesNo(sum.Provisional()),
 			"observed intervals only", strconv.Itoa(r.DeclaredIgnored),

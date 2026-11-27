@@ -240,6 +240,9 @@ type ReportRepository interface {
 	// least one outage interval. An approximation, not a full weekly
 	// aggregation.
 	OutageDayCount(ctx context.Context, siteIDs []string, from, to time.Time) (int, error)
+	// AnyForDay returns the latest revision for a site and day in any state
+	// except superseded, with its intervals, when there is one.
+	AnyForDay(ctx context.Context, siteID string, date time.Time) (domain.DailyReport, bool, error)
 }
 
 // IncidentFilter narrows an incident listing. Scope works as in SiteFilter.

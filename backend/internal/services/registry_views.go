@@ -281,6 +281,9 @@ type RegistryDay struct {
 	Volts  []*float64
 	Totals *domain.RegistryFigures
 	Report *ReportRef
+	// ChangedAfterApproval is set when the day's report was approved from the
+	// registry and the entries now give a different record.
+	ChangedAfterApproval bool
 }
 
 // SiteRegistry is a site's days and, for staff, the list of changes.
@@ -375,9 +378,14 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 			}
 			day.Basis = "approved"
 			dayEvents = eventsFromReport(rep)
-			day.Report = &ReportRef{ID: rep.ID, Status: string(rep.Status), Source: "manual"}
+			day.Report = &ReportRef{ID: rep.ID, Status: string(rep.Status), Source: string(rep.Source)}
 		} else if r, ok := live[ports.DayKey(siteID, utcDate)]; ok && staff {
-			day.Report = &ReportRef{ID: r.ID, Status: string(r.Status), Source: "manual"}
+			day.Report = &ReportRef{ID: r.ID, Status: string(r.Status), Source: string(r.Source)}
+			if r.Status == domain.ReportApproved && r.Source == domain.SourceRegistry && s.reportSvc != nil {
+				if changed, err := s.reportSvc.ChangedAfterApproval(ctx, siteID, utcDate); err == nil {
+					day.ChangedAfterApproval = changed
+				}
+			}
 		}
 		figures := domain.RegistryDayFigures(dayEvents, dayStart, windowEnd)
 		day.Totals = &figures

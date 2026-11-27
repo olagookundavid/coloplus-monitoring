@@ -209,6 +209,7 @@ func (a *api) siteRegistry(c *gin.Context) {
 		if d.Report != nil {
 			day.Report = &dto.RegistryReportDTO{ID: d.Report.ID, Status: d.Report.Status, Source: d.Report.Source}
 		}
+		day.ChangedAfterApproval = d.ChangedAfterApproval
 		out.Days[i] = day
 	}
 	if len(res.Events) > 0 {

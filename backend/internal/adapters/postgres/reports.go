@@ -20,25 +20,55 @@ func NewReportRepository(db *DB) *ReportRepository { return &ReportRepository{db
 
 const reportColumns = `id::text, site_id::text, report_date, revision, status, author_id::text, notes,
 	submitted_at, reviewed_at, COALESCE(reviewer_id::text, ''), review_comment,
-	COALESCE(supersedes_id::text, ''), correction_reason, row_version, created_at, updated_at, generator_hours, late_reason, outage_reason`
+	COALESCE(supersedes_id::text, ''), correction_reason, row_version, created_at, updated_at, generator_hours, late_reason, outage_reason, source`
 
 func scanReport(row pgx.Row) (domain.DailyReport, error) {
 	var r domain.DailyReport
-	var status string
+	var status, source string
 	err := row.Scan(&r.ID, &r.SiteID, &r.Date, &r.Revision, &status, &r.AuthorID, &r.Notes,
 		&r.SubmittedAt, &r.ReviewedAt, &r.ReviewerID, &r.ReviewComment,
-		&r.SupersedesID, &r.CorrectionReason, &r.RowVersion, &r.CreatedAt, &r.UpdatedAt, &r.GeneratorHours, &r.LateReason, &r.OutageReason)
+		&r.SupersedesID, &r.CorrectionReason, &r.RowVersion, &r.CreatedAt, &r.UpdatedAt, &r.GeneratorHours, &r.LateReason, &r.OutageReason, &source)
 	r.Status = domain.ReportStatus(status)
+	r.Source = domain.ReportSource(source)
 	return r, err
+}
+
+func sourceOrManual(s domain.ReportSource) domain.ReportSource {
+	if s == "" {
+		return domain.SourceManual
+	}
+	return s
+}
+
+// AnyForDay returns the latest revision for a site and day in any state except
+// superseded, with its intervals, when there is one.
+func (r *ReportRepository) AnyForDay(ctx context.Context, siteID string, date time.Time) (domain.DailyReport, bool, error) {
+	rep, err := scanReport(r.db.q(ctx).QueryRow(ctx,
+		`SELECT `+reportColumns+` FROM daily_reports
+		  WHERE site_id = $1 AND report_date = $2 AND status <> 'superseded'
+		  ORDER BY revision DESC LIMIT 1`, siteID, date))
+	if err == pgx.ErrNoRows {
+		return domain.DailyReport{}, false, nil
+	}
+	if err != nil {
+		return domain.DailyReport{}, false, mapErr(err, "")
+	}
+	byReport, err := r.loadIntervals(ctx, []string{rep.ID})
+	if err != nil {
+		return domain.DailyReport{}, false, err
+	}
+	rep.Intervals = byReport[rep.ID]
+	return rep, true, nil
 }
 
 const staleMsg = "someone else changed this report while you were editing; reload it and try again"
 
 func (r *ReportRepository) Create(ctx context.Context, rep domain.DailyReport) (domain.DailyReport, error) {
 	row := r.db.q(ctx).QueryRow(ctx,
-		`INSERT INTO daily_reports (site_id, report_date, revision, status, author_id, notes, supersedes_id, correction_reason, generator_hours, outage_reason)
-		 VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')::uuid, $8, $9, $10) RETURNING `+reportColumns,
-		rep.SiteID, rep.Date, rep.Revision, string(rep.Status), rep.AuthorID, rep.Notes, rep.SupersedesID, rep.CorrectionReason, rep.GeneratorHours, rep.OutageReason)
+		`INSERT INTO daily_reports (site_id, report_date, revision, status, author_id, notes, supersedes_id, correction_reason, generator_hours, outage_reason, source)
+		 VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')::uuid, $8, $9, $10, $11) RETURNING `+reportColumns,
+		rep.SiteID, rep.Date, rep.Revision, string(rep.Status), rep.AuthorID, rep.Notes, rep.SupersedesID, rep.CorrectionReason, rep.GeneratorHours, rep.OutageReason,
+		string(sourceOrManual(rep.Source)))
 	created, err := scanReport(row)
 	if err != nil {
 		return domain.DailyReport{}, mapErr(err, "a report for this site and day is already in progress or approved")

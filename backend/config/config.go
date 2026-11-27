@@ -223,6 +223,9 @@ type Jobs struct {
 	RetentionCron       string
 	AnomalyAlertsCron   string
 	DisputeAlertsCron   string
+	// RegistryDraftsCron drafts yesterday's daily reports from the uptime
+	// registry, just after midnight Lagos time (DECISIONS 077).
+	RegistryDraftsCron string
 }
 
 type Swagger struct {
@@ -335,6 +338,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			RetentionCron:        r.str("JOB_RETENTION_CRON", "37 3 * * *"),
 			AnomalyAlertsCron:    r.str("JOB_ANOMALY_ALERTS_CRON", "*/30 * * * *"),
 			DisputeAlertsCron:    r.str("JOB_DISPUTE_ALERTS_CRON", "*/30 * * * *"),
+			RegistryDraftsCron:   r.str("JOB_REGISTRY_DRAFTS_CRON", "10 0 * * *"),
 		},
 		Swagger: Swagger{Enabled: r.boolean("SWAGGER_ENABLED", false)},
 	}

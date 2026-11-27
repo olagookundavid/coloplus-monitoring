@@ -24,6 +24,14 @@ func ValidReportStatus(s ReportStatus) bool {
 	return false
 }
 
+// ReportSource is where a report's periods came from (decision 077).
+type ReportSource string
+
+const (
+	SourceManual   ReportSource = "manual"
+	SourceRegistry ReportSource = "registry"
+)
+
 type IntervalState string
 
 const (
@@ -76,6 +84,9 @@ type DailyReport struct {
 	OutageReason string
 	// LateReason is why a late report was late; empty when it was on time.
 	LateReason string
+	// Source says where the periods came from: typed by hand or drafted from
+	// the uptime registry. Empty means manual.
+	Source ReportSource
 
 	// RowVersion is the optimistic-concurrency token: every edit must quote
 	// the version it was based on.

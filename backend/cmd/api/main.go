@@ -219,6 +219,8 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	periods := services.NewPeriodService(periodRepo, exportService, txManager, audit, clock, loc, cfg.Periods.CloseGraceDays)
 	anomalies := services.NewAnomalyService(siteRepo, reportRepo, incidentRepo, userRepo, notifications, clock, loc, cfg.Mail.BaseURL)
 	reportAlerts := services.NewReportAlertService(siteRepo, reportRepo, userRepo, notifications, clock, loc, cfg.Mail.BaseURL)
+	reportService := services.NewReportService(reportRepo, siteRepo, txManager, audit, clock, loc).WithPeriods(periodRepo).WithAdjustments(adjustments).WithRegistry(registryRepo, userRepo)
+	registryService.WithReportService(reportService)
 	authService, err := services.NewAuthService(userRepo, hasher, security.NewPasetoIssuer(tokenMaker),
 		security.NewTOTP(cfg.Auth.MFAIssuer), secretBox, recoveryRepo, txManager, notifications, audit, clock, cfg.Auth.AccessTokenTTL, log)
 	if err != nil {
@@ -260,6 +262,15 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		n, err := acceptance.AlertOverdue(ctx)
 		if n > 0 {
 			log.Info("overdue acceptance alerts queued", "emails", n)
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	if err := scheduler.Add("registry-drafts", cfg.Jobs.RegistryDraftsCron, func(ctx context.Context) error {
+		made, skipped, err := reportService.DraftYesterday(ctx)
+		if made > 0 || skipped > 0 {
+			log.Info("daily reports drafted from the registry", "drafted", made, "skipped", skipped)
 		}
 		return err
 	}); err != nil {
@@ -365,7 +376,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Notifications: notifications,
 		Users:         services.NewUserService(userRepo, siteRepo, hasher, txManager, audit, clock, accounts, recoveryRepo, notifications),
 		Sites:         services.NewSiteService(siteRepo, txManager, audit),
-		Reports:       services.NewReportService(reportRepo, siteRepo, txManager, audit, clock, loc).WithPeriods(periodRepo).WithAdjustments(adjustments),
+		Reports:       reportService,
 		Incidents:     incidents,
 		Registry:      registryService,
 		Approvals:     services.NewApprovalService(reportRepo, incidentRepo, maintenanceRepo, registryRepo, siteRepo),

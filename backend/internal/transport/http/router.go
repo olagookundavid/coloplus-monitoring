@@ -178,6 +178,7 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.GET("/sites/:id/overview", h.siteOverview)
 	authed.PUT("/sites/:id", h.updateSite)
 	authed.POST("/sites/:id/daily-reports", h.createReport)
+	authed.POST("/sites/:id/daily-reports/from-registry", h.draftReportFromRegistry)
 
 	authed.GET("/daily-reports", h.listReports)
 	authed.GET("/daily-reports/:id", h.getReport)

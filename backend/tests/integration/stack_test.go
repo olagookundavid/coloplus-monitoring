@@ -65,6 +65,7 @@ type stack struct {
 	store         *fakeStore
 	notifications *services.NotificationService
 	incidents     *services.IncidentService
+	reports       *services.ReportService
 	corrections   *services.CorrectionService
 	reportAlerts  *services.ReportAlertService
 	audit         *services.AuditService
@@ -186,6 +187,7 @@ func newStack(t *testing.T) *stack {
 	store := newFakeStore()
 	periodRepo := postgres.NewPeriodClosureRepository(db)
 	registryRepo := postgres.NewRegistryRepository(db)
+	reportService := services.NewReportService(reportRepo, siteRepo, tx, audit, clock, loc).WithPeriods(periodRepo).WithAdjustments(adjustments).WithRegistry(registryRepo, userRepo)
 	exportService := services.NewExportService(siteRepo, reportRepo, disputeRepo, incidentRepo, tx, audit, clock, loc).WithAcceptances(acceptanceRepo).WithSnapshots(postgres.NewIssuedExportRepository(db), store).WithRuns(postgres.NewCalculationRunRepository(db)).WithAdjustments(adjustments)
 	periods := services.NewPeriodService(periodRepo, exportService, tx, audit, clock, loc, 5)
 	attachments := services.NewAttachmentService(attachmentRepo, store, ticketRepo, incidentRepo, disputeRepo, acceptanceRepo,
@@ -196,6 +198,7 @@ func newStack(t *testing.T) *stack {
 	registry := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, tx, audit, clock, notifications, loc,
 		"https://app.test", domain.RegistryRules{BackdateWindow: 6 * time.Hour}).WithFuel(fuelRepo, 24).WithRandom(func() float64 { return 0.5 })
 	fuel.WithRegistry(registryRepo, registry)
+	registry.WithReportService(reportService)
 	dashboard.WithRegistry(registryRepo)
 	rlCtx, cancel := context.WithCancel(ctx)
 	t.Cleanup(cancel)
@@ -211,7 +214,7 @@ func newStack(t *testing.T) *stack {
 		Accounts: accounts, Notifications: notifications,
 		Users:         services.NewUserService(userRepo, siteRepo, hasher, tx, audit, clock, accounts, recoveryRepo, notifications),
 		Sites:         services.NewSiteService(siteRepo, tx, audit),
-		Reports:       services.NewReportService(reportRepo, siteRepo, tx, audit, clock, loc).WithPeriods(periodRepo).WithAdjustments(adjustments),
+		Reports:       reportService,
 		Incidents:     incidents,
 		Corrections:   corrections,
 		Disputes:      disputes,
@@ -233,7 +236,7 @@ func newStack(t *testing.T) *stack {
 	})
 	return &stack{t: t, handler: handler, pool: pool, users: userRepo, hasher: hasher, loc: loc, batcher: batcher,
 		box: box, authenticator: map[string]string{},
-		store: store, mailer: mailer, notifications: notifications, incidents: incidents, corrections: corrections, reportAlerts: reportAlerts, audit: audit, acceptance: acceptance, fuel: fuel, digest: digest, anomalies: anomalies, disputes: disputes, registry: registry}
+		store: store, mailer: mailer, notifications: notifications, incidents: incidents, reports: reportService, corrections: corrections, reportAlerts: reportAlerts, audit: audit, acceptance: acceptance, fuel: fuel, digest: digest, anomalies: anomalies, disputes: disputes, registry: registry}
 }
 
 // reply is a decoded response.
