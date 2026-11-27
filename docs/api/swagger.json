@@ -1650,6 +1650,102 @@
                         }
                     }
                 }
+            },
+            "post": {
+                "description": "Administrators only. The code is made from the component and label; the incident category is where the incident for a DOWN with this reason is filed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Add a downtime reason",
+                "parameters": [
+                    {
+                        "description": "Reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.DowntimeReasonRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.DowntimeReasonDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/downtime-reasons/all": {
+            "get": {
+                "description": "For the administrator who keeps the list in Settings.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Every downtime reason, retired ones included",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.DowntimeReasonDTO"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/downtime-reasons/{code}": {
+            "patch": {
+                "description": "Administrators only. Changes the label, whether a description is required and whether the reason is offered. Retiring one never changes the entries that used it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Change or retire a downtime reason",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Reason code",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Changes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.DowntimeReasonPatch"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.DowntimeReasonDTO"
+                        }
+                    }
+                }
             }
         },
         "/api/v1/exports/commissioning-backlog.csv": {
@@ -5626,6 +5722,44 @@
                 "label": {
                     "type": "string",
                     "example": "Rectifier tripped"
+                },
+                "needs_note": {
+                    "type": "boolean"
+                },
+                "subgroup": {
+                    "type": "string",
+                    "example": "Mechanical"
+                }
+            }
+        },
+        "dto.DowntimeReasonPatch": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "needs_note": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "dto.DowntimeReasonRequest": {
+            "type": "object",
+            "properties": {
+                "component": {
+                    "type": "string",
+                    "example": "generator"
+                },
+                "incident_category": {
+                    "type": "string",
+                    "example": "generator_failure"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Exhaust fault"
                 },
                 "needs_note": {
                     "type": "boolean"

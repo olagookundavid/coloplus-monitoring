@@ -249,3 +249,32 @@ func TestRegistry_SimulatedVoltageStaysInRangeAndIsStaffOnly(t *testing.T) {
 		t.Fatalf("a DOWN site must show no reading: %v", row["voltage"])
 	}
 }
+
+// The administrator keeps the list of faults: a reason added is offered and files
+// its incident under the chosen category; one retired is no longer offered but the
+// entries that used it keep their words. Nobody else may change the list.
+func TestRegistry_AdministratorKeepsTheReasonsList(t *testing.T) {
+	w := newWorkflow(t)
+	body := map[string]any{"component": "generator", "subgroup": "Mechanical", "label": "Exhaust fault", "incident_category": "generator_failure"}
+	w.expect(w.call("POST", "/api/v1/downtime-reasons", body, w.supervisor), 403)
+	created := w.expect(w.call("POST", "/api/v1/downtime-reasons", body, w.admin), 201)
+	code := created.str("code")
+	if code != "generator_exhaust_fault" {
+		t.Fatalf("code = %q", code)
+	}
+	w.expect(w.call("POST", "/api/v1/downtime-reasons", body, w.admin), 409)
+
+	events := "/api/v1/sites/" + w.site + "/registry/events"
+	down := w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "down", "reason_code": code}, w.reporter), 201)
+	inc := w.expect(w.call("GET", "/api/v1/incidents/"+down.str("incident", "id"), nil, w.supervisor), 200)
+	if inc.str("incident", "category") != "generator_failure" {
+		t.Fatalf("incident = %s", inc.Raw)
+	}
+
+	w.expect(w.call("PATCH", "/api/v1/downtime-reasons/"+code, map[string]any{"label": "Exhaust fault", "needs_note": false, "active": false}, w.admin), 200)
+	if strings.Contains(w.expect(w.call("GET", "/api/v1/downtime-reasons", nil, w.reporter), 200).Raw, code) {
+		t.Fatal("a retired reason must no longer be offered")
+	}
+	w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "up"}, w.reporter), 201)
+	w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "down", "reason_code": code}, w.reporter), 400)
+}

@@ -578,3 +578,78 @@ func (a *api) listApprovals(c *gin.Context) {
 	}
 	a.respondNamed(c, http.StatusOK, out)
 }
+
+// allDowntimeReasons godoc
+//
+//	@Summary		Every downtime reason, retired ones included
+//	@Description	For the administrator who keeps the list in Settings.
+//	@Tags			registry
+//	@Produce		json
+//	@Success		200	{array}	dto.DowntimeReasonDTO
+//	@Router			/api/v1/downtime-reasons/all [get]
+func (a *api) allDowntimeReasons(c *gin.Context) {
+	list, err := a.registry.AllReasons(c.Request.Context(), actorFrom(c))
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	out := make([]dto.DowntimeReasonDTO, len(list))
+	for i, r := range list {
+		out[i] = a.reasonDTO(r)
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// createDowntimeReason godoc
+//
+//	@Summary		Add a downtime reason
+//	@Description	Administrators only. The code is made from the component and label; the incident category is where the incident for a DOWN with this reason is filed.
+//	@Tags			registry
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		dto.DowntimeReasonRequest	true	"Reason"
+//	@Success		201		{object}	dto.DowntimeReasonDTO
+//	@Router			/api/v1/downtime-reasons [post]
+func (a *api) createDowntimeReason(c *gin.Context) {
+	var req dto.DowntimeReasonRequest
+	if err := bindJSON(c, &req); err != nil {
+		a.fail(c, err)
+		return
+	}
+	r, err := a.registry.SaveReason(c.Request.Context(), actorFrom(c), services.ReasonInput{
+		Component: req.Component, Subgroup: req.Subgroup, Label: req.Label, NeedsNote: req.NeedsNote,
+		IncidentCategory: domain.IncidentCategory(req.IncidentCategory),
+	}, true)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, a.reasonDTO(r))
+}
+
+// updateDowntimeReason godoc
+//
+//	@Summary		Change or retire a downtime reason
+//	@Description	Administrators only. Changes the label, whether a description is required and whether the reason is offered. Retiring one never changes the entries that used it.
+//	@Tags			registry
+//	@Accept			json
+//	@Produce		json
+//	@Param			code	path		string						true	"Reason code"
+//	@Param			body	body		dto.DowntimeReasonPatch		true	"Changes"
+//	@Success		200		{object}	dto.DowntimeReasonDTO
+//	@Router			/api/v1/downtime-reasons/{code} [patch]
+func (a *api) updateDowntimeReason(c *gin.Context) {
+	var req dto.DowntimeReasonPatch
+	if err := bindJSON(c, &req); err != nil {
+		a.fail(c, err)
+		return
+	}
+	r, err := a.registry.SaveReason(c.Request.Context(), actorFrom(c), services.ReasonInput{
+		Code: c.Param("code"), Label: req.Label, NeedsNote: req.NeedsNote, Active: req.Active,
+	}, false)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, a.reasonDTO(r))
+}

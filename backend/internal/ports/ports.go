@@ -729,6 +729,8 @@ type RegistryRepository interface {
 
 	Reasons(ctx context.Context, activeOnly bool) ([]domain.DowntimeReason, error)
 	Reason(ctx context.Context, code string) (domain.DowntimeReason, error)
+	// SaveReason adds a reason or changes the label, note rule and active flag of one.
+	SaveReason(ctx context.Context, r domain.DowntimeReason, create bool) error
 
 	Operations(ctx context.Context, siteIDs []string) (map[string]domain.SiteOperations, error)
 	SaveOperations(ctx context.Context, ops domain.SiteOperations, by string, at time.Time) error

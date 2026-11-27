@@ -216,3 +216,18 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [ ] React app and its `CLAUDE.md` in `frontend/`
 - Sign-in screens: login answers `mfa_required` (ask for the authenticator or a recovery code in the same `totp_code` field) or `ok` with `mfa_setup_required` (send them to setup: `/auth/mfa/setup`, show the QR, `/auth/mfa/enable`, then show the ten `recovery_codes` once with a "I have saved these" step)
 - Routes the emailed links assume: `/accept-invite`, `/reset-password`, `/incidents/:id`, `/disputes/:id`, `/sites/:id`, `/sites/:id/acceptance`
+
+## Uptime registry (DECISIONS 076 to 079)
+- [x] Live record of every site: UP or DOWN, generator, grid; values hold across midnight until changed; assumed time is labelled assumed
+- [x] A DOWN needs a reason (component, then fault, with a description where asked), opens the incident automatically and emails the people chosen for the site; an UP records restoration
+- [x] Entries are append-only; a mistake is voided with a reason; entries older than the backdating window wait for a supervisor, never their author
+- [x] Board for every role (customer: status, component, today live; no generator, grid, fuel or voltage); day-by-day view with hourly cells; outages by day or period
+- [x] Downtime minutes, outages, MTTR and availability worked out from the entries
+- [x] Fuel use from the generator's running minutes (not the site status), per-site low-fuel threshold, alert once per episode
+- [x] Alert recipients per site and per alert type: supervisors, supervisors and reporters, or chosen people
+- [x] Simulated hourly voltage inside a per-site range, labelled simulated, staff-only
+- [x] Daily reports drafted from the registry (decision 077); hand entry refused from a site's registry start date; second-person approval unchanged
+- [x] One approvals inbox across reports, corrections, late registry entries, restorations and maintenance
+- [x] Administrator keeps the list of downtime reasons
+- [ ] Front end: consolidation of the sidebars (Approvals, Performance, Customer requests, Sites, Settings) and the outage card on the site panel
+

@@ -839,3 +839,85 @@ func (s *RegistryService) SaveOperations(ctx context.Context, actor domain.Actor
 	})
 	return out, err
 }
+
+// ReasonInput is a new reason, or the changes to an existing one.
+type ReasonInput struct {
+	Code             string
+	Component        string
+	Subgroup         string
+	Label            string
+	NeedsNote        bool
+	IncidentCategory domain.IncidentCategory
+	Active           bool
+}
+
+var reasonComponents = map[string]bool{"grid": true, "generator": true, "rectifier": true, "other": true}
+
+// AllReasons lists every reason, retired ones too, for the administrator who
+// keeps the list.
+func (s *RegistryService) AllReasons(ctx context.Context, actor domain.Actor) ([]domain.DowntimeReason, error) {
+	if !actor.Can(domain.PermUsersManage) {
+		return nil, apperrors.ErrForbidden
+	}
+	return s.repo.Reasons(ctx, false)
+}
+
+// SaveReason adds a reason (the code is made from the label) or changes the label,
+// note rule and active flag of one. Retiring a reason never touches the entries
+// that used it. Administrators only; recorded in the audit log.
+func (s *RegistryService) SaveReason(ctx context.Context, actor domain.Actor, in ReasonInput, create bool) (domain.DowntimeReason, error) {
+	if !actor.Can(domain.PermUsersManage) {
+		return domain.DowntimeReason{}, apperrors.ErrForbidden
+	}
+	label := strings.TrimSpace(in.Label)
+	if label == "" || len([]rune(label)) > 120 {
+		return domain.DowntimeReason{}, invalid("give the reason a short label")
+	}
+	d := domain.DowntimeReason{
+		Code: in.Code, Component: in.Component, Subgroup: strings.TrimSpace(in.Subgroup), Label: label,
+		NeedsNote: in.NeedsNote, IncidentCategory: in.IncidentCategory, Active: in.Active,
+	}
+	if create {
+		if !reasonComponents[d.Component] {
+			return domain.DowntimeReason{}, invalid("choose grid, generator, rectifier or other")
+		}
+		if !domain.ValidIncidentCategory(d.IncidentCategory) {
+			return domain.DowntimeReason{}, invalid("choose the incident category this fault is filed under")
+		}
+		d.Code = reasonCode(d.Component, label)
+		d.Active = true
+	}
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.SaveReason(ctx, d, create); err != nil {
+			return err
+		}
+		return s.audit.RecordInTx(ctx, domain.AuditEvent{
+			ActorID: actor.UserID, Action: "registry.reason_saved", EntityType: "downtime_reason", EntityID: d.Code,
+			Metadata: map[string]any{"created": create, "label": d.Label, "active": d.Active, "component": d.Component},
+		})
+	})
+	if err != nil {
+		return domain.DowntimeReason{}, err
+	}
+	return s.repo.Reason(ctx, d.Code)
+}
+
+// reasonCode makes a stable code from the component and label.
+func reasonCode(component, label string) string {
+	var b strings.Builder
+	prev := '_'
+	for _, r := range strings.ToLower(label) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			prev = r
+		} else if prev != '_' {
+			b.WriteRune('_')
+			prev = '_'
+		}
+	}
+	code := strings.Trim(b.String(), "_")
+	if len(code) > 40 {
+		code = strings.Trim(code[:40], "_")
+	}
+	return component + "_" + code
+}

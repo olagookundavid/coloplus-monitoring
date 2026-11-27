@@ -4,6 +4,13 @@ For the front-end engineer. The backend is ahead of the app: everything below ex
 
 Reasons for each change are in `docs/DECISIONS.md` (numbers in brackets). Tick items off here as you finish them.
 
+## Uptime Registry (read this first, DECISIONS 076 to 079)
+The registry is the product's most important screen and the page every role lands on. The backend is complete; `docs/api/swagger.json` is the contract and the published spec page says how it must look. Built so far in the app: the registry page, board, site panel, status forms, outages, site settings and alert recipients (phase 1), then alignment with the final contract and the reports flow (phase 2). Still to do, in this order:
+- [ ] **Approvals inbox** at `/approvals`: `GET /approvals[?kind&site_id]` lists daily reports, report corrections, late registry entries, restorations and maintenance requests; each kind is decided through its own endpoint (see ApprovalItemDTO in swagger). Replaces the separate reports-to-review and maintenance approval entries.
+- [ ] **Outage card on the site panel** for supervisors: the incident a DOWN opened, with assign, plan, customer updates, publish, restoration and close, using the existing incident endpoints and components.
+- [ ] **Consolidated sidebars** (spec section 2): Reporter: Registry, Reports. Supervisor: Registry, Approvals, Customer requests, Performance. Administrator: Registry, Approvals, Customer requests, Performance, Sites, Users, Audit log, Settings. Auditor: Registry, Performance, Audit log. Customer: Registry, Performance, Requests. Customer requests is Disputes and Tickets as two tabs with their workflows untouched; Performance holds the old overviews, reports and exports; Sites merges the site directory, import and assignments; Settings holds periods, email log and the downtime reasons list (`GET /downtime-reasons/all`, `POST`, `PATCH /:code`).
+- [ ] **Registry panels for the other contexts:** Maintenance and Requests tabs on the site panel; Awaiting acceptance below the board.
+
 ## 0. Do these first: they change screens that already exist
 
 These are not new features. The backend now answers differently, and today's screens will show wrong or incomplete numbers without them.

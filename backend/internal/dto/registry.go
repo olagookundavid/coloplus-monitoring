@@ -306,3 +306,21 @@ type ApprovalsResponse struct {
 	Items []ApprovalItemDTO `json:"items"`
 	Total int               `json:"total"`
 }
+
+// DowntimeReasonRequest adds a reason to the list. The code is made from the
+// component and label.
+type DowntimeReasonRequest struct {
+	Component        string `json:"component" example:"generator"`
+	Subgroup         string `json:"subgroup,omitempty" example:"Mechanical"`
+	Label            string `json:"label" example:"Exhaust fault"`
+	NeedsNote        bool   `json:"needs_note"`
+	IncidentCategory string `json:"incident_category" example:"generator_failure"`
+}
+
+// DowntimeReasonPatch changes a reason's label, note rule or whether it is
+// offered. Retiring a reason keeps every entry that used it.
+type DowntimeReasonPatch struct {
+	Label     string `json:"label"`
+	NeedsNote bool   `json:"needs_note"`
+	Active    bool   `json:"active"`
+}

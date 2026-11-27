@@ -416,3 +416,22 @@ func (r *RegistryRepository) PendingEvents(ctx context.Context, allSites bool, s
 	}
 	return scanRegistryRows(rows)
 }
+
+func (r *RegistryRepository) SaveReason(ctx context.Context, d domain.DowntimeReason, create bool) error {
+	if create {
+		_, err := r.db.q(ctx).Exec(ctx,
+			`INSERT INTO downtime_reasons (code, component, subgroup, label, needs_note, incident_category, active, sort_order)
+			 VALUES ($1, $2, $3, $4, $5, $6, TRUE, (SELECT coalesce(max(sort_order), 0) + 10 FROM downtime_reasons WHERE component = $2))`,
+			d.Code, d.Component, d.Subgroup, d.Label, d.NeedsNote, string(d.IncidentCategory))
+		return mapErr(err, "a reason with that code already exists")
+	}
+	tag, err := r.db.q(ctx).Exec(ctx,
+		`UPDATE downtime_reasons SET label = $2, needs_note = $3, active = $4 WHERE code = $1`, d.Code, d.Label, d.NeedsNote, d.Active)
+	if err != nil {
+		return mapErr(err, "")
+	}
+	if tag.RowsAffected() == 0 {
+		return mapErr(pgx.ErrNoRows, "")
+	}
+	return nil
+}
