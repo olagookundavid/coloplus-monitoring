@@ -226,12 +226,22 @@ func TestRegistry_SimulatedVoltageStaysInRangeAndIsStaffOnly(t *testing.T) {
 		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
 	}, w.supervisor), 200)
 
-	n, err := w.registry.GenerateVoltage(t.Context())
-	if err != nil || n < 1 {
-		t.Fatalf("readings made = %d (err %v)", n, err)
+	// Saving the range already filled in the hours since the site joined the
+	// registry, so the hourly run has nothing left to add, and an hour keeps
+	// the reading it has.
+	if n, err := w.registry.GenerateVoltage(t.Context()); err != nil || n != 0 {
+		t.Fatalf("the saved range should already have filled the hours: made %d more (err %v)", n, err)
 	}
-	if again, _ := w.registry.GenerateVoltage(t.Context()); again != 0 {
-		t.Fatalf("an hour keeps the reading it has, made %d more", again)
+	yesterday := time.Now().In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
+	day := w.expect(w.call("GET", "/api/v1/sites/"+w.site+"/registry?from="+yesterday+"&to="+yesterday, nil, w.supervisor), 200).list("days")[0].(map[string]any)
+	filled := 0
+	for _, h := range day["hours"].([]any) {
+		if h.(map[string]any)["volts"] != nil {
+			filled++
+		}
+	}
+	if filled < 20 {
+		t.Fatalf("yesterday should have a reading for almost every hour, has %d", filled)
 	}
 	row := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.supervisor), 200).list("sites")[0].(map[string]any)
 	v, _ := row["voltage"].(map[string]any)

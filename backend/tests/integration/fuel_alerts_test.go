@@ -117,7 +117,7 @@ func TestFuel_LowAlertsVarianceAndDashboardRows(t *testing.T) {
 
 	// Data quality: four of the last six days were reported.
 	from, _ := w.reportDay(6)
-	q := w.expect(w.call("GET", "/api/v1/dashboard/overview?from="+from+"&to="+date, nil, w.customer), 200)
+	q := w.expect(w.call("GET", "/api/v1/dashboard/overview?from="+from+"&to="+date, nil, w.supervisor), 200)
 	dq, _ := q.Body["data_quality"].(map[string]any)
 	if dq["reported_days"] != 4.0 || dq["days"] != 6.0 || dq["completeness_pct"] != 66.7 || dq["level"] != "poor" || dq["late_reports"] != 3.0 {
 		t.Fatalf("4 of 6 days reported, 3 of them late, is poor quality: %v", dq)

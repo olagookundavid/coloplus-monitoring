@@ -183,9 +183,10 @@ export function RegistryEventPanel({ kind, site, onClose }: RegistryEventPanelPr
       found.occurredAt = 'This cannot be in the future.'
     } else if (
       kind === 'up' &&
+      site.statusSince &&
       new Date(occurredAt).getTime() < new Date(site.statusSince).getTime()
     ) {
-      found.occurredAt = `This cannot be before the site went down (${formatDateTimeWAT(site.statusSince)}).`
+      found.occurredAt = `This cannot be before the site went down (${formatDateTimeWAT(site.statusSince ?? '')}).`
     }
     if (kind === 'down') {
       if (!component) found.component = 'Choose what failed.'
@@ -275,7 +276,7 @@ export function RegistryEventPanel({ kind, site, onClose }: RegistryEventPanelPr
           { label: 'Generator still running', value: generatorRunning === 'yes' ? 'Yes' : 'No' },
         ]
       : []),
-    ...(kind === 'up' && occurredIso
+    ...(kind === 'up' && occurredIso && site.statusSince
       ? [
           {
             label: 'Down for',

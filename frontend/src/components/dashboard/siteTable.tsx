@@ -1,7 +1,6 @@
 import type { Column } from '../ui'
 import type { PortfolioSite } from '../../types'
 import {
-  confirmedMeetsTargetLabel,
   formatDateTimeWAT,
   formatMinutes,
   siteConditionLabel,
@@ -62,20 +61,8 @@ export const SITE_COLUMNS: Column<PortfolioSite>[] = [
         return <span className="text-text-muted">No approved report</span>
       }
       const notes: string[] = []
-      if (summary.confirmedServedSharePct != null) {
-        notes.push(`${summary.confirmedServedSharePct.toFixed(1)}% confirmed`)
-      }
-      if (summary.assumedAvailableMinutes > 0) {
-        notes.push(`${formatMinutes(summary.assumedAvailableMinutes)} assumed`)
-      }
       if (summary.excludedMaintenanceMinutes > 0) {
         notes.push(`${formatMinutes(summary.excludedMaintenanceMinutes)} maintenance excluded`)
-      }
-      if (summary.assumedOutageMinutes > 0) {
-        notes.push(`${formatMinutes(summary.assumedOutageMinutes)} assumed outage`)
-      }
-      if (site.daysWithoutReport > 0) {
-        notes.push(`${site.daysWithoutReport} day${site.daysWithoutReport === 1 ? '' : 's'} unreported`)
       }
       return (
         <div>
@@ -99,9 +86,6 @@ export const SITE_COLUMNS: Column<PortfolioSite>[] = [
         `${quality.lateReports} late`,
         `${quality.corrections} correction${quality.corrections === 1 ? '' : 's'}`,
       ]
-      if (quality.unconfirmedSharePct > 0) {
-        notes.push(`${quality.unconfirmedSharePct.toFixed(0)}% unconfirmed`)
-      }
       return (
         <div>
           <StatusBadge label={quality.level} tone={tone} />
@@ -117,11 +101,9 @@ export const SITE_COLUMNS: Column<PortfolioSite>[] = [
     cell: (site) => {
       if (!site.sla) return <span className="text-text-muted">—</span>
       const status = slaStatusLabel(site.sla.status)
-      const confirmed = confirmedMeetsTargetLabel(site.sla.confirmedMeetsTarget)
       return (
         <div className="flex flex-col items-start gap-1">
           <StatusBadge label={status.label} tone={status.tone} />
-          <StatusBadge label={confirmed.label} tone={confirmed.tone} />
         </div>
       )
     },

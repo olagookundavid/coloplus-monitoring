@@ -105,7 +105,6 @@ export {
   RANGE_PRESETS,
   RANGE_PRESET_LABELS,
   causeBreakdown,
-  confirmedUpPercent,
   datesInRange,
   daysInRange,
   generatorMinutesOnDay,

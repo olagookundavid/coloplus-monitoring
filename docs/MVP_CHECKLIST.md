@@ -90,7 +90,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 ## 6. Portfolio and site screens, as API (PRD 5)
 
 - [x] Portfolio overview for a day: active, pending and suspended counts, sites reported, not reported, awaiting update, outage reported, pooled availability with coverage, per-site condition (available, outage reported, awaiting update) **FR**
-- [x] An overdue or missing entry shows "Awaiting update", never as current. Under the owner's default-available rule its time counts as available but is shown as assumed, never confirmed (AT03, DECISIONS 051)
+- [x] An overdue or missing entry shows "Awaiting update", never as current. Under the owner's default-available rule its time counts as available and is not labelled as anything else for a customer (AT03, DECISIONS 051, 085)
 - [x] Site detail in one call (`GET /sites/:id/overview`): profile, condition, last days with visible gaps, open incidents, disputes, acceptance
 - [x] Period dashboards: `GET /dashboard/overview?from&to&region` pools the days by eligible minutes, `GET /dashboard/trend` gives one point per day with gaps as null (DECISIONS 043)
 - [x] Stale count on the dashboard (`sites_awaiting_update`, `sites_not_reported`)
@@ -146,7 +146,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [ ] Verified sending domain and live Resend key. **needs input** (domain)
 - [x] In-app alert centre with acknowledgement: `GET /alerts`, `POST /alerts/:id/acknowledge`, `POST /alerts/acknowledge-all` (DECISIONS 056)
 - [x] ~~Overdue-report alert~~ removed (DECISIONS 081): the registry closes the day's report at midnight by itself (DECISIONS 083), so there is no late report to chase or email about
-- [x] Weekly digest email with a per-user opt-out (DECISIONS 060), reworked for the registry (081): outages with cause and incident reference, reports waiting for approval (staff), assumed time and days without a report named, customer copy limited to the component. Daily digests, repeat reminders and approved recipient lists not built
+- [x] Weekly digest email with a per-user opt-out (DECISIONS 060), reworked for the registry (081): outages with cause and incident reference, reports waiting for approval (staff), no assumed-time or unreported-days wording in either copy (085), customer copy limited to the component. Daily digests, repeat reminders and approved recipient lists not built
 - [x] Low-fuel alert by email (once per episode, to those who record fuel; DECISIONS 052)
 - [~] Report anomaly alerts: generator hours at a site with no generator, more generator hours than the service window, an outage with no incident opened. Emailed once per report to the people who review it, as "worth a look" (DECISIONS 066). The rules are proposals; no statistical or per-site baselines
 - [x] Bounce handling: Resend webhook `POST /webhooks/resend` (signature-checked), a bounced or spam-reported email is marked not delivered in the admin list (DECISIONS 057). Needs the webhook created in Resend and `RESEND_WEBHOOK_SECRET` set
@@ -189,7 +189,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 |---|---|---|
 | AT01 | The customer cannot reach another customer's site, attachment, report or API response | Sites, reports, incidents, disputes, tickets, attachments, exports: tested |
 | AT02 | A known input gives the expected energy estimate with its inputs and formula version | Not started (no energy model) |
-| AT03 | An overdue or missing entry shows stale ("Awaiting update"); unreported time is assumed, never confirmed (owner's default-available rule, DECISIONS 051) | Done, tested. Changed from the PRD wording; the customer should agree to it |
+| AT03 | An overdue or missing entry shows stale ("Awaiting update"); unreported time counts as available and a customer is never shown it as assumed (owner's default-available rule, DECISIONS 051, 085) | Done, tested. Changed from the PRD wording; the customer should agree to it |
 | AT04 | Overlapping, duplicate, cross-midnight intervals give correct unions and allocations | Unions, overlap rejection and coverage: done. Cross-midnight splitting: not built |
 | AT05 | Re-submitting an import or draft creates no duplicate; concurrent edits conflict | Concurrent edits: done, tested. Site import: done, tested (reports are not imported, by design) |
 | AT06 | Reporter cannot self-approve; a correction keeps the original and makes a new revision | Done, tested |
@@ -219,7 +219,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - Routes the emailed links assume: `/accept-invite`, `/reset-password`, `/incidents/:id`, `/disputes/:id`, `/sites/:id`, `/sites/:id/acceptance`
 
 ## Uptime registry (DECISIONS 076 to 079)
-- [x] Live record of every site: UP or DOWN, generator, grid; values hold across midnight until changed; assumed time is labelled assumed
+- [x] Live record of every site: UP or DOWN, generator, grid; values hold across midnight until changed; up is up (no assumed label for anyone, DECISIONS 085)
 - [x] A DOWN needs a reason (component, then fault, with a description where asked), opens the incident automatically and emails the people chosen for the site; an UP records restoration
 - [x] Entries are append-only; a mistake is voided with a reason; entries older than the backdating window wait for a supervisor, never their author
 - [x] Board for every role (customer: status, component, today live; no generator, grid, fuel or voltage); day-by-day view with hourly cells; outages by day or period
@@ -227,7 +227,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [x] Fuel use from the generator's running minutes (not the site status), per-site low-fuel threshold, alert once per episode
 - [x] Alert recipients per site and per alert type: supervisors, supervisors and reporters, or chosen people
 - [x] Simulated hourly voltage inside a per-site range, labelled simulated, staff-only
-- [x] Daily reports close themselves from the registry at 00:10 (decisions 077, 083): approved by the system, assumed time stays assumed, carried-over days say so, a late entry gives a visible new revision; hand entry refused from a site's registry start date and unchanged before it
+- [x] Daily reports close themselves from the registry at 00:10 (decisions 077, 083): approved by the system, time with no entry counts as up, carried-over days say so, a late entry gives a visible new revision; hand entry refused from a site's registry start date and unchanged before it
 - [x] A range summary for the Past reports view (decision 084): `GET /registry/summary` adds finished days up across sites (series, totals, most-downtime sites), staff from the registry and a customer only from approved days, a day with no site is a gap; `region` on the outage list, `source` on the report list, 92 days a call on a site's registry
 - [x] One approvals inbox across reports, corrections, late registry entries, restorations and maintenance
 - [x] Administrator keeps the list of downtime reasons

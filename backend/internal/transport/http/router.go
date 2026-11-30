@@ -154,6 +154,7 @@ func NewRouter(d Deps) *gin.Engine {
 	authed := v1.Group("",
 		middleware.Auth(d.TokenMaker, middleware.AuthConfig{CookieName: d.Cookie.Name}),
 		loadActor(d.Auth, d.Log),
+		customerView(),
 	)
 	authed.GET("/auth/me", h.me)
 	authed.POST("/auth/mfa/setup", h.setupMFA)
@@ -234,6 +235,7 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.POST("/registry/events/:id/reject", h.rejectRegistryEvent)
 	authed.GET("/sites/:id/operations", h.siteOperations)
 	authed.PUT("/sites/:id/operations", h.saveSiteOperations)
+	authed.POST("/registry/close-days", h.closeRegistryDays)
 	authed.GET("/sites/:id/alert-recipients/:kind", h.alertRule)
 	authed.PUT("/sites/:id/alert-recipients/:kind", h.saveAlertRule)
 	authed.POST("/sites/:id/maintenance", h.requestMaintenance)

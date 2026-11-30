@@ -413,17 +413,16 @@ const calculationCommon = "Eligible minutes are the site's service window on thi
 	"never count twice. Coverage is (served + outage) / eligible. Confirmed served share is served / eligible, " +
 	"and counts only time that was actually reported."
 
-// calculationExplanation says how the availability figure was reached, and for
-// a site that is available by default, which part of it is assumed.
+// calculationExplanation says how the availability figure was reached.
 func calculationExplanation(defaultAvailable bool) string {
 	return calculationExplanationBase(defaultAvailable) + " Approved planned maintenance is taken out of the eligible time. " +
-		"An outage still going at the end of the day before is assumed to continue until a report says otherwise; those minutes are shown as assumed outage, never as reported."
+		"An outage still going at the end of the day before continues until a report says otherwise; those minutes are shown as carried-over outage, never as reported."
 }
 
 func calculationExplanationBase(defaultAvailable bool) string {
 	if defaultAvailable {
 		return calculationCommon + " This site is available by default: time not reported as an outage counts as available, " +
-			"and those minutes are shown as assumed, not confirmed. Reported availability is (eligible - outage) / eligible."
+			"and those minutes count as up. Reported availability is (eligible - outage) / eligible."
 	}
 	return calculationCommon + " Unknown minutes are what remains: they are neither confirmed uptime nor confirmed downtime. " +
 		"Reported availability is served / (served + outage)."

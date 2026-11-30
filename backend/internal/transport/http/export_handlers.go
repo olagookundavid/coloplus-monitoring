@@ -27,7 +27,7 @@ var dailySummaryHeader = []string{
 // exportDailySummaries godoc
 //
 //	@Summary		Export daily summaries as CSV
-//	@Description	One row per site and reporting day, approved reports only. A day without an approved report is still a row, marked no_approved_report with no served or outage figures. For a site that is available by default its availability is shown as assumed (assumed_available_minutes), never as confirmed. Every row carries the report revision, basis, coverage, formula and version, dispute state, time zone, units (minutes and percent), generation time and assumptions. Needs export access; an export is recorded in the audit log.
+//	@Description	One row per site and reporting day, approved reports only. A day without an approved report is still a row, marked no_approved_report with no served or outage figures. For a site that is available by default its availability is shown as assumed (assumed_available_minutes), never as confirmed. Every row carries the report revision, basis, coverage, formula and version, dispute state, time zone, units (minutes and percent), generation time and assumptions. Needs export access; an export is recorded in the audit log. The assumed and unconfirmed figures in this response are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
 //	@Tags			exports
 //	@Produce		text/csv
 //	@Param			from	query		string	true	"First day, 2026-12-01"

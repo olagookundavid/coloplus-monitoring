@@ -22,12 +22,9 @@ function pad(hour: number): string {
   return String(hour).padStart(2, '0')
 }
 
-function pieceClass(track: RegistryTrack, value: string, assumed: boolean): string {
+function pieceClass(track: RegistryTrack, value: string): string {
   if (track === 'status') {
-    if (value === 'down') return 'bg-danger-50 text-danger-600'
-    return assumed
-      ? 'border border-dashed border-primary bg-surface text-primary-700'
-      : 'bg-primary-soft text-primary-700'
+    return value === 'down' ? 'bg-danger-50 text-danger-600' : 'bg-primary-soft text-primary-700'
   }
   if (track === 'generator') {
     return value === 'running'
@@ -113,7 +110,7 @@ export function RegistryHourStrip({
                 .map((piece) => {
                   const word = trackWord(track, piece.value)
                   const from = piece.fromMs > 0 ? ` from ${clockTime(piece.fromMs)}` : ''
-                  return `${word}${piece.assumed ? ' (assumed)' : ''}${pieces.length > 1 ? from : ''}`
+                  return `${word}${pieces.length > 1 ? from : ''}`
                 })
                 .join(', then ')}`
 
@@ -129,7 +126,7 @@ export function RegistryHourStrip({
               {pieces.map((piece, index) => (
                 <span
                   key={index}
-                  className={`h-full ${pieceClass(track, piece.value, piece.assumed)}`}
+                  className={`h-full ${pieceClass(track, piece.value)}`}
                   style={{ flexGrow: piece.minutes, flexBasis: 0 }}
                 />
               ))}
@@ -149,7 +146,7 @@ export function RegistryHourStrip({
 }
 
 function pieceTextClass(track: RegistryTrack, piece: HourPiece): string {
-  return pieceClass(track, piece.value, piece.assumed)
+  return pieceClass(track, piece.value)
     .split(' ')
     .filter((c) => c.startsWith('text-'))
     .join(' ')

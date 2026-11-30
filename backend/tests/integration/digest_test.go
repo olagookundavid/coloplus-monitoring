@@ -63,10 +63,13 @@ func TestDigest_OncePerWeekScopedAndOptOut(t *testing.T) {
 	if len(customer) != 1 {
 		t.Fatalf("customer got %d digests, want 1", len(customer))
 	}
-	// A site with no reports is assumed, never confirmed; the customer is
-	// never told about fuel or internal incident figures.
-	if !strings.Contains(staff, "Confirmed by reports") || !strings.Contains(staff, "assumption") {
-		t.Fatalf("figures must say what is confirmed and what is assumed:\n%s", staff)
+	// Up is up (DECISIONS 085): neither email talks about assumed or unconfirmed
+	// time; the customer is never told about fuel or internal incident figures.
+	if !strings.Contains(staff, "Availability:") || strings.Contains(strings.ToLower(staff), "assum") || strings.Contains(staff, "Confirmed by reports") {
+		t.Fatalf("the staff figures must state availability without any assumed or confirmed wording:\n%s", staff)
+	}
+	if strings.Contains(strings.ToLower(customer[0]), "assum") || strings.Contains(customer[0], "without an approved report") {
+		t.Fatalf("the customer's digest talks about assumed or unreported time:\n%s", customer[0])
 	}
 	if strings.Contains(customer[0], "critical") || strings.Contains(customer[0], "Fuel") {
 		t.Fatalf("the customer's digest shows staff-only information:\n%s", customer[0])
@@ -121,7 +124,7 @@ func TestDigest_ListsRegistryOutagesAndKeepsStaffDetailFromTheCustomer(t *testin
 			t.Fatalf("the customer email mentions %q:\n%s", leak, customer)
 		}
 	}
-	if !strings.Contains(customer, "assumed") {
-		t.Fatalf("unreported time must be called assumed:\n%s", customer)
+	if strings.Contains(strings.ToLower(customer), "assum") {
+		t.Fatalf("the customer email talks about assumed time:\n%s", customer)
 	}
 }

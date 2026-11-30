@@ -84,6 +84,11 @@ func trackString(t *services.TrackView) (*string, *time.Time) {
 //	@Success		200	{array}	dto.DowntimeReasonDTO
 //	@Router			/api/v1/downtime-reasons [get]
 func (a *api) downtimeReasons(c *gin.Context) {
+	// The list names faults, which a customer is not shown (the component only).
+	if actorFrom(c).Can(domain.PermPublishedRead) {
+		a.fail(c, apperrors.ErrForbidden)
+		return
+	}
 	list, err := a.registry.Reasons(c.Request.Context(), actorFrom(c))
 	if err != nil {
 		a.fail(c, err)
@@ -99,7 +104,7 @@ func (a *api) downtimeReasons(c *gin.Context) {
 // registryBoard godoc
 //
 //	@Summary		The uptime registry board
-//	@Description	Every site the person can see: up or down now, since when and why, the incident, generator and grid, and today's figures so far, with the sites that are down first. A status nobody entered today is marked assumed. The customer gets the status, the component and today's figures only: no generator, grid, fuel, voltage or names. Today is live and not yet approved.
+//	@Description	Every site the person can see: up or down now, since when and why, the incident, generator and grid, and today's figures so far, with the sites that are down first. Staff also get status_basis (entered, or assumed when nobody entered a status today). The customer gets the status, the component and today's figures only: no generator, grid, fuel, voltage or names. Today is live and not yet approved. The assumed and unconfirmed figures in this response are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
 //	@Tags			registry
 //	@Produce		json
 //	@Param			region	query		string	false	"One region"
@@ -158,7 +163,7 @@ func (a *api) registryBoard(c *gin.Context) {
 // siteRegistry godoc
 //
 //	@Summary		A site's record, day by day
-//	@Description	Each local day, newest first: the status, generator and grid as stretches, the 24 hourly cells, the totals (downtime minutes, outages, MTTR, availability, assumed minutes) and the day's report. Staff also get the list of changes with who made each, when it happened and when it was entered. A customer sees today live and earlier days only from approved reports; a day without one reads awaiting_approval and shows nothing. Default is the last 7 days; at most 62.
+//	@Description	Each local day, newest first: the status, generator and grid as stretches, the 24 hourly cells, the totals (downtime minutes, outages, MTTR, availability, assumed minutes) and the day's report. Staff also get the list of changes with who made each, when it happened and when it was entered. A customer sees today live and earlier days only from approved reports; a day without one reads awaiting_approval and shows nothing. Default is the last 7 days; at most 62. The assumed and unconfirmed figures in this response are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
 //	@Tags			registry
 //	@Produce		json
 //	@Param			id		path		string	true	"Site id"
@@ -428,12 +433,13 @@ func (a *api) registryOutages(c *gin.Context) {
 			status = "restored"
 		}
 		row := dto.RegistryOutageDTO{
-			IncidentID: r.IncidentID, SiteID: r.SiteID, Category: string(r.Category),
+			IncidentID: r.IncidentID, SiteID: r.SiteID,
 			Status: status, StartedAt: r.StartedAt.In(a.loc), RestoredAt: restored,
 			DurationMinutes: int(end.Sub(r.StartedAt) / time.Minute), Reason: boardReasonDTO(r.Reason),
 		}
 		if staff {
 			row.Incident = registryIncidentRef(r.IncidentID)
+			row.Category = string(r.Category)
 			row.Severity, row.Status, row.OwnerID = string(r.Severity), string(r.Status), r.OwnerID
 		}
 		out.Outages[i] = row
@@ -444,7 +450,7 @@ func (a *api) registryOutages(c *gin.Context) {
 // registrySummary godoc
 //
 //	@Summary		Registry summary for a range of finished days
-//	@Description	The registry's finished days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day, the totals for the range and the sites with the most downtime. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches; totals.outages counts each outage once (by incident) and mttr_minutes is the mean whole duration of the outages restored inside the range. Coloplus staff read the registry's own figures, the same as a site's day view, and also get generator hours. A customer reads what their day view shows: only days with an approved report count towards the figures (a counted site without one is a closing_site), time the report does not cover is assumed, and they get no generator figures; totals.outages and mttr_minutes still count every outage in the range, as the outage list does. Assumed minutes are up time nobody entered, never confirmed. Finished days only (the last day is yesterday), at most 92 days, sites are read 200 at a time.
+//	@Description	The registry's finished days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day, the totals for the range and the sites with the most downtime. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches; totals.outages counts each outage once (by incident) and mttr_minutes is the mean whole duration of the outages restored inside the range. Coloplus staff read the registry's own figures, the same as a site's day view, and also get generator hours. A customer reads what their day view shows: only days with an approved report count towards the figures (a counted site without one is a closing_site), time the report does not cover is assumed, and they get no generator figures; totals.outages and mttr_minutes still count every outage in the range, as the outage list does. Assumed minutes are up time nobody entered, never confirmed. Finished days only (the last day is yesterday), at most 92 days, sites are read 200 at a time. The assumed and unconfirmed figures in this response are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
 //	@Tags			registry
 //	@Produce		json
 //	@Param			from	query		string	true	"First day, 2026-11-01"

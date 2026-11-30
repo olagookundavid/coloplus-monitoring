@@ -46,25 +46,14 @@ export function Overview() {
 
   const {
     reportedAvailabilityPct,
-    confirmedServedSharePct,
-    assumedAvailableMinutes,
     excludedMaintenanceMinutes,
-    assumedOutageMinutes,
     sourceMinutes,
   } = overviewQuery.data?.portfolio ?? {}
   const sla = overviewQuery.data?.sla
 
   const availabilityNotes: string[] = []
-  if (assumedAvailableMinutes && assumedAvailableMinutes > 0) {
-    availabilityNotes.push('Includes minutes nobody reported, counted as available by default')
-  } else {
-    availabilityNotes.push('Confirmed by approved reports')
-  }
   if (excludedMaintenanceMinutes && excludedMaintenanceMinutes > 0) {
     availabilityNotes.push(`${formatMinutes(excludedMaintenanceMinutes)} planned maintenance excluded`)
-  }
-  if (assumedOutageMinutes && assumedOutageMinutes > 0) {
-    availabilityNotes.push(`${formatMinutes(assumedOutageMinutes)} assumed outage`)
   }
 
   const dataQuality = overviewQuery.data?.dataQuality
@@ -74,9 +63,6 @@ export function Overview() {
         `${dataQuality.completenessPct.toFixed(0)}% complete`,
         `${dataQuality.lateReports} late`,
         `${dataQuality.corrections} correction${dataQuality.corrections === 1 ? '' : 's'}`,
-        ...(dataQuality.unconfirmedSharePct > 0
-          ? [`${dataQuality.unconfirmedSharePct.toFixed(0)}% unconfirmed`]
-          : []),
       ].join(' · ')
     : undefined
 
@@ -130,14 +116,6 @@ export function Overview() {
             }
             icon={BoltIcon}
             caption={availabilityNotes.join(' · ')}
-          />
-          <StatCard
-            label="Confirmed served share"
-            value={
-              confirmedServedSharePct == null ? '—' : `${confirmedServedSharePct.toFixed(2)}%`
-            }
-            icon={CheckCircleIcon}
-            caption="Confirmed only — never includes assumed time"
           />
           <StatCard
             label="Data quality"

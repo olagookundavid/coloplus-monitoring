@@ -199,10 +199,9 @@ type digestInput struct {
 	PendingReports int
 }
 
-// weeklyDigestEmail words the week. Availability is always stated with how
-// much of it rests on approved reports and how much is assumed, as everywhere
-// else; the outages come from the uptime registry. A customer reads only the
-// component of each cause, never fuel, generator or names.
+// weeklyDigestEmail words the week. Time with no entry counts as up and is not
+// called out (DECISIONS 085); the outages come from the uptime registry. A
+// customer reads only the component of each cause, never fuel, generator or names.
 func weeklyDigestEmail(in digestInput) (subject, body string) {
 	ov := in.Overview
 	from, to := ov.Period.From.Format("2 Jan"), ov.Period.To.Format("2 Jan 2006")
@@ -211,19 +210,13 @@ func weeklyDigestEmail(in digestInput) (subject, body string) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Your week, %s to %s, for %d sites.\n\n", from, to, len(ov.Sites))
 	p := ov.Portfolio
-	fmt.Fprintf(&b, "Availability as reported: %s\n", digestPct(p.ReportedAvailability))
-	fmt.Fprintf(&b, "Confirmed by reports: %s of the eligible time.\n", digestPct(p.ConfirmedServedShare))
-	if p.AssumedMinutes > 0 {
-		fmt.Fprintf(&b, "Assumed available because nobody reported: %.1f hours. This is an assumption, not a confirmation.\n", float64(p.AssumedMinutes)/60)
-	}
-	fmt.Fprintf(&b, "Days without an approved report: %d site-days. Their time is counted as assumed, never confirmed.\n", ov.SiteDaysWithoutReport)
+	fmt.Fprintf(&b, "Availability: %s\n", digestPct(p.ReportedAvailability))
 	if p.OutageMinutes > 0 {
 		fmt.Fprintf(&b, "Downtime in approved reports: %.1f hours.\n", float64(p.OutageMinutes)/60)
 	}
 	if in.PendingReports > 0 {
 		fmt.Fprintf(&b, "Waiting for approval: %d daily report(s). They are not in the figures above until a second person approves them.\n", in.PendingReports)
 	}
-	fmt.Fprintf(&b, "Data quality: %s.\n", ov.Quality.Level)
 
 	b.WriteString("\nOutages\n")
 	if in.OutageTotal == 0 {

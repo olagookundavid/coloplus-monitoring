@@ -74,7 +74,7 @@ func TestFigures_MaintenanceExclusionAndMidnightCarryOver(t *testing.T) {
 
 	row := func(date string) map[string]any {
 		t.Helper()
-		r := w.expect(w.call("GET", "/api/v1/dashboard/overview?date="+date, nil, w.customer), 200)
+		r := w.expect(w.call("GET", "/api/v1/dashboard/overview?date="+date, nil, w.supervisor), 200)
 		for _, s := range r.list("sites") {
 			if m := s.(map[string]any); m["site_id"] == w.site {
 				return m["summary"].(map[string]any)

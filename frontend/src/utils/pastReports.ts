@@ -97,15 +97,6 @@ export function resolveRange(
   return { range: { from, to }, notice: notices.length > 0 ? notices.join(' ') : undefined }
 }
 
-/** The share of a finished day that was entered as up, leaving out the minutes
-    that are only assumed up. Null when the day has no figures. */
-export function confirmedUpPercent(day: RegistryDay): number | null {
-  const totals = day.totals
-  if (!totals) return null
-  const confirmed = Math.max(0, MINUTES_PER_DAY - totals.downtimeMinutes - totals.assumedMinutes)
-  return (confirmed / MINUTES_PER_DAY) * 100
-}
-
 /** Minutes the generator ran on one day, from the day's own segments. Null
     when the response carries no generator track (a customer's, or no entries). */
 export function generatorMinutesOnDay(day: RegistryDay): number | null {

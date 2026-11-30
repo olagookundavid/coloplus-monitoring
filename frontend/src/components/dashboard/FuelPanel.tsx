@@ -193,7 +193,7 @@ export function FuelPanel({ open, onClose, siteId, siteName }: FuelPanelProps) {
           ? 'Provisional: some days in this period have no approved generator hours.'
           : '',
         estimate.assumedEmptyStart
-          ? 'Started from an assumed-empty tank -- no reading was available to anchor from.'
+          ? 'Started from an empty tank: no reading was available to anchor from.'
           : '',
       ].filter(Boolean)
     : []

@@ -252,7 +252,8 @@ type RegistryOutageDTO struct {
 	IncidentRef string          `json:"incident_ref,omitempty" names:"IncidentID:incident_ref"`
 	SiteID      string          `json:"site_id"`
 	SiteName    string          `json:"site_name,omitempty" names:"SiteID:site"`
-	Category    string          `json:"category"`
+	// Category names the fault, so only Coloplus staff get it.
+	Category string `json:"category,omitempty"`
 	// Severity, the full workflow status and the owner are Coloplus-only; the
 	// customer gets status open or restored.
 	Severity        string             `json:"severity,omitempty"`

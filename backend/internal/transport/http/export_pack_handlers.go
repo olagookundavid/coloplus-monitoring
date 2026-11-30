@@ -27,6 +27,9 @@ func (s *csvSink) Write(r []string) error { s.rows = append(s.rows, r); return n
 // is up. The register cannot be skipped: if the fingerprint cannot be recorded
 // the export is not issued.
 func (a *api) issueCSV(c *gin.Context, kind, filename string, params map[string]any, header []string, rows [][]string) {
+	if actorFrom(c).Can(domain.PermPublishedRead) {
+		header, rows = customerCSV(header, rows)
+	}
 	var buf bytes.Buffer
 	// The byte order mark lets Excel read accents correctly.
 	buf.WriteString("\xef\xbb\xbf")
@@ -76,7 +79,7 @@ var monthlyHeader = []string{
 // exportMonthly godoc
 //
 //	@Summary		Monthly performance pack (CSV)
-//	@Description	One row per site for a calendar month (the current month runs to today): the pooled figures, the minutes assumed rather than confirmed, minutes by source, generator hours, how many days were reported, late reports and corrections, the data-quality level and the incidents that started. Every row says how it was reached. Needs export access and is recorded in the audit log.
+//	@Description	One row per site for a calendar month (the current month runs to today): the pooled figures, the minutes assumed rather than confirmed, minutes by source, generator hours, how many days were reported, late reports and corrections, the data-quality level and the incidents that started. Every row says how it was reached. Needs export access and is recorded in the audit log. The assumed and unconfirmed figures in this response are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
 //	@Tags			exports
 //	@Produce		text/csv
 //	@Param			month	query		string	true	"Month, 2026-12"

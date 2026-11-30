@@ -71,12 +71,14 @@ export function buildRegistryBoardColumns(
       accessor: (site) => site.status,
       cell: (site) => (
         <div className="min-w-48">
-          <RegistryStatusBadge status={site.status} assumed={site.statusBasis === 'assumed'} />
-          <p className={SUB}>
-            {site.statusBasis === 'assumed' && site.status === 'up'
-              ? 'No entry recorded; carried forward'
-              : `since ${sinceLabel(site.statusSince)} · ${formatElapsed(site.statusSince, nowMs)}`}
-          </p>
+          <RegistryStatusBadge status={site.status} />
+          {!site.statusSince ? (
+            staffView && <p className={SUB}>No change recorded today</p>
+          ) : (
+            <p className={SUB}>
+              since {sinceLabel(site.statusSince)} · {formatElapsed(site.statusSince, nowMs)}
+            </p>
+          )}
           {site.status === 'down' && site.reason && (
             <p className={SUB}>
               {site.reason.component ? `${componentLabel(site.reason.component)} · ` : ''}
@@ -138,8 +140,15 @@ export function buildRegistryBoardColumns(
                 {site.fuel.low && <StatusBadge label="Low" tone="danger" />}
               </div>
             </div>
+          ) : can('sites.configure') ? (
+            <Link
+              to={`${registrySitePath(site.siteId)}?tab=settings`}
+              className="text-sm font-medium text-primary-700 hover:underline"
+            >
+              Set a fuel rate
+            </Link>
           ) : (
-            <span className="text-sm text-text-muted">No agreed rate</span>
+            <span className="text-sm text-text-muted">—</span>
           ),
       },
       {
@@ -159,7 +168,7 @@ export function buildRegistryBoardColumns(
           ) : (
             <div>
               <span className="text-sm text-text-muted">—</span>
-              <p className={SUB}>No reading yet</p>
+              <p className={SUB}>Next reading within the hour</p>
             </div>
           ),
       }
@@ -178,11 +187,6 @@ export function buildRegistryBoardColumns(
         <p className={SUB}>
           MTTR {site.today.mttrMinutes === null ? '—' : formatMinutesTotal(site.today.mttrMinutes)}
         </p>
-        {site.today.assumedMinutes > 0 && (
-          <p className={SUB}>
-            {formatMinutesTotal(site.today.assumedMinutes)} assumed, not confirmed
-          </p>
-        )}
         {!staffView && site.live && <p className={SUB}>Live · not final yet</p>}
       </div>
     ),

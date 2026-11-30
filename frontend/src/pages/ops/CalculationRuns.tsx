@@ -179,7 +179,6 @@ function RunRowsTable({ rows }: { rows: CalculationRunRow[] }) {
       { header: 'Served min', accessor: (row) => row.servedMinutes, align: 'right' },
       { header: 'Outage min', accessor: (row) => row.outageMinutes, align: 'right' },
       { header: 'Unknown min', accessor: (row) => row.unknownMinutes, align: 'right' },
-      { header: 'Assumed min', accessor: (row) => row.assumedMinutes, align: 'right' },
       {
         header: 'Days reported',
         accessor: (row) => `${row.daysReported}/${row.daysInPeriod}`,

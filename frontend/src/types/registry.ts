@@ -62,7 +62,8 @@ export interface RegistryBoardSite {
   customerSiteCode: string
   state: string
   status: RegistryStatus
-  statusSince: string
+  /** null when nothing has been recorded: the site is simply UP. */
+  statusSince: string | null
   statusBasis: RegistryStatusBasis
   reason: RegistryReason | null
   incident: RegistryIncidentRef | null

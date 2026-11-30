@@ -19,10 +19,8 @@ import { formatPercent } from '../../utils'
 export interface PastDayPoint {
   /** YYYY-MM-DD, Lagos. */
   date: string
-  /** Availability counting minutes nobody recorded as UP. */
+  /** Share of the day the site was UP. */
   availabilityPct: number | null
-  /** The share that was entered as UP, never counting assumed time. */
-  confirmedPct: number | null
   downtimeMinutes: number | null
   /** An outage that began on an earlier day is still running into this one. */
   carriedOver: boolean
@@ -34,10 +32,8 @@ export interface PastReportsChartsProps {
   stacked?: boolean
 }
 
-// The same pair of colours and line styles as the portfolio trend chart:
-// assumed-included is dashed orange, confirmed-only is solid teal.
-const CONFIRMED_COLOR = 'var(--color-primary-600)'
-const REPORTED_COLOR = '#ea580c'
+// One solid line for availability.
+const AVAILABILITY_COLOR = 'var(--color-primary-600)'
 const DOWN_COLOR = 'var(--color-danger-600)'
 
 function tick(date: string): string {
@@ -98,9 +94,6 @@ const AXIS_TICK = { fontSize: 12, fill: 'var(--color-text-muted)' }
 export function PastReportsCharts({ points, stacked = false }: PastReportsChartsProps) {
   const hatchId = `hatch-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const withFigures = points.filter((p) => p.availabilityPct !== null).length
-  // The all-sites summary does not split entered from assumed time, so it has
-  // no "entered only" line to draw.
-  const showConfirmed = points.some((p) => p.confirmedPct !== null)
   const interval = Math.max(0, Math.ceil(points.length / 8) - 1)
 
   return (
@@ -110,28 +103,6 @@ export function PastReportsCharts({ points, stacked = false }: PastReportsCharts
         aria-label="Availability each day"
       >
         <h3 className="text-sm font-semibold text-text">Availability each day</h3>
-        <div className="mt-2 mb-3 flex flex-col gap-1.5 text-xs text-text-muted">
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className="inline-block h-0.5 w-5"
-              style={{
-                backgroundImage: `repeating-linear-gradient(to right, ${REPORTED_COLOR} 0 4px, transparent 4px 7px)`,
-              }}
-              aria-hidden="true"
-            />
-            Dashed: counts time nobody recorded as UP (assumed, not confirmed)
-          </span>
-          {showConfirmed && (
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="inline-block h-0.5 w-5 rounded"
-                style={{ backgroundColor: CONFIRMED_COLOR }}
-                aria-hidden="true"
-              />
-              Solid: entered as UP only, never assumed
-            </span>
-          )}
-        </div>
         <div
           role="img"
           aria-label={`Line chart of availability for ${points.length} days; ${withFigures} have a figure. The table below lists every day.`}
@@ -158,25 +129,13 @@ export function PastReportsCharts({ points, stacked = false }: PastReportsCharts
               <Tooltip content={<DayTooltip unit="pct" />} />
               <Line
                 dataKey="availabilityPct"
-                name="Availability, assumed time counted as UP"
-                stroke={REPORTED_COLOR}
+                name="Availability"
+                stroke={AVAILABILITY_COLOR}
                 strokeWidth={2}
-                strokeDasharray="6 4"
                 dot={{ r: 2.5 }}
                 connectNulls={false}
                 isAnimationActive={false}
               />
-              {showConfirmed && (
-                <Line
-                  dataKey="confirmedPct"
-                  name="Entered as UP only"
-                  stroke={CONFIRMED_COLOR}
-                  strokeWidth={2}
-                  dot={{ r: 2.5 }}
-                  connectNulls={false}
-                  isAnimationActive={false}
-                />
-              )}
             </LineChart>
           </ResponsiveContainer>
         </div>

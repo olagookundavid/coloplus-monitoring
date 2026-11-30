@@ -83,7 +83,7 @@ Read-only. Reads reports, maintenance, alerts and the audit log on the sites cho
 ### Customer
 
 **Does**
-- Reads the Uptime Registry for their sites (up or down, and which component) and approved reports and published incidents. Time nobody reported is shown as **assumed**, never confirmed.
+- Reads the Uptime Registry for their sites (up or down, and which component) and approved reports and published incidents. A site is UP until a change is recorded and DOWN until it is recorded back up; the customer is never shown assumed or unconfirmed time (DECISIONS 085). The fault behind an outage stays Coloplus-only: the customer sees the component.
 - Raises disputes about a figure, and comments on them. Supplies evidence when asked, withdraws a dispute, acknowledges a resolution and closes it, or reopens it.
 - Raises support tickets, comments, and reopens a ticket that was resolved.
 - **Inspects, accepts or rejects a site** during acceptance.

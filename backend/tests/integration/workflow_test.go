@@ -97,13 +97,15 @@ func TestDailyReport_FullApprovalFlow(t *testing.T) {
 
 	// The summary reproduces the PRD's worked example.
 	sum, _ := pub.Body["summary"].(map[string]any)
-	if sum["served_minutes"] != float64(1380) || sum["outage_minutes"] != float64(30) || sum["unknown_minutes"] != float64(30) {
+	if sum["served_minutes"] != float64(1380) || sum["outage_minutes"] != float64(30) {
 		t.Fatalf("summary minutes wrong: %v", sum)
 	}
-	if sum["assumed_available_minutes"] != float64(30) {
-		t.Fatalf("the 30 unreported minutes must be shown as assumed: %v", sum)
+	for _, hidden := range []string{"assumed_available_minutes", "assumed_outage_minutes", "confirmed_served_share_pct", "unknown_minutes"} {
+		if _, ok := sum[hidden]; ok {
+			t.Fatalf("the customer's summary carries %q: %v", hidden, sum)
+		}
 	}
-	if sum["coverage_pct"] != 97.92 || sum["reported_availability_pct"] != 97.92 || sum["confirmed_served_share_pct"] != 95.83 {
+	if sum["coverage_pct"] != 97.92 || sum["reported_availability_pct"] != 97.92 {
 		t.Fatalf("summary percentages wrong: %v", sum)
 	}
 	calc, _ := pub.Body["calculation"].(map[string]any)

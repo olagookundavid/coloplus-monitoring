@@ -90,7 +90,7 @@ func TestRegistrySummary_StaffCustomerScopeAndFilters(t *testing.T) {
 	}
 	cust = summary(w.customer, query, 200)
 	cd := day(cust, dayOf(yesterday))
-	if cd["closed_sites"] != 1.0 || cd["closing_sites"] != 0.0 || cd["downtime_minutes"] != 180.0 || cd["assumed_minutes"] != 600.0 {
+	if cd["closed_sites"] != 1.0 || cd["closing_sites"] != 0.0 || cd["downtime_minutes"] != 180.0 {
 		t.Fatalf("customer after the close = %v", cd)
 	}
 	if _, has := cd["generator_hours"]; has {

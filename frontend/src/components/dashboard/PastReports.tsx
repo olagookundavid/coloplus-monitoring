@@ -6,7 +6,6 @@ import {
   ChatBubbleLeftEllipsisIcon,
   ClockIcon,
   ExclamationTriangleIcon,
-  QuestionMarkCircleIcon,
   ScaleIcon,
   SignalIcon,
 } from '@heroicons/react/24/outline'
@@ -36,7 +35,6 @@ import {
   RANGE_PRESETS,
   RANGE_PRESET_LABELS,
   causeBreakdown,
-  confirmedUpPercent,
   datesInRange,
   dayRequestRule,
   disputeForDay,
@@ -182,8 +180,7 @@ function DayRequestCell({
 // The Past reports box: a run of finished days for one site or for all of them,
 // as figures, two charts, an hour-by-hour grid and a table. Days close by
 // themselves at midnight, so nothing here is drafted or approved by a person;
-// minutes nobody recorded are shown as assumed, and a day with no closed figures
-// is a gap, never a zero.
+// a day with no closed figures is a gap, never a zero.
 export function PastReports({
   siteId,
   siteName,
@@ -276,7 +273,6 @@ export function PastReports({
       return [...rows].reverse().map(({ date, day }) => ({
         date,
         availabilityPct: day?.totals?.availabilityPercent ?? null,
-        confirmedPct: day ? confirmedUpPercent(day) : null,
         downtimeMinutes: day?.totals ? day.totals.downtimeMinutes : null,
         carriedOver: Boolean(day?.carriedOverFrom),
       }))
@@ -284,8 +280,6 @@ export function PastReports({
     return (summary?.days ?? []).map((day) => ({
       date: day.date,
       availabilityPct: day.availabilityPercent,
-      // The summary does not split entered from assumed time per day.
-      confirmedPct: null,
       // A day with no closed site has no figure, not zero minutes.
       downtimeMinutes: day.availabilityPercent === null ? null : day.downtimeMinutes,
       carriedOver: day.carriedOverSites > 0,
@@ -309,9 +303,6 @@ export function PastReports({
   const downtimeTotal = single
     ? closedDays.reduce((sum, d) => sum + (d.totals?.downtimeMinutes ?? 0), 0)
     : (totals?.downtimeMinutes ?? null)
-  const assumedTotal = single
-    ? closedDays.reduce((sum, d) => sum + (d.totals?.assumedMinutes ?? 0), 0)
-    : (totals?.assumedMinutes ?? null)
   const availabilityFigures = closedDays
     .map((d) => d.totals?.availabilityPercent)
     .filter((v): v is number => v !== null && v !== undefined)
@@ -328,11 +319,6 @@ export function PastReports({
       ? meanRestoreMinutes(outages)
       : null
     : (totals?.mttrMinutes ?? null)
-  const daysInView = hasRange ? datesInRange(range).length : 0
-  // Site-days with no closed figures, left out of every figure above.
-  const daysWithoutReport = single
-    ? daysInView - closedDays.length
-    : (summary?.days ?? []).reduce((sum, d) => sum + Math.max(0, d.sites - d.closedSites), 0)
   const stillClosing = single
     ? 0
     : (summary?.days ?? []).reduce((sum, d) => sum + d.closingSites, 0)
@@ -402,16 +388,6 @@ export function PastReports({
       sortable: true,
       align: 'right',
       cell: (row) => row.day?.totals?.outages ?? '—',
-    },
-    {
-      header: 'Assumed',
-      accessor: (row) => row.day?.totals?.assumedMinutes ?? null,
-      sortable: true,
-      align: 'right',
-      cell: (row) =>
-        row.day?.totals && row.day.totals.assumedMinutes > 0
-          ? `${formatMinutesTotal(row.day.totals.assumedMinutes)} assumed`
-          : minutesOrDash(row.day?.totals?.assumedMinutes),
     },
     ...(showGenerator
       ? [
@@ -584,19 +560,19 @@ export function PastReports({
       {hasRange && !loading && !failed && (
         <>
           <div
-            className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${compact ? '' : 'lg:grid-cols-5'}`}
+            className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${compact ? '' : 'lg:grid-cols-4'}`}
           >
             <StatCard
               label="Availability"
               value={formatPercent(availability)}
               icon={SignalIcon}
-              caption="Counts time nobody recorded as UP"
+              caption="Share of the time the site was UP"
             />
             <StatCard
               label="Time DOWN"
               value={downtimeTotal === null ? '—' : formatMinutesTotal(downtimeTotal)}
               icon={ClockIcon}
-              caption="Entered, closed days only"
+              caption="Finished days only"
             />
             <StatCard
               label="Outages"
@@ -610,26 +586,9 @@ export function PastReports({
               icon={ArrowPathIcon}
               caption="Each outage counted once; only those that have ended"
             />
-            <StatCard
-              label="Assumed, not confirmed"
-              value={assumedTotal === null ? '—' : formatMinutesTotal(assumedTotal)}
-              icon={QuestionMarkCircleIcon}
-              caption="UP only because nobody recorded anything"
-            />
           </div>
           <p className="text-sm text-text-muted">
             From the Uptime Registry. A day closes by itself at midnight.
-            {daysWithoutReport > 0 && (
-              <>
-                {' '}
-                <strong className="text-text">
-                  {daysWithoutReport} {single ? 'of these days have' : 'site-days have'} no closed
-                  report
-                </strong>{' '}
-                and {daysWithoutReport === 1 ? 'is' : 'are'} left out of the figures and shown as
-                gaps, never as zero.
-              </>
-            )}
             {stillClosing > 0 && (
               <>
                 {' '}

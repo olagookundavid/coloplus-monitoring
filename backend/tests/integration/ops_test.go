@@ -137,7 +137,7 @@ func TestExport_DailySummariesKeepGapsDisputesAndScope(t *testing.T) {
 		}
 		return recs
 	}
-	check := func(tok string) {
+	check := func(tok string, staff bool) {
 		recs := rows(w.expect(w.call("GET", url, nil, tok), 200))
 		col := map[string]int{}
 		for i, h := range recs[0] {
@@ -159,20 +159,34 @@ func TestExport_DailySummariesKeepGapsDisputesAndScope(t *testing.T) {
 			t.Fatalf("expected a row for each day of the site: %v", recs)
 		}
 		if gap[col["report_status"]] != "no_approved_report" || gap[col["served_minutes"]] != "" ||
-			gap[col["outage_minutes"]] != "" || gap[col["coverage_percent"]] != "" || gap[col["confirmed_served_share_percent"]] != "" {
-			t.Fatalf("a day without a report has nothing confirmed, got %v", gap)
+			gap[col["outage_minutes"]] != "" || gap[col["coverage_percent"]] != "" {
+			t.Fatalf("a day without a report has no served or outage figures, got %v", gap)
 		}
-		// Available by default: the figure is there, and marked as assumed.
-		if gap[col["reported_availability_percent"]] != "100.00" || gap[col["assumed_available_minutes"]] != "1440" {
-			t.Fatalf("an unreported day is assumed available and the export must say so, got %v", gap)
+		if gap[col["reported_availability_percent"]] != "100.00" {
+			t.Fatalf("an unreported day counts as available, got %v", gap)
+		}
+		if staff {
+			// Staff keep the internal figures; a customer never gets them (DECISIONS 085).
+			if gap[col["confirmed_served_share_percent"]] != "" || gap[col["assumed_available_minutes"]] != "1440" {
+				t.Fatalf("staff keep the assumed minutes in the export, got %v", gap)
+			}
+		} else {
+			for _, hidden := range []string{"assumed_available_minutes", "assumed_outage_minutes", "confirmed_served_share_percent", "unknown_minutes"} {
+				if _, ok := col[hidden]; ok {
+					t.Fatalf("a customer's export carries the column %q: %v", hidden, recs[0])
+				}
+			}
+			if strings.Contains(strings.ToLower(strings.Join(gap, " ")), "assum") {
+				t.Fatalf("a customer's export talks about assumed time: %v", gap)
+			}
 		}
 		if day[col["report_status"]] != "approved" || day[col["report_id"]] != orig || day[col["served_minutes"]] != "1380" ||
 			day[col["open_disputes"]] != "1" || day[col["formula_version"]] == "" || day[col["assumptions"]] == "" {
 			t.Fatalf("approved day lost its provenance: %v", day)
 		}
 	}
-	check(w.supervisor)
-	check(w.customer)
+	check(w.supervisor, true)
+	check(w.customer, false)
 
 	w.expect(w.call("GET", url, nil, w.ot), 403)                         // a reporter has no export right
 	w.expect(w.call("GET", url+"&site_id="+w.site, nil, elsewhere), 404) // not their site
@@ -351,7 +365,7 @@ func TestReportPacks_MonthlyWeeklyAndBacklog(t *testing.T) {
 		return nil
 	}
 
-	head, rows := table(w.expect(w.call("GET", "/api/v1/exports/monthly-performance.csv?month="+month, nil, reviewer), 200))
+	head, rows := table(w.expect(w.call("GET", "/api/v1/exports/monthly-performance.csv?month="+month, nil, w.supervisor), 200))
 	m := find(head, rows, w.site)
 	if m == nil || m["days_reported"] == "0" || m["assumed_available_minutes"] == "" || m["formula_version"] == "" ||
 		m["availability_basis"] != "available by default" || m["assumptions"] == "" || m["source_minutes"] == "" {

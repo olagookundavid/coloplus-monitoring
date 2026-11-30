@@ -95,8 +95,7 @@ function DayCard({ day, customerView, nowMs, requests, highlight = false }: DayC
 
       {day.basis === 'awaiting_approval' || day.basis === 'closing' || !totals ? (
         <p className="mt-3 rounded-lg bg-surface-subtle p-3 text-sm text-text-muted">
-          No closed report for this day yet. It is shown once the day closes; until then it is
-          neither confirmed up nor confirmed down.
+          This day has not closed yet. Its figures appear once it closes at midnight.
         </p>
       ) : (
         <>
@@ -110,14 +109,6 @@ function DayCard({ day, customerView, nowMs, requests, highlight = false }: DayC
             </strong>
             {' · '}Availability{' '}
             <strong className="text-text">{formatPercent(totals.availabilityPercent)}</strong>
-            {totals.assumedMinutes > 0 && (
-              <>
-                {' · '}
-                <span className="font-medium text-text">
-                  {formatMinutesTotal(totals.assumedMinutes)} assumed, not confirmed
-                </span>
-              </>
-            )}
           </p>
 
           <div className="mt-3 flex flex-col gap-3">
@@ -305,18 +296,20 @@ export function SiteRegistryPanel({
             aria-label="Status now"
           >
             <div className="flex flex-wrap items-center gap-3">
-              <RegistryStatusBadge status={site.status} assumed={site.statusBasis === 'assumed'} />
-              <span className="text-sm text-text-muted">
-                since{' '}
-                {new Date(site.statusSince).toLocaleString('en-GB', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  day: '2-digit',
-                  month: 'short',
-                  timeZone: 'Africa/Lagos',
-                })}{' '}
-                · {formatElapsed(site.statusSince, nowMs)}
-              </span>
+              <RegistryStatusBadge status={site.status} />
+              {site.statusSince && (
+                <span className="text-sm text-text-muted">
+                  since{' '}
+                  {new Date(site.statusSince).toLocaleString('en-GB', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    day: '2-digit',
+                    month: 'short',
+                    timeZone: 'Africa/Lagos',
+                  })}{' '}
+                  · {formatElapsed(site.statusSince, nowMs)}
+                </span>
+              )}
             </div>
             {site.status === 'down' && site.reason && (
               <p className="mt-2 text-sm text-text">
@@ -370,9 +363,7 @@ export function SiteRegistryPanel({
           {activeTab === 'days' && (
             <div className="flex flex-col gap-3">
               <p className="text-sm text-text-muted">
-                Each cell is one hour, in Lagos time. UP stays UP until someone records a change.{' '}
-                <RegistryStatusBadge status="up" assumed /> means nobody recorded anything, so it is
-                assumed and never confirmed.
+                Each cell is one hour, in Lagos time. UP stays UP until someone records a change.
               </p>
               {registryQuery.isLoading ? (
                 <ul className="flex flex-col gap-2">

@@ -104,8 +104,7 @@ func TestRegistryReports_DaysCloseThemselvesAndLateChangesReviseVisibly(t *testi
 		t.Fatalf("a closed registry day must not wait in the approvals inbox: %s", inbox.Raw)
 	}
 
-	// The customer sees both days from their approved reports; the time before
-	// the first entry stays assumed, and the flags say what carried over.
+	// The customer sees both days from their approved reports; 	// the first entry stays assumed, and the flags say what carried over.
 	view := func() map[string]map[string]any {
 		out := map[string]map[string]any{}
 		url := "/api/v1/sites/" + w.site + "/registry?from=" + dayOf(before) + "&to=" + dayOf(yesterday)
@@ -118,7 +117,8 @@ func TestRegistryReports_DaysCloseThemselvesAndLateChangesReviseVisibly(t *testi
 	days := view()
 	first, second := days[dayOf(before)], days[dayOf(yesterday)]
 	totals, _ := first["totals"].(map[string]any)
-	if first["basis"] != "approved" || first["closed"] != true || first["continues_next_day"] != true || totals["assumed_minutes"] != 22.0*60 {
+	if first["basis"] != "approved" || first["closed"] != true || first["continues_next_day"] != true || totals["downtime_minutes"] != 2.0*60 {
+		// (a customer's totals carry no assumed minutes; see customer_view_test.go)
 		t.Fatalf("the day before yesterday for the customer = %v", first)
 	}
 	if second["carried_over_from"] != dayOf(before) || second["continues_next_day"] != true || second["revision"] != 1.0 || second["revised_at"] != nil {

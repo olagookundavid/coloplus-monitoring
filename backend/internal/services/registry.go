@@ -886,6 +886,11 @@ func (s *RegistryService) SaveOperations(ctx context.Context, actor domain.Actor
 			},
 		})
 	})
+	if err == nil && in.VoltageMin != nil {
+		// The save has succeeded; filling in earlier hours is a convenience, so
+		// a failure here must not turn it into an error. The hourly job still runs.
+		_, _ = s.BackfillVoltage(ctx, siteID)
+	}
 	return out, err
 }
 

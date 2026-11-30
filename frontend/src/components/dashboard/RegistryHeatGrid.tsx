@@ -1,5 +1,5 @@
 import type { RegistryDay, RegistryHour } from '../../types'
-import { formatDayHeading, hourPieces } from '../../utils'
+import { formatDayHeading } from '../../utils'
 
 export interface RegistryHeatGridProps {
   /** The days to draw, any order. */
@@ -15,7 +15,7 @@ function pad(hour: number): string {
   return String(hour).padStart(2, '0')
 }
 
-type CellKind = 'up' | 'assumed' | 'part' | 'down' | 'none'
+type CellKind = 'up' | 'part' | 'down' | 'none'
 
 interface Cell {
   kind: CellKind
@@ -23,26 +23,20 @@ interface Cell {
 }
 
 // One hour of one day. An hour with no figure is "no record", never UP.
-function cellFor(day: RegistryDay, hour: number, nowMs: number): Cell {
+function cellFor(day: RegistryDay, hour: number): Cell {
   const entry: RegistryHour | undefined = day.hours.find((h) => h.hour === hour)
   if (!entry) return { kind: 'none', label: 'no record' }
   if (entry.status === 'down') return { kind: 'down', label: 'DOWN' }
   if (entry.status === 'mixed') {
     return { kind: 'part', label: `DOWN for ${Math.round(entry.downMinutes)} min of the hour` }
   }
-  // Only a staff response carries segments, so only it can tell assumed from entered.
-  const pieces = hourPieces(day.date, hour, day.segments, 'status', nowMs)
-  if (pieces.length > 0 && pieces.every((piece) => piece.assumed)) {
-    return { kind: 'assumed', label: 'UP, assumed: nobody recorded anything' }
-  }
   return { kind: 'up', label: 'UP' }
 }
 
 // Colour is never the only signal: DOWN is solid and dark, part of an hour is a
-// split cell, assumed UP is an empty dashed cell, no record is a dotted outline.
+// split cell, no record is a dotted outline.
 const CELL_CLASS: Record<CellKind, string> = {
   up: 'bg-primary-100',
-  assumed: 'border border-dashed border-primary-600 bg-surface',
   part: 'bg-[linear-gradient(135deg,var(--color-primary-100)_50%,var(--color-danger-600)_50%)]',
   down: 'bg-danger-600',
   none: 'border border-dotted border-border bg-surface-subtle',
@@ -67,7 +61,7 @@ function describeDay(day: RegistryDay, cells: Cell[]): string {
 
 // The hours of each day in the range, one row a day, so "from this time to this
 // time it was DOWN" can be read at a glance. Each row opens its day.
-export function RegistryHeatGrid({ days, onOpenDay, nowMs }: RegistryHeatGridProps) {
+export function RegistryHeatGrid({ days, onOpenDay }: RegistryHeatGridProps) {
   const ordered = [...days].sort((a, b) => (a.date < b.date ? -1 : 1))
   return (
     <div className="flex flex-col gap-3">
@@ -91,7 +85,7 @@ export function RegistryHeatGrid({ days, onOpenDay, nowMs }: RegistryHeatGridPro
           </div>
           <ul className="flex flex-col">
             {ordered.map((day) => {
-              const cells = HOURS.map((hour) => cellFor(day, hour, nowMs))
+              const cells = HOURS.map((hour) => cellFor(day, hour))
               const sentence = describeDay(day, cells)
               return (
                 <li key={day.date}>
@@ -123,8 +117,7 @@ export function RegistryHeatGrid({ days, onOpenDay, nowMs }: RegistryHeatGridPro
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted" aria-label="Key">
         {(
           [
-            ['up', 'UP, entered'],
-            ['assumed', 'UP, assumed (nobody recorded anything)'],
+            ['up', 'UP'],
             ['part', 'Part of the hour DOWN'],
             ['down', 'DOWN'],
             ['none', 'No record'],

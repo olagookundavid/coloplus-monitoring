@@ -79,7 +79,7 @@ interface TodayDTO {
   outages: number
   mttr_minutes: number | null
   availability_percent: number | null
-  assumed_minutes: number
+  assumed_minutes?: number
 }
 
 interface BoardSiteDTO {
@@ -88,8 +88,8 @@ interface BoardSiteDTO {
   customer_site_code: string
   state: string
   status: RegistryStatus
-  status_since: string
-  status_basis: RegistryStatusBasis
+  status_since: string | null
+  status_basis?: RegistryStatusBasis
   reason?: ReasonDTO | null
   incident?: IncidentRefDTO | null
   /** A customer gets the outage's id and reference instead of `incident`. */
@@ -160,7 +160,7 @@ function mapToday(dto: TodayDTO): RegistryToday {
     outages: dto.outages,
     mttrMinutes: dto.mttr_minutes ?? null,
     availabilityPercent: dto.availability_percent ?? null,
-    assumedMinutes: dto.assumed_minutes,
+    assumedMinutes: dto.assumed_minutes ?? 0,
   }
 }
 
@@ -171,8 +171,8 @@ function mapBoardSite(dto: BoardSiteDTO): RegistryBoardSite {
     customerSiteCode: dto.customer_site_code,
     state: dto.state,
     status: dto.status,
-    statusSince: dto.status_since,
-    statusBasis: dto.status_basis,
+    statusSince: dto.status_since ?? null,
+    statusBasis: dto.status_basis ?? 'entered',
     reason: mapReason(dto.reason),
     incident: dto.incident_ref
       ? { id: dto.incident_id ?? '', label: dto.incident_ref }
@@ -244,7 +244,7 @@ interface TotalsDTO {
   outages: number
   mttr_minutes: number | null
   availability_percent: number | null
-  assumed_minutes: number
+  assumed_minutes?: number
 }
 
 interface DayDTO {
@@ -322,7 +322,7 @@ function mapTotals(dto: TotalsDTO): RegistryTotals {
     outages: dto.outages,
     mttrMinutes: dto.mttr_minutes ?? null,
     availabilityPercent: dto.availability_percent ?? null,
-    assumedMinutes: dto.assumed_minutes,
+    assumedMinutes: dto.assumed_minutes ?? 0,
   }
 }
 
@@ -444,7 +444,7 @@ interface SummaryDayDTO {
   downtime_minutes: number
   outages: number
   availability_percent: number | null
-  assumed_minutes: number
+  assumed_minutes?: number
   closed_sites: number
   closing_sites: number
   carried_over_sites: number
@@ -461,7 +461,7 @@ interface SummaryDTO {
     downtime_minutes: number
     outages: number
     mttr_minutes: number | null
-    assumed_minutes: number
+    assumed_minutes?: number
     sites: number
     days: number
     site_days: number
@@ -501,7 +501,7 @@ export async function fetchRegistrySummary(
         downtimeMinutes: day.downtime_minutes,
         outages: day.outages,
         availabilityPercent: day.availability_percent ?? null,
-        assumedMinutes: day.assumed_minutes,
+        assumedMinutes: day.assumed_minutes ?? 0,
         closedSites: day.closed_sites,
         closingSites: day.closing_sites,
         carriedOverSites: day.carried_over_sites,
@@ -512,7 +512,7 @@ export async function fetchRegistrySummary(
         downtimeMinutes: data.totals.downtime_minutes,
         outages: data.totals.outages,
         mttrMinutes: data.totals.mttr_minutes ?? null,
-        assumedMinutes: data.totals.assumed_minutes,
+        assumedMinutes: data.totals.assumed_minutes ?? 0,
         sites: data.totals.sites,
         days: data.totals.days,
         siteDays: data.totals.site_days,

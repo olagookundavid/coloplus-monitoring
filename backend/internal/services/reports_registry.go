@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"coloplus-backend/internal/domain"
+	apperrors "coloplus-backend/internal/errors"
 	"coloplus-backend/internal/ports"
 )
 
@@ -444,6 +445,16 @@ func (s *ReportService) CloseRegistryDays(ctx context.Context) (CloseSummary, er
 		sum.add(o)
 	}
 	return sum, nil
+}
+
+// CloseRegistryDaysNow runs the nightly close on request, for an administrator,
+// for example after a site's registry start date was moved earlier. It does the
+// same as the job and is just as safe to repeat.
+func (s *ReportService) CloseRegistryDaysNow(ctx context.Context, actor domain.Actor) (CloseSummary, error) {
+	if !actor.Can(domain.PermPeriodsManage) {
+		return CloseSummary{}, apperrors.ErrForbidden
+	}
+	return s.CloseRegistryDays(ctx)
 }
 
 // ReviseClosedDays is called, inside the transaction of a registry change, with

@@ -128,7 +128,7 @@ export function UptimeRegistry() {
       [...sites].sort((a, b) => {
         if (a.status !== b.status) return a.status === 'down' ? -1 : 1
         if (a.status === 'down') {
-          return new Date(a.statusSince).getTime() - new Date(b.statusSince).getTime()
+          return new Date(a.statusSince ?? 0).getTime() - new Date(b.statusSince ?? 0).getTime()
         }
         return a.siteName.localeCompare(b.siteName)
       }),

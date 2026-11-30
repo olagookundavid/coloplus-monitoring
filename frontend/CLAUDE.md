@@ -134,7 +134,9 @@ No `public/sitemap.xml`. Coloplus has no public, evergreen pages — both `pages
 
 ## 11. Data trust and status language
 
-A site's displayed status reflects its most recent _reported_ state, never an assumption. An overdue or missing report shows as "Update overdue" or "Awaiting update" — never the last-known "Available," and never silently re-colored green by the passage of time. Status is always text _and_ icon or dot alongside color, never color or a bare dot alone. On trend charts, reported and estimated series use visibly distinct line styles (solid vs. dashed, say), never the same style distinguished only by a tooltip. A gap in reporting stays a visible gap on the chart; never interpolate, zero-fill or otherwise paper over a missing interval. This applies to every chart, table cell, card and export — not just the portfolio dashboard.
+**Up is up and down is down** (owner direction, 30 November 2026, DECISIONS 085). A site on the Uptime Registry reads UP until someone records a change, and DOWN until someone records it back up. No screen, chart, export or email shows UP as "assumed", "unconfirmed" or "not confirmed", with a dashed outline, a separate "assumed minutes" figure or a count of unreported days; the words and styles do not exist for any role. Supervisors can change anything behind the scenes through the registry's own entries and voids. For a site that is not on the registry (hand-typed reports), an overdue or missing report still shows as "Update overdue" or "Awaiting update", never as a green "Available".
+
+Status is always text _and_ icon or dot alongside color, never color or a bare dot alone. A day that has not closed yet says so ("closing"), and a day with no figures stays a visible gap on every chart: never interpolate, zero-fill or otherwise paper over it. Real estimates stay labelled as such: the fuel estimate and the simulated voltage keep their `Estimated` / `Simulated` basis badge (§12), and an estimated series on a chart uses a visibly different line style from a measured one.
 
 ## 12. Provenance and measurement basis
 
