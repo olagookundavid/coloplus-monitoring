@@ -120,14 +120,21 @@ func (s *UserService) buildUser(in CreateUserInput) (domain.User, []string) {
 	return domain.User{Email: email, FullName: in.FullName, Role: in.Role, Active: true}, problems
 }
 
-// checkSites makes sure every assigned site exists. Administrators see all
-// sites, so assignments for them are refused rather than silently ignored.
+// checkSites makes sure every assigned site exists. A role that holds sites.all
+// (the administrator's, unless the roles screen has given it to another) reaches
+// every site, so assignments for it are refused rather than silently ignored.
 func (s *UserService) checkSites(ctx context.Context, role domain.Role, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	if role == domain.RoleAdmin {
-		return invalid("administrators can see every site and take no site assignments")
+	perms, err := s.users.PermissionsForRole(ctx, role)
+	if err != nil {
+		return err
+	}
+	for _, p := range perms {
+		if p == domain.PermSitesAll {
+			return invalid("people in this role can see every site and take no site assignments")
+		}
 	}
 	n, err := s.sites.CountExisting(ctx, ids)
 	if errors.Is(err, apperrors.ErrNotFound) {

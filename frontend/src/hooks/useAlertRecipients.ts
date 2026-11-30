@@ -21,8 +21,13 @@ export function useUpdateAlertRecipientsMutation() {
       kind: AlertKind
       mode: AlertRecipientMode
       userIds: string[]
+      roleIds: string[]
     }) =>
-      updateAlertRecipients(input.siteId, input.kind, { mode: input.mode, userIds: input.userIds }),
+      updateAlertRecipients(input.siteId, input.kind, {
+        mode: input.mode,
+        userIds: input.userIds,
+        roleIds: input.roleIds,
+      }),
     onSuccess: (_saved, { siteId, kind }) => {
       queryClient.invalidateQueries({ queryKey: [...ALERT_RECIPIENTS_QUERY_KEY, siteId, kind] })
     },

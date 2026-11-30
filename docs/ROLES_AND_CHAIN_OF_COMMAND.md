@@ -1,6 +1,6 @@
 # Roles and chain of command
 
-Who can do what in Coloplus, and who has to hand over to whom. Written from the permission grants and the service rules in the backend. A person has exactly one role. Where a screen differs from this page, the rule here is what the system enforces.
+Who can do what in Coloplus, and who has to hand over to whom. Written from the permission grants and the service rules in the backend. A person has exactly one role. **What follows is the default set: the administrator can change what each role may do (Settings, Roles; DECISIONS 087), so the permissions on a live system can differ from this page.** What never changes: nobody approves their own work, the administrator role keeps its user, role and all-site rights, and the customer's limited view of records. Where a screen differs from this page, the rule here is what the system enforces.
 
 ## The short version
 
@@ -83,14 +83,14 @@ Read-only. Reads reports, maintenance, alerts and the audit log on the sites cho
 ### Customer
 
 **Does**
-- Reads the Uptime Registry for their sites (up or down, and which component) and approved reports and published incidents. A site is UP until a change is recorded and DOWN until it is recorded back up; the customer is never shown assumed or unconfirmed time (DECISIONS 085). The fault behind an outage stays Coloplus-only: the customer sees the component.
+- Reads the Uptime Registry for their sites as staff do (up or down and why, generator and grid, fuel, voltage, today live; DECISIONS 087) and approved reports and published incidents. A site is UP until a change is recorded and DOWN until it is recorded back up; the customer is never shown assumed or unconfirmed time (DECISIONS 085).
 - Raises disputes about a figure, and comments on them. Supplies evidence when asked, withdraws a dispute, acknowledges a resolution and closes it, or reopens it.
 - Raises support tickets, comments, and reopens a ticket that was resolved.
 - **Inspects, accepts or rejects a site** during acceptance.
 - Downloads CSV exports.
 
 **Cannot**
-- See drafts, rejected reports, internal notes, staff names, generator, grid, fuel, voltage, or any site outside their list.
+- See drafts, rejected reports, internal notes, staff names or the audit log, or any site outside their list.
 - Approve reports or work disputes and tickets from Coloplus's side.
 
 **Hands over to:** a supervisor.

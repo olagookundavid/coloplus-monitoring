@@ -13,6 +13,17 @@ type SiteService struct {
 	sites ports.SiteRepository
 	tx    ports.TxManager
 	audit *AuditService
+	// users lets a site created by someone who does not reach every site be
+	// assigned to its creator, so they can see what they just made.
+	users ports.UserRepository
+}
+
+// WithCreatorScope assigns a new site to a creator whose reach is limited to
+// the sites assigned to them. Without it a person given sites.manage through the
+// roles screen would create a site they could not open.
+func (s *SiteService) WithCreatorScope(users ports.UserRepository) *SiteService {
+	s.users = users
+	return s
 }
 
 func NewSiteService(sites ports.SiteRepository, tx ports.TxManager, audit *AuditService) *SiteService {
@@ -52,6 +63,15 @@ func (s *SiteService) Create(ctx context.Context, actor domain.Actor, site domai
 		var err error
 		if created, err = s.sites.Create(ctx, site); err != nil {
 			return err
+		}
+		if s.users != nil && !actor.AllSites {
+			assigned, err := s.users.SiteIDsForUser(ctx, actor.UserID)
+			if err != nil {
+				return err
+			}
+			if err := s.users.SetUserSites(ctx, actor.UserID, append(assigned, created.ID)); err != nil {
+				return err
+			}
 		}
 		return s.audit.RecordInTx(ctx, domain.AuditEvent{
 			ActorID: actor.UserID, Action: "site.created", EntityType: "site", EntityID: created.ID,

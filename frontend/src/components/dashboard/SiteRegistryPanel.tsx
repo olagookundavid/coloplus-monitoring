@@ -54,6 +54,8 @@ const MAX_DAYS = 92
 interface DayCardProps {
   day: RegistryDay
   customerView: boolean
+  /** Whether the person holds registry.detail: the generator, grid and voltage rows. */
+  canSeeDetail: boolean
   nowMs: number
   /** A customer's dispute and question controls for this day. */
   requests?: ReactNode
@@ -61,15 +63,21 @@ interface DayCardProps {
   highlight?: boolean
 }
 
-function DayCard({ day, customerView, nowMs, requests, highlight = false }: DayCardProps) {
+function DayCard({
+  day,
+  customerView,
+  canSeeDetail,
+  nowMs,
+  requests,
+  highlight = false,
+}: DayCardProps) {
   useEffect(() => {
     if (highlight) document.getElementById(`day-${day.date}`)?.scrollIntoView({ block: 'center' })
   }, [highlight, day.date])
-  const hasGenerator = day.segments.some((segment) => segment.track === 'generator')
-  const hasGrid = day.segments.some((segment) => segment.track === 'grid')
-  // Every staff hour carries the flag, so a customer's null readings never
-  // open a voltage row.
-  const hasVoltage = day.hours.some((hour) => hour.simulated === true)
+  const hasGenerator = canSeeDetail && day.segments.some((segment) => segment.track === 'generator')
+  const hasGrid = canSeeDetail && day.segments.some((segment) => segment.track === 'grid')
+  // A voltage row opens when the response carries a reading slot for the hours.
+  const hasVoltage = canSeeDetail && day.hours.some((hour) => hour.volts !== undefined)
   const totals = day.totals
 
   return (
@@ -262,12 +270,12 @@ export function SiteRegistryPanel({
   }
 
   const customerView = permissions.can('published.read')
+  const canSeeDetail = permissions.can('registry.detail')
   const canSeeFuel = permissions.can('fuel.read')
   // The outage tab is for Coloplus staff who hold incident access; a customer
   // (published.read, no incidents.read) never gets it.
   const canSeeOutage = permissions.can('incidents.read')
   const canConfigure = permissions.can('sites.configure') || permissions.can('alerts.configure')
-  const staffControls = site.generator !== undefined || site.grid !== undefined
 
   const tabs: { value: PanelTab; label: string }[] = [
     { value: 'days', label: 'Days' },
@@ -317,7 +325,7 @@ export function SiteRegistryPanel({
                 {site.incident && <span className="text-text-muted"> · {site.incident.label}</span>}
               </p>
             )}
-            {staffControls && (
+            {canSeeDetail && (
               <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-text-muted">
                 Generator {site.generator === 'running' ? 'running' : 'stopped'}
                 {site.generator === 'running' && site.generatorSince
@@ -338,7 +346,7 @@ export function SiteRegistryPanel({
                     Mark UP
                   </Button>
                 )}
-                {staffControls && (
+                {canSeeDetail && (
                   <>
                     <Button variant="outline" onClick={() => onRecord('generator')}>
                       Generator on or off
@@ -385,6 +393,7 @@ export function SiteRegistryPanel({
                       key={day.date}
                       day={day}
                       customerView={customerView}
+                      canSeeDetail={canSeeDetail}
                       nowMs={nowMs}
                       highlight={day.date === linkedDay}
                       requests={
@@ -429,7 +438,7 @@ export function SiteRegistryPanel({
               siteId={site.siteId}
               siteName={site.siteName}
               sites={[]}
-              staffView={staffControls}
+              canSeeDetail={canSeeDetail}
               onRequest={onRequest}
               onOpenSite={(_, options) => {
                 if (options?.tab === 'settings') setTab('settings')
@@ -500,10 +509,13 @@ export function SiteRegistryPanel({
               )}
               {permissions.can('alerts.configure') && (
                 <div className="flex flex-col gap-3">
-                  <h3 className="text-base font-semibold text-text">Who gets each alert</h3>
+                  <h3 className="text-base font-semibold text-text">
+                    Who is emailed about this site
+                  </h3>
                   <p className="text-sm text-text-muted">
-                    Set separately for each alert and each site. The default is the supervisors on
-                    the site.
+                    Choose who is emailed when this site goes DOWN, comes back UP or runs low on
+                    fuel. Set separately for each site and each email. Until you choose, the
+                    supervisors on the site are emailed.
                   </p>
                   {ALERT_KINDS.map((kind) => (
                     <AlertRecipientsCard key={kind} siteId={site.siteId} kind={kind} />

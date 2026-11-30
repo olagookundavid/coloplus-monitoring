@@ -95,6 +95,25 @@ type SecretBox interface {
 	Open(sealed string) (string, error)
 }
 
+// RoleRepository reads and edits what each role holds (decision 087).
+type RoleRepository interface {
+	// Roles lists every role with its people count and permissions.
+	Roles(ctx context.Context) ([]domain.RoleInfo, error)
+	// Role returns one role; ErrNotFound when there is none. ForUpdate locks
+	// its row inside the caller's transaction.
+	Role(ctx context.Context, id string, forUpdate bool) (domain.RoleInfo, error)
+	// Permissions is the catalogue: every permission and its description.
+	Permissions(ctx context.Context) ([]domain.PermissionInfo, error)
+	// SetPermissions replaces the role's permissions.
+	SetPermissions(ctx context.Context, roleID string, permissions []string) error
+	SetMFARequired(ctx context.Context, roleID string, required bool) error
+	// RolesExist reports whether every id is a role.
+	RolesExist(ctx context.Context, ids []string) (bool, error)
+	// UsersInRoles lists the active people holding one of the roles who can see
+	// the site (all sites, or assigned to it).
+	UsersInRoles(ctx context.Context, roleIDs []string, siteID string) ([]domain.User, error)
+}
+
 // UserRepository stores users, their permissions and their site assignments.
 // Methods return apperrors.ErrNotFound or ErrConflict where they apply.
 type UserRepository interface {

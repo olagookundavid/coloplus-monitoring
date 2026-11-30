@@ -43,6 +43,7 @@ func registryIncidentRef(id string) *dto.IncidentRefDTO {
 func figuresDTO(f domain.RegistryFigures) dto.RegistryFiguresDTO {
 	return dto.RegistryFiguresDTO{
 		DowntimeMinutes: f.DowntimeMinutes, Outages: f.Outages, MttrMinutes: f.MTTRMinutes,
+		RestoredOutages: f.RestoredOutages, OpenOutages: f.OpenOutages,
 		AvailabilityPercent: f.AvailabilityPercent, AssumedMinutes: f.AssumedMinutes,
 	}
 }
@@ -84,11 +85,6 @@ func trackString(t *services.TrackView) (*string, *time.Time) {
 //	@Success		200	{array}	dto.DowntimeReasonDTO
 //	@Router			/api/v1/downtime-reasons [get]
 func (a *api) downtimeReasons(c *gin.Context) {
-	// The list names faults, which a customer is not shown (the component only).
-	if actorFrom(c).Can(domain.PermPublishedRead) {
-		a.fail(c, apperrors.ErrForbidden)
-		return
-	}
 	list, err := a.registry.Reasons(c.Request.Context(), actorFrom(c))
 	if err != nil {
 		a.fail(c, err)
@@ -104,7 +100,7 @@ func (a *api) downtimeReasons(c *gin.Context) {
 // registryBoard godoc
 //
 //	@Summary		The uptime registry board
-//	@Description	Every site the person can see: up or down now, since when and why, the incident, generator and grid, and today's figures so far, with the sites that are down first. Staff also get status_basis (entered, or assumed when nobody entered a status today). The customer gets the status, the component and today's figures only: no generator, grid, fuel, voltage or names. Today is live and not yet approved. The assumed and unconfirmed figures in this response are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
+//	@Description	Every site the person can see: up or down now, since when and why (the fault named, never Coloplus's own note), the incident, today's figures so far, with the sites that are down first. Generator and grid, fuel and the last voltage reading come to whoever holds registry.detail (every role by default, the customer's too; fuel also needs fuel.read). Staff also get status_basis and pending entries. Today is live. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
 //	@Tags			registry
 //	@Produce		json
 //	@Param			region	query		string	false	"One region"
@@ -163,7 +159,7 @@ func (a *api) registryBoard(c *gin.Context) {
 // siteRegistry godoc
 //
 //	@Summary		A site's record, day by day
-//	@Description	Each local day, newest first: the status, generator and grid as stretches, the 24 hourly cells, the totals (downtime minutes, outages, MTTR, availability, assumed minutes) and the day's report. Staff also get the list of changes with who made each, when it happened and when it was entered. A customer sees today live and earlier days only from approved reports; a day without one reads awaiting_approval and shows nothing. Default is the last 7 days; at most 62. The assumed and unconfirmed figures in this response are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
+//	@Description	Each local day, newest first: the status as stretches (generator and grid too, for whoever holds registry.detail), the 24 hourly cells (with volts for registry.detail), the totals (downtime minutes, outages, restored_outages, open_outages, MTTR, availability) and the day's report. Every role reads the same figures, drawn from the registry's entries, today included and live (live and partial true). A day before the site joined the registry has no entries: it is what its approved report says, or awaiting_approval with no figures. Staff also get the list of changes with who made each, when it happened and when it was entered. Default is the last 7 days; at most 92. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
 //	@Tags			registry
 //	@Produce		json
 //	@Param			id		path		string	true	"Site id"
@@ -201,7 +197,7 @@ func (a *api) siteRegistry(c *gin.Context) {
 	out := dto.SiteRegistryResponse{Days: make([]dto.RegistryDayDTO, len(res.Days))}
 	for i, d := range res.Days {
 		day := dto.RegistryDayDTO{
-			Date: d.Date.In(a.loc).Format("2006-01-02"), Basis: d.Basis,
+			Date: d.Date.In(a.loc).Format("2006-01-02"), Basis: d.Basis, Live: d.Live, Partial: d.Partial,
 			Segments: make([]dto.RegistrySegmentDTO, len(d.Segments)), Hours: make([]dto.RegistryHourDTO, len(d.Hours)),
 		}
 		for j, s := range d.Segments {
@@ -210,10 +206,10 @@ func (a *api) siteRegistry(c *gin.Context) {
 				Reason: boardReasonDTO(s.Reason), IncidentID: s.IncidentID,
 			}
 		}
-		staff := !actor.Can(domain.PermPublishedRead)
+		detail := actor.Can(domain.PermRegistryDetail)
 		for j, h := range d.Hours {
-			day.Hours[j] = dto.RegistryHourDTO{Hour: h.Hour, Status: h.Status, DownMinutes: h.DownMinutes, Simulated: staff}
-			if staff && j < len(d.Volts) {
+			day.Hours[j] = dto.RegistryHourDTO{Hour: h.Hour, Status: h.Status, DownMinutes: h.DownMinutes, Simulated: detail}
+			if detail && j < len(d.Volts) {
 				day.Hours[j].Volts = d.Volts[j]
 			}
 		}
@@ -433,13 +429,12 @@ func (a *api) registryOutages(c *gin.Context) {
 			status = "restored"
 		}
 		row := dto.RegistryOutageDTO{
-			IncidentID: r.IncidentID, SiteID: r.SiteID,
+			IncidentID: r.IncidentID, SiteID: r.SiteID, Category: string(r.Category),
 			Status: status, StartedAt: r.StartedAt.In(a.loc), RestoredAt: restored,
 			DurationMinutes: int(end.Sub(r.StartedAt) / time.Minute), Reason: boardReasonDTO(r.Reason),
 		}
 		if staff {
 			row.Incident = registryIncidentRef(r.IncidentID)
-			row.Category = string(r.Category)
 			row.Severity, row.Status, row.OwnerID = string(r.Severity), string(r.Status), r.OwnerID
 		}
 		out.Outages[i] = row
@@ -449,12 +444,12 @@ func (a *api) registryOutages(c *gin.Context) {
 
 // registrySummary godoc
 //
-//	@Summary		Registry summary for a range of finished days
-//	@Description	The registry's finished days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day, the totals for the range and the sites with the most downtime. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches; totals.outages counts each outage once (by incident) and mttr_minutes is the mean whole duration of the outages restored inside the range. Coloplus staff read the registry's own figures, the same as a site's day view, and also get generator hours. A customer reads what their day view shows: only days with an approved report count towards the figures (a counted site without one is a closing_site), time the report does not cover is assumed, and they get no generator figures; totals.outages and mttr_minutes still count every outage in the range, as the outage list does. Assumed minutes are up time nobody entered, never confirmed. Finished days only (the last day is yesterday), at most 92 days, sites are read 200 at a time. The assumed and unconfirmed figures in this response are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
+//	@Summary		Registry summary for a range of days, today included
+//	@Description	The registry's days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day, the totals for the range and the sites with the most downtime. Today is included as a day still going (live and partial: figures up to the current minute); every role reads the same figures, the same as a site's day view. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches (restored_outages ended inside the day, open_outages were still down at its end); totals.outages counts each outage once (by incident). totals.mttr_minutes is the mean whole duration, DOWN entry to UP entry, of the outages restored inside the range; an outage still down is not restored and is left out of it, so one restored outage makes MTTR equal to that outage's time down. generator_hours needs registry.detail. At most 92 days, sites are read 200 at a time.
 //	@Tags			registry
 //	@Produce		json
 //	@Param			from	query		string	true	"First day, 2026-11-01"
-//	@Param			to		query		string	true	"Last day, 2026-11-29 (not today)"
+//	@Param			to		query		string	true	"Last day, 2026-11-30 (today at the latest)"
 //	@Param			region	query		string	false	"One region"
 //	@Param			site_id	query		string	false	"One site"
 //	@Param			limit	query		int		false	"Sites to list by most downtime (default 10, max 50)"
@@ -499,13 +494,15 @@ func (a *api) registrySummary(c *gin.Context) {
 		TopSites: make([]dto.RegistryRangeSiteDTO, len(res.TopSites)), TopSitesCapped: res.TopSitesCapped,
 		Totals: dto.RegistryRangeTotalsDTO{
 			AvailabilityPercent: res.Totals.AvailabilityPercent, DowntimeMinutes: res.Totals.DowntimeMinutes,
-			Outages: res.Totals.Outages, MttrMinutes: res.Totals.MTTRMinutes, AssumedMinutes: res.Totals.AssumedMinutes,
+			Outages: res.Totals.Outages, RestoredOutages: res.Totals.RestoredOutages, OpenOutages: res.Totals.OpenOutages,
+			MttrMinutes: res.Totals.MTTRMinutes, AssumedMinutes: res.Totals.AssumedMinutes,
 			Sites: res.Totals.Sites, Days: res.Totals.Days, SiteDays: res.Totals.SiteDays,
 		},
 	}
 	for i, d := range res.Days {
 		out.Days[i] = dto.RegistryRangeDayDTO{
 			Date: d.Date.In(a.loc).Format("2006-01-02"), Sites: d.Sites, DowntimeMinutes: d.DowntimeMinutes, Outages: d.Outages,
+			RestoredOutages: d.RestoredOutages, OpenOutages: d.OpenOutages, Live: d.Live, Partial: d.Partial,
 			AvailabilityPercent: d.AvailabilityPercent, AssumedMinutes: d.AssumedMinutes, ClosedSites: d.ClosedSites,
 			ClosingSites: d.ClosingSites, CarriedOverSites: d.CarriedOverSites, GeneratorHours: d.GeneratorHours,
 		}
@@ -588,17 +585,24 @@ func (a *api) saveSiteOperations(c *gin.Context) {
 
 func alertRuleDTO(v services.AlertRuleView) dto.AlertRuleDTO {
 	out := dto.AlertRuleDTO{
-		Kind: string(v.Rule.Kind), Mode: string(v.Rule.Mode), UserIDs: v.Rule.UserIDs, IsDefault: v.IsDefault,
+		Kind: string(v.Rule.Kind), Mode: string(v.Rule.Mode), UserIDs: v.Rule.UserIDs, RoleIDs: v.Rule.RoleIDs, IsDefault: v.IsDefault,
 		Resolved: make([]dto.AlertPersonDTO, len(v.Resolved)), Candidates: make([]dto.AlertPersonDTO, len(v.Candidates)),
+		RoleChoices: make([]dto.AlertRoleDTO, len(v.RoleChoices)),
+	}
+	for i, r := range v.RoleChoices {
+		out.RoleChoices[i] = dto.AlertRoleDTO{ID: r.ID, Name: r.Name}
+	}
+	if out.RoleIDs == nil {
+		out.RoleIDs = []string{}
 	}
 	for i, u := range v.Candidates {
-		out.Candidates[i] = dto.AlertPersonDTO{ID: u.ID, Name: u.FullName}
+		out.Candidates[i] = dto.AlertPersonDTO{ID: u.ID, Name: u.FullName, Role: string(u.Role)}
 	}
 	if out.UserIDs == nil {
 		out.UserIDs = []string{}
 	}
 	for i, u := range v.Resolved {
-		out.Resolved[i] = dto.AlertPersonDTO{ID: u.ID, Name: u.FullName}
+		out.Resolved[i] = dto.AlertPersonDTO{ID: u.ID, Name: u.FullName, Role: string(u.Role)}
 	}
 	return out
 }
@@ -606,7 +610,7 @@ func alertRuleDTO(v services.AlertRuleView) dto.AlertRuleDTO {
 // alertRule godoc
 //
 //	@Summary		Who is told about a kind of site alert
-//	@Description	kind is site_down, site_up or fuel_low. mode is supervisors, supervisors_and_reporters or selected (chosen people by name). A site nobody has configured uses the default (is_default true): supervisors for site_down and site_up, supervisors and reporters for fuel_low. resolved lists the people it comes to today.
+//	@Description	kind is site_down, site_up or fuel_low. mode is supervisors, supervisors_and_reporters, selected (chosen people by name, any of them who can see the site, customers included) or roles (everyone holding one of the chosen role_ids who can see the site; role_choices lists them). A site nobody has configured uses the default (is_default true): supervisors for site_down and site_up, supervisors and reporters for fuel_low. resolved lists the people it comes to today.
 //	@Tags			registry
 //	@Produce		json
 //	@Param			id		path		string	true	"Site id"
@@ -641,7 +645,7 @@ func (a *api) saveAlertRule(c *gin.Context) {
 		return
 	}
 	v, err := a.registry.SaveAlertRule(c.Request.Context(), actorFrom(c), c.Param("id"), domain.AlertRule{
-		Kind: domain.AlertKind(c.Param("kind")), Mode: domain.AlertMode(req.Mode), UserIDs: req.UserIDs,
+		Kind: domain.AlertKind(c.Param("kind")), Mode: domain.AlertMode(req.Mode), UserIDs: req.UserIDs, RoleIDs: req.RoleIDs,
 	})
 	if err != nil {
 		a.fail(c, err)

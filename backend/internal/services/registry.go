@@ -41,6 +41,14 @@ type RegistryService struct {
 	random       func() float64
 	// reportSvc revises a closed day when an entry changes it (DECISIONS 083).
 	reportSvc *ReportService
+	// roles lets an alert go to whole roles and checks the roles named.
+	roles ports.RoleRepository
+}
+
+// WithRoles lets an alert rule name roles, and finds the people in them.
+func (s *RegistryService) WithRoles(r ports.RoleRepository) *RegistryService {
+	s.roles = r
+	return s
 }
 
 // WithReportService lets a change to the registry revise the closed days it
@@ -298,11 +306,13 @@ func (s *RegistryService) afterActive(ctx context.Context, byID string, site dom
 			return err
 		}
 		out.Event.IncidentID, out.IncidentID = inc.ID, inc.ID
-		return s.tell(ctx, site, domain.AlertSiteDown, ev,
-			"Site down: "+siteLabel(site),
-			fmt.Sprintf("%s was marked DOWN at %s.\n\nWhy: %s%s\nIncident: %s\n\nOpen the site: %s\n",
-				siteLabel(site), ev.OccurredAt.In(s.loc).Format("2 Jan 2006 15:04"), reasonText(reason), noteLine(ev.Note),
-				fmt.Sprintf("INC-%06d", inc.Number), s.baseURL+"/sites/"+site.ID))
+		downBody := func(note string) string {
+			return fmt.Sprintf("%s was marked DOWN at %s.\n\nWhy: %s%s\nIncident: %s\n\nOpen the site: %s\n",
+				siteLabel(site), ev.OccurredAt.In(s.loc).Format("2 Jan 2006 15:04"), reasonText(reason), noteLine(note),
+				fmt.Sprintf("INC-%06d", inc.Number), s.baseURL+"/sites/"+site.ID)
+		}
+		// The note is Coloplus's own account of the fault; a customer is sent the reason.
+		return s.tell(ctx, site, domain.AlertSiteDown, ev, "Site down: "+siteLabel(site), downBody(ev.Note), downBody(""))
 	case domain.StatusUp:
 		incID, err := s.repo.OpenIncidentFor(ctx, site.ID)
 		if err != nil {
@@ -335,7 +345,7 @@ func (s *RegistryService) tellUp(ctx context.Context, site domain.Site, ev domai
 		body += fmt.Sprintf("\nIt was down for %s.\n", durationWords(ev.OccurredAt.Sub(since.Since)))
 	}
 	body += "\nOpen the site: " + s.baseURL + "/sites/" + site.ID + "\n"
-	return s.tell(ctx, site, domain.AlertSiteUp, ev, "Site back up: "+siteLabel(site), body)
+	return s.tell(ctx, site, domain.AlertSiteUp, ev, "Site back up: "+siteLabel(site), body, body)
 }
 
 // recordGeneratorWith adds a generator entry beside a DOWN entry when the
@@ -400,14 +410,47 @@ func localDay(t time.Time, loc *time.Location) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
-// tell queues the alert for the people chosen for the site and kind.
-func (s *RegistryService) tell(ctx context.Context, site domain.Site, kind domain.AlertKind, ev domain.RegistryEvent, subject, body string) error {
+// tell queues the alert for the people chosen for the site and kind. A customer
+// is sent customerBody, which leaves out Coloplus's own notes.
+func (s *RegistryService) tell(ctx context.Context, site domain.Site, kind domain.AlertKind, ev domain.RegistryEvent, subject, staffBody, customerBody string) error {
 	to, err := s.Recipients(ctx, site.ID, kind)
 	if err != nil {
 		return err
 	}
-	_, err = s.notifier.EnqueueFor(ctx, to, "registry."+string(kind), "registry:"+string(kind)+":"+ev.ID, subject, body)
-	return err
+	var staff, customers []domain.User
+	limited := map[domain.Role]bool{}
+	for _, u := range to {
+		isCustomer, known := limited[u.Role]
+		if !known {
+			perms, err := s.users.PermissionsForRole(ctx, u.Role)
+			if err != nil {
+				return err
+			}
+			for _, p := range perms {
+				if p == domain.PermPublishedRead {
+					isCustomer = true
+				}
+			}
+			limited[u.Role] = isCustomer
+		}
+		if isCustomer {
+			customers = append(customers, u)
+		} else {
+			staff = append(staff, u)
+		}
+	}
+	key := "registry:" + string(kind) + ":" + ev.ID
+	if len(staff) > 0 {
+		if _, err := s.notifier.EnqueueFor(ctx, staff, "registry."+string(kind), key, subject, staffBody); err != nil {
+			return err
+		}
+	}
+	if len(customers) > 0 {
+		if _, err := s.notifier.EnqueueFor(ctx, customers, "registry."+string(kind), key+":customer", subject, customerBody); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *RegistryService) notifyApprovers(ctx context.Context, site domain.Site, ev domain.RegistryEvent, enteredBy string) {
@@ -642,6 +685,11 @@ func (s *RegistryService) Recipients(ctx context.Context, siteID string, kind do
 		mode = rule.Mode
 	}
 	switch mode {
+	case domain.AlertRoles:
+		if s.roles == nil || len(rule.RoleIDs) == 0 {
+			return nil, nil
+		}
+		return s.roles.UsersInRoles(ctx, rule.RoleIDs, siteID)
 	case domain.AlertSelected:
 		operators, err := s.operators(ctx, siteID)
 		if err != nil {
@@ -677,30 +725,36 @@ func (s *RegistryService) Recipients(ctx context.Context, siteID string, kind do
 	}
 }
 
-// operators are the Coloplus people who work a site: anyone who may record or
-// approve there. They are who can be picked by name.
+// operators are the people who can see a site on the registry, the customer's
+// included: anyone who may be picked by name for an alert there.
 func (s *RegistryService) operators(ctx context.Context, siteID string) ([]domain.User, error) {
-	var out []domain.User
-	for _, perm := range []domain.Permission{domain.PermRegistryRecord, domain.PermRegistryApprove} {
-		list, err := s.users.UsersWithPermission(ctx, perm, siteID)
-		if err != nil {
-			return nil, err
-		}
-		for _, u := range list {
-			out = appendUnique(out, u)
-		}
-	}
-	return out, nil
+	return s.users.UsersWithPermission(ctx, domain.PermRegistryRead, siteID)
 }
 
 // AlertRuleView is a rule with the people it resolves to.
 type AlertRuleView struct {
 	Rule     domain.AlertRule
 	Resolved []domain.User
-	// Candidates are the Coloplus staff who can be picked by name at this site.
+	// Candidates are the people who can see this site and can be picked by name.
 	Candidates []domain.User
 	// IsDefault is set when nobody has configured this site and kind.
 	IsDefault bool
+	// RoleChoices are the roles that can be chosen for mode roles.
+	RoleChoices []domain.RoleInfo
+}
+
+func (s *RegistryService) roleChoices(ctx context.Context) []domain.RoleInfo {
+	if s.roles == nil {
+		return nil
+	}
+	list, err := s.roles.Roles(ctx)
+	if err != nil {
+		return nil
+	}
+	for i := range list {
+		list[i].Permissions = nil
+	}
+	return list
 }
 
 func (s *RegistryService) canConfigureAlerts(actor domain.Actor, siteID string) error {
@@ -733,7 +787,7 @@ func (s *RegistryService) AlertRule(ctx context.Context, actor domain.Actor, sit
 		return AlertRuleView{}, err
 	}
 	candidates, err := s.operators(ctx, siteID)
-	return AlertRuleView{Rule: rule, Resolved: resolved, Candidates: candidates, IsDefault: !found}, err
+	return AlertRuleView{Rule: rule, Resolved: resolved, Candidates: candidates, IsDefault: !found, RoleChoices: s.roleChoices(ctx)}, err
 }
 
 // SaveAlertRule sets who is told about one kind of alert at a site.
@@ -745,11 +799,29 @@ func (s *RegistryService) SaveAlertRule(ctx context.Context, actor domain.Actor,
 		return AlertRuleView{}, invalid("choose site_down, site_up or fuel_low")
 	}
 	if !domain.ValidAlertMode(rule.Mode) {
-		return AlertRuleView{}, invalid("choose supervisors, supervisors_and_reporters or selected")
+		return AlertRuleView{}, invalid("choose supervisors, supervisors_and_reporters, selected or roles")
 	}
 	rule.SiteID = siteID
 	rule.UserIDs = unique(rule.UserIDs)
-	if rule.Mode == domain.AlertSelected {
+	rule.RoleIDs = unique(rule.RoleIDs)
+	switch rule.Mode {
+	case domain.AlertRoles:
+		if len(rule.RoleIDs) == 0 {
+			return AlertRuleView{}, invalid("choose at least one role")
+		}
+		if s.roles == nil {
+			return AlertRuleView{}, invalid("roles cannot be chosen here")
+		}
+		ok, err := s.roles.RolesExist(ctx, rule.RoleIDs)
+		if err != nil {
+			return AlertRuleView{}, err
+		}
+		if !ok {
+			return AlertRuleView{}, invalid("one of the roles chosen does not exist")
+		}
+		rule.UserIDs = nil
+	case domain.AlertSelected:
+		rule.RoleIDs = nil
 		if len(rule.UserIDs) == 0 {
 			return AlertRuleView{}, invalid("choose at least one person")
 		}
@@ -763,11 +835,11 @@ func (s *RegistryService) SaveAlertRule(ctx context.Context, actor domain.Actor,
 		}
 		for _, id := range rule.UserIDs {
 			if !ok[id] {
-				return AlertRuleView{}, invalid("everyone chosen has to be Coloplus staff assigned to this site")
+				return AlertRuleView{}, invalid("everyone chosen has to be someone who can see this site")
 			}
 		}
-	} else {
-		rule.UserIDs = nil
+	default:
+		rule.UserIDs, rule.RoleIDs = nil, nil
 	}
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := s.repo.SaveAlertRule(ctx, rule, actor.UserID, s.clock.Now()); err != nil {
@@ -775,7 +847,7 @@ func (s *RegistryService) SaveAlertRule(ctx context.Context, actor domain.Actor,
 		}
 		return s.audit.RecordInTx(ctx, domain.AuditEvent{
 			ActorID: actor.UserID, Action: "alerts.configured", EntityType: "site", EntityID: siteID,
-			Metadata: map[string]any{"kind": string(rule.Kind), "mode": string(rule.Mode), "people": len(rule.UserIDs)},
+			Metadata: map[string]any{"kind": string(rule.Kind), "mode": string(rule.Mode), "people": len(rule.UserIDs), "roles": rule.RoleIDs},
 		})
 	})
 	if err != nil {
@@ -786,7 +858,7 @@ func (s *RegistryService) SaveAlertRule(ctx context.Context, actor domain.Actor,
 		return AlertRuleView{}, err
 	}
 	candidates, err := s.operators(ctx, siteID)
-	return AlertRuleView{Rule: rule, Resolved: resolved, Candidates: candidates}, err
+	return AlertRuleView{Rule: rule, Resolved: resolved, Candidates: candidates, RoleChoices: s.roleChoices(ctx)}, err
 }
 
 // OperationsView is a site's operating values.

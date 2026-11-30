@@ -124,8 +124,8 @@ func TestRegistryReports_DaysCloseThemselvesAndLateChangesReviseVisibly(t *testi
 	if second["carried_over_from"] != dayOf(before) || second["continues_next_day"] != true || second["revision"] != 1.0 || second["revised_at"] != nil {
 		t.Fatalf("yesterday for the customer = %v", second)
 	}
-	if strings.Contains(w.expect(w.call("GET", "/api/v1/sites/"+w.site+"/registry?from="+dayOf(before)+"&to="+dayOf(yesterday), nil, w.customer), 200).Raw, "Rectifier") {
-		t.Fatal("the customer must not see the fault")
+	if !strings.Contains(w.expect(w.call("GET", "/api/v1/sites/"+w.site+"/registry?from="+dayOf(before)+"&to="+dayOf(yesterday), nil, w.customer), 200).Raw, "Rectifier") {
+		t.Fatal("the customer sees the fault like everyone (DECISIONS 087)")
 	}
 
 	// The customer's copy of the report itself carries status only: no generator

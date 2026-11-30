@@ -109,9 +109,15 @@ type RegistryRecordResponse struct {
 type RegistryFiguresDTO struct {
 	DowntimeMinutes int `json:"downtime_minutes"`
 	Outages         int `json:"outages"`
-	// MttrMinutes is the downtime of outages restored in the window divided by
-	// their number; null while none has been restored.
-	MttrMinutes         *float64 `json:"mttr_minutes"`
+	// MttrMinutes is the mean whole duration (DOWN entry to UP entry) of the
+	// outages restored in the window; null while none has been. An outage still
+	// down is not restored and is left out of it, so one restored outage makes
+	// MTTR equal to that outage's own time down.
+	MttrMinutes *float64 `json:"mttr_minutes"`
+	// RestoredOutages were restored in the window; OpenOutages were still down
+	// at its end. They add up to outages.
+	RestoredOutages     int      `json:"restored_outages"`
+	OpenOutages         int      `json:"open_outages"`
 	AvailabilityPercent *float64 `json:"availability_percent"`
 	// AssumedMinutes is up time nobody entered, shown as assumed, never confirmed.
 	AssumedMinutes int `json:"assumed_minutes"`
@@ -213,12 +219,16 @@ type RegistryReportDTO struct {
 // RegistryDayDTO is one local day of a site's record.
 type RegistryDayDTO struct {
 	Date string `json:"date" example:"2026-11-26"`
-	// Basis is live (staff, and today for everyone), approved (a customer's past
-	// day with an approved report), closing (a customer's past registry day the
-	// system has not closed yet: nothing is shown for it, never UP) or
-	// awaiting_approval (a customer's past day typed by hand that has no
-	// approved report yet).
-	Basis    string               `json:"basis" example:"live"`
+	// Basis is live (today), approved (a closed day, or an earlier day typed by
+	// hand with an approved report), closing (a registry day the system has not
+	// closed yet) or awaiting_approval (a day before the site joined the registry
+	// that has no approved report: no figures). The figures are the same for
+	// every role.
+	Basis string `json:"basis" example:"live"`
+	// Live is true for today, which is still going. Partial is true for a day
+	// whose figures cover only part of it (today, up to the current minute).
+	Live     bool                 `json:"live"`
+	Partial  bool                 `json:"partial"`
 	Segments []RegistrySegmentDTO `json:"segments"`
 	Hours    []RegistryHourDTO    `json:"hours"`
 	Totals   *RegistryFiguresDTO  `json:"totals"`
@@ -290,25 +300,40 @@ type SiteOperationsDTO struct {
 type AlertPersonDTO struct {
 	ID   string `json:"id"`
 	Name string `json:"name" names:"ID:user"`
+	// Role is the person's role id, so a list can say who is staff and who is the customer.
+	Role string `json:"role"`
 }
 
 // AlertRuleDTO says who is told about one kind of alert at a site.
 type AlertRuleDTO struct {
 	Kind string `json:"kind" example:"site_down"`
-	// Mode is supervisors, supervisors_and_reporters or selected.
-	Mode     string           `json:"mode" example:"supervisors"`
-	UserIDs  []string         `json:"user_ids"`
+	// Mode is supervisors, supervisors_and_reporters, selected or roles.
+	Mode    string   `json:"mode" example:"supervisors"`
+	UserIDs []string `json:"user_ids"`
+	// RoleIDs are the roles told when mode is roles: everyone holding one who
+	// can see the site.
+	RoleIDs  []string         `json:"role_ids"`
 	Resolved []AlertPersonDTO `json:"resolved"`
-	// Candidates are the Coloplus staff who can be picked by name at this site.
+	// Candidates are the people who can see this site and can be picked by name.
 	Candidates []AlertPersonDTO `json:"candidates"`
+	// RoleChoices are the roles that can be chosen for mode roles.
+	RoleChoices []AlertRoleDTO `json:"role_choices"`
 	// IsDefault is true when nobody has configured this site and kind yet.
 	IsDefault bool `json:"is_default"`
 }
 
-// AlertRuleRequest sets who is told. user_ids is used with mode selected.
+// AlertRoleDTO is a role that can be chosen for an alert.
+type AlertRoleDTO struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// AlertRuleRequest sets who is told. user_ids is used with mode selected and
+// role_ids with mode roles.
 type AlertRuleRequest struct {
 	Mode    string   `json:"mode"`
 	UserIDs []string `json:"user_ids"`
+	RoleIDs []string `json:"role_ids"`
 }
 
 // ApprovalItemDTO is one second-person decision waiting for the person. It is
@@ -364,6 +389,14 @@ type RegistryRangeDayDTO struct {
 	// counted on every day it touches.
 	DowntimeMinutes int `json:"downtime_minutes"`
 	Outages         int `json:"outages"`
+	// RestoredOutages were restored inside the day; OpenOutages were still down at
+	// its end (for today, still down now). They add up to outages.
+	RestoredOutages int `json:"restored_outages"`
+	OpenOutages     int `json:"open_outages"`
+	// Live is true for today, which is still going; Partial for a day whose
+	// figures cover only part of it (today, up to the current minute).
+	Live    bool `json:"live"`
+	Partial bool `json:"partial"`
 	// AvailabilityPercent is the share of the counted site-minutes the sites were
 	// not down; null when nothing is counted.
 	AvailabilityPercent *float64 `json:"availability_percent"`
@@ -374,7 +407,7 @@ type RegistryRangeDayDTO struct {
 	ClosedSites      int `json:"closed_sites"`
 	ClosingSites     int `json:"closing_sites"`
 	CarriedOverSites int `json:"carried_over_sites"`
-	// GeneratorHours is for Coloplus staff only.
+	// GeneratorHours is sent to whoever holds registry.detail.
 	GeneratorHours *float64 `json:"generator_hours,omitempty"`
 }
 
@@ -382,11 +415,17 @@ type RegistryRangeDayDTO struct {
 type RegistryRangeTotalsDTO struct {
 	AvailabilityPercent *float64 `json:"availability_percent"`
 	DowntimeMinutes     int      `json:"downtime_minutes"`
-	// Outages counts each outage once; MttrMinutes is the mean whole duration of
-	// the outages restored inside the range, null when none was.
-	Outages        int      `json:"outages"`
-	MttrMinutes    *float64 `json:"mttr_minutes"`
-	AssumedMinutes int      `json:"assumed_minutes"`
+	// Outages counts each outage that touches the range once. RestoredOutages
+	// were restored inside the range, OpenOutages were not (still down at its end,
+	// or restored after it); they add up to outages. MttrMinutes is the mean whole
+	// duration (DOWN entry to UP entry) of the restored ones, null when none was;
+	// an open outage is left out of it. With one restored outage, MTTR equals
+	// that outage's own time down.
+	Outages         int      `json:"outages"`
+	RestoredOutages int      `json:"restored_outages"`
+	OpenOutages     int      `json:"open_outages"`
+	MttrMinutes     *float64 `json:"mttr_minutes"`
+	AssumedMinutes  int      `json:"assumed_minutes"`
 	// Sites on the registry at some point in the range, Days in it and SiteDays
 	// the site-days counted.
 	Sites    int `json:"sites"`
@@ -405,7 +444,7 @@ type RegistryRangeSiteDTO struct {
 	SiteDays            int      `json:"site_days"`
 }
 
-// RegistryRangeSummaryResponse is the registry summary for a range of finished days.
+// RegistryRangeSummaryResponse is the registry summary for a range of days, today included.
 type RegistryRangeSummaryResponse struct {
 	From string `json:"from" example:"2026-11-01"`
 	To   string `json:"to" example:"2026-11-29"`

@@ -6,12 +6,11 @@ import (
 	"time"
 )
 
-// The range summary behind the Past reports view adds the registry's finished
-// days up across sites. Staff read the registry's own figures, which match a
-// site's day view; a customer only counts days with an approved report, so a
-// day that has not closed adds no figures and says so; a region with no sites
-// is a gap and not a zero; dates and scope are checked. The outage list's total
-// is the whole count and takes a region, and the report list takes a source.
+// The range summary behind the Past reports view adds the registry's days up
+// across sites. Everyone reads the registry's own figures, which match a site's
+// day view (a customer too, DECISIONS 087); a region with no sites is a gap and
+// not a zero; dates and scope are checked. The outage list's total is the whole
+// count and takes a region, and the report list takes a source.
 func TestRegistrySummary_StaffCustomerScopeAndFilters(t *testing.T) {
 	w := newWorkflow(t)
 	ctx := context.Background()
@@ -53,11 +52,11 @@ func TestRegistrySummary_StaffCustomerScopeAndFilters(t *testing.T) {
 		return nil
 	}
 
-	// Before the day closes a customer's figures are empty and say why, while
-	// staff already read the registry. The day before the site started on the
-	// registry is a gap: no site counted, no availability, never zero.
+	// Everyone reads the same figures, before the day closes too (DECISIONS 087).
+	// The day before the site started on the registry is a gap: no site counted,
+	// no availability, never zero.
 	cust := summary(w.customer, query, 200)
-	if d := day(cust, dayOf(yesterday)); d["sites"] != 1.0 || d["closing_sites"] != 1.0 || d["closed_sites"] != 0.0 || d["downtime_minutes"] != 0.0 || d["availability_percent"] != nil {
+	if d := day(cust, dayOf(yesterday)); d["sites"] != 1.0 || d["closing_sites"] != 1.0 || d["closed_sites"] != 0.0 || d["downtime_minutes"] != 180.0 || d["availability_percent"] == nil {
 		t.Fatalf("customer before the close = %v", d)
 	}
 	if d := day(cust, dayOf(before)); d["sites"] != 0.0 || d["availability_percent"] != nil {
@@ -83,8 +82,7 @@ func TestRegistrySummary_StaffCustomerScopeAndFilters(t *testing.T) {
 		t.Fatalf("top sites = %s", staff.Raw)
 	}
 
-	// Once the day has closed the customer's figures come from the approved
-	// report and equal the staff's, with no generator figure.
+	// Once the day has closed the customer's figures are the same.
 	if _, err := w.reports.CloseRegistryDays(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -93,8 +91,8 @@ func TestRegistrySummary_StaffCustomerScopeAndFilters(t *testing.T) {
 	if cd["closed_sites"] != 1.0 || cd["closing_sites"] != 0.0 || cd["downtime_minutes"] != 180.0 {
 		t.Fatalf("customer after the close = %v", cd)
 	}
-	if _, has := cd["generator_hours"]; has {
-		t.Fatalf("a customer must not get generator hours: %v", cd)
+	if cd["generator_hours"] != 2.0 {
+		t.Fatalf("a customer holding registry.detail gets the generator hours too: %v", cd)
 	}
 
 	// A region with no site is a gap; the site's own region finds it.
@@ -109,8 +107,8 @@ func TestRegistrySummary_StaffCustomerScopeAndFilters(t *testing.T) {
 	other := w.newSite(w.admin)
 	summary(w.customer, "site_id="+other+"&from="+dayOf(before)+"&to="+dayOf(yesterday), 404)
 	summary(w.supervisor, "from="+dayOf(before), 400)
-	summary(w.supervisor, "from="+dayOf(before)+"&to="+time.Now().In(w.loc).Format("2006-01-02"), 400) // today is not finished
-	summary(w.supervisor, "from="+dayOf(yesterday.AddDate(0, 0, -92))+"&to="+dayOf(yesterday), 400)    // 93 days
+	summary(w.supervisor, "from="+dayOf(before)+"&to="+time.Now().In(w.loc).AddDate(0, 0, 1).Format("2006-01-02"), 400) // tomorrow has not happened
+	summary(w.supervisor, "from="+dayOf(yesterday.AddDate(0, 0, -92))+"&to="+dayOf(yesterday), 400)                     // 93 days
 	summary(w.supervisor, query+"&limit=0", 400)
 	summary(w.supervisor, query+"&limit=51", 400)
 	w.expect(w.call("GET", "/api/v1/registry/summary?"+query, nil, w.reporter), 200)
@@ -147,4 +145,55 @@ func TestRegistrySummary_StaffCustomerScopeAndFilters(t *testing.T) {
 	long := "/api/v1/sites/" + w.site + "/registry?to=" + dayOf(yesterday) + "&from="
 	w.expect(w.call("GET", long+dayOf(yesterday.AddDate(0, 0, -91)), nil, w.supervisor), 200)
 	w.expect(w.call("GET", long+dayOf(yesterday.AddDate(0, 0, -92)), nil, w.supervisor), 400)
+}
+
+// Today is part of the summary, as a day still going. An outage restored today is
+// counted with its whole duration in the MTTR; one still down is an open outage:
+// counted, with its downtime so far, but not restored and not in the MTTR. Staff
+// and customer read the same figures.
+func TestRegistrySummary_TodayIsLiveAndOpenOutagesAreNotRestored(t *testing.T) {
+	w := newWorkflow(t)
+	today := time.Now().In(w.loc)
+	yesterday := today.AddDate(0, 0, -1).Format("2006-01-02")
+	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{"registry_started_on": yesterday}, w.supervisor), 200)
+	events := "/api/v1/sites/" + w.site + "/registry/events"
+	ago := func(d time.Duration) string { return time.Now().Add(-d).UTC().Format(time.RFC3339) }
+	record := func(value string, d time.Duration) {
+		body := map[string]any{"track": "status", "value": value, "occurred_at": ago(d)}
+		if value == "down" {
+			body["reason_code"] = "grid_outage"
+		}
+		w.expect(w.call("POST", events, body, w.reporter), 201)
+	}
+	record("down", 5*time.Hour) // restored after two hours, whole outage 120 minutes
+	record("up", 3*time.Hour)
+	record("down", time.Hour) // still down
+
+	query := "site_id=" + w.site + "&from=" + yesterday + "&to=" + today.Format("2006-01-02")
+	staff := w.expect(w.call("GET", "/api/v1/registry/summary?"+query, nil, w.supervisor), 200)
+	customer := w.expect(w.call("GET", "/api/v1/registry/summary?"+query, nil, w.customer), 200)
+	for name, r := range map[string]reply{"staff": staff, "customer": customer} {
+		totals := r.Body["totals"].(map[string]any)
+		if totals["outages"] != 2.0 || totals["restored_outages"] != 1.0 || totals["open_outages"] != 1.0 || totals["mttr_minutes"] != 120.0 {
+			t.Fatalf("%s totals = %v", name, totals)
+		}
+		if down := totals["downtime_minutes"].(float64); down < 179 || down > 182 {
+			t.Fatalf("%s downtime = %v, want about 180 (two hours restored, one hour still going)", name, down)
+		}
+		days := r.list("days")
+		last := days[len(days)-1].(map[string]any)
+		if last["live"] != true || last["partial"] != true || last["open_outages"] != 1.0 || last["availability_percent"] == nil {
+			t.Fatalf("%s today = %v", name, last)
+		}
+	}
+	if staff.Body["totals"].(map[string]any)["downtime_minutes"] != customer.Body["totals"].(map[string]any)["downtime_minutes"] {
+		t.Fatal("staff and customer read different downtime")
+	}
+	// The site's own day view says the same about today.
+	view := w.expect(w.call("GET", "/api/v1/sites/"+w.site+"/registry?from="+yesterday+"&to="+today.Format("2006-01-02"), nil, w.customer), 200)
+	day := view.list("days")[0].(map[string]any)
+	figures := day["totals"].(map[string]any)
+	if day["live"] != true || day["partial"] != true || figures["open_outages"] != 1.0 || figures["restored_outages"] != 1.0 || figures["mttr_minutes"] != 120.0 {
+		t.Fatalf("today in the day view = %v", day)
+	}
 }

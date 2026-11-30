@@ -24,6 +24,8 @@ export interface PastDayPoint {
   downtimeMinutes: number | null
   /** An outage that began on an earlier day is still running into this one. */
   carriedOver: boolean
+  /** Today: still going, so its figure is live and not final. */
+  inProgress?: boolean
 }
 
 export interface PastReportsChartsProps {
@@ -67,10 +69,12 @@ function DayTooltip({
   unit: 'pct' | 'min'
 }) {
   if (!active || !payload || payload.length === 0 || !label) return null
+  const shown = payload.filter((entry) => entry.value !== null && entry.value !== undefined)
+  const entries = shown.length > 0 ? shown : payload.slice(0, 1)
   return (
     <div className="rounded-lg border border-border bg-surface p-3 text-sm shadow-lg">
       <p className="mb-1.5 font-medium text-text">{tick(label)}</p>
-      {payload.map((entry) => (
+      {entries.map((entry) => (
         <p key={entry.dataKey} className="flex items-center gap-2">
           <span className="font-semibold text-text">
             {entry.value === null || entry.value === undefined
@@ -88,13 +92,22 @@ function DayTooltip({
 
 const AXIS_TICK = { fontSize: 12, fill: 'var(--color-text-muted)' }
 
-// Two charts for a run of finished days: availability a day, and the minutes
-// DOWN a day. The text table under them carries every number, so each chart is
-// a picture of it and says so to screen readers.
+// Two charts for a run of days: availability a day, and the minutes DOWN a day.
+// Today, still going, is drawn apart from the closed days (a hollow dot, a
+// lighter bar) so it is never read as a final figure. The text table under them
+// carries every number, so each chart is a picture of it and says so to screen
+// readers.
 export function PastReportsCharts({ points, stacked = false }: PastReportsChartsProps) {
   const hatchId = `hatch-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const withFigures = points.filter((p) => p.availabilityPct !== null).length
   const interval = Math.max(0, Math.ceil(points.length / 8) - 1)
+  const hasToday = points.some((p) => p.inProgress && p.availabilityPct !== null)
+  // The closed days are one solid line; today is a separate single dot.
+  const data = points.map((p) => ({
+    ...p,
+    availabilityClosed: p.inProgress ? null : p.availabilityPct,
+    availabilityToday: p.inProgress ? p.availabilityPct : null,
+  }))
 
   return (
     <div className={`grid grid-cols-1 gap-4 ${stacked ? '' : 'xl:grid-cols-2'}`}>
@@ -108,7 +121,7 @@ export function PastReportsCharts({ points, stacked = false }: PastReportsCharts
           aria-label={`Line chart of availability for ${points.length} days; ${withFigures} have a figure. The table below lists every day.`}
         >
           <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid horizontal vertical={false} stroke="var(--color-border)" />
               <XAxis
                 dataKey="date"
@@ -128,7 +141,7 @@ export function PastReportsCharts({ points, stacked = false }: PastReportsCharts
               />
               <Tooltip content={<DayTooltip unit="pct" />} />
               <Line
-                dataKey="availabilityPct"
+                dataKey="availabilityClosed"
                 name="Availability"
                 stroke={AVAILABILITY_COLOR}
                 strokeWidth={2}
@@ -136,12 +149,42 @@ export function PastReportsCharts({ points, stacked = false }: PastReportsCharts
                 connectNulls={false}
                 isAnimationActive={false}
               />
+              <Line
+                dataKey="availabilityToday"
+                name="Today, in progress"
+                stroke={AVAILABILITY_COLOR}
+                strokeWidth={0}
+                dot={{
+                  r: 5,
+                  fill: 'var(--color-surface)',
+                  stroke: AVAILABILITY_COLOR,
+                  strokeWidth: 2,
+                }}
+                activeDot={{ r: 6 }}
+                connectNulls={false}
+                isAnimationActive={false}
+              />
             </LineChart>
           </ResponsiveContainer>
         </div>
+        {hasToday && (
+          <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-text-muted">
+            <svg width="14" height="14" aria-hidden="true">
+              <circle
+                cx="7"
+                cy="7"
+                r="5"
+                fill="var(--color-surface)"
+                stroke={AVAILABILITY_COLOR}
+                strokeWidth="2"
+              />
+            </svg>
+            Hollow dot: today, still going. Its figure can change before midnight.
+          </p>
+        )}
         {withFigures < points.length && (
           <p className="mt-2 text-xs text-text-muted">
-            A break in a line is a day with no closed figures. It is not zero.
+            A break in a line is a day with no figures. It is not zero.
           </p>
         )}
       </section>
@@ -178,6 +221,16 @@ export function PastReportsCharts({ points, stacked = false }: PastReportsCharts
             </svg>
             Hatched bar: an outage was carried over from the day before
           </span>
+          {hasToday && (
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-block h-3 w-5 rounded-xs border border-dashed"
+                style={{ backgroundColor: DOWN_COLOR, opacity: 0.45, borderColor: DOWN_COLOR }}
+                aria-hidden="true"
+              />
+              Light bar with a dashed edge: today, still going
+            </span>
+          )}
         </div>
         <div
           role="img"
@@ -218,6 +271,8 @@ export function PastReportsCharts({ points, stacked = false }: PastReportsCharts
                   <Cell
                     key={point.date}
                     fill={point.carriedOver ? `url(#${hatchId})` : DOWN_COLOR}
+                    fillOpacity={point.inProgress ? 0.45 : 1}
+                    strokeDasharray={point.inProgress ? '4 2' : undefined}
                   />
                 ))}
               </Bar>

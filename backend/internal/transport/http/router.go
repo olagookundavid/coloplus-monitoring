@@ -60,6 +60,7 @@ type Deps struct {
 	Dashboard     *services.DashboardService
 	Registry      *services.RegistryService
 	Approvals     *services.ApprovalService
+	Roles         *services.RoleService
 	// Directory names the users and sites a response mentions. Optional.
 	Directory *services.DirectoryService
 }
@@ -93,6 +94,7 @@ type api struct {
 	dashboard     *services.DashboardService
 	registry      *services.RegistryService
 	approvals     *services.ApprovalService
+	roles         *services.RoleService
 	directory     *services.DirectoryService
 }
 
@@ -132,7 +134,7 @@ func NewRouter(d Deps) *gin.Engine {
 
 	h := &api{
 		log: d.Log, cookie: d.Cookie, loc: d.Loc, clock: clock{d.Now},
-		auth: d.Auth, accounts: d.Accounts, notifications: d.Notifications, users: d.Users, sites: d.Sites, reports: d.Reports, incidents: d.Incidents, corrections: d.Corrections, disputes: d.Disputes, tickets: d.Tickets, attachments: d.Attachments, fuel: d.Fuel, alerts: d.Alerts, digest: d.Digest, periods: d.Periods, maintenance: d.Maintenance, audit: d.Audit, acceptance: d.Acceptance, siteOverviews: d.SiteOverviews, exports: d.Exports, dashboard: d.Dashboard, registry: d.Registry, approvals: d.Approvals, directory: d.Directory,
+		auth: d.Auth, accounts: d.Accounts, notifications: d.Notifications, users: d.Users, sites: d.Sites, reports: d.Reports, incidents: d.Incidents, corrections: d.Corrections, disputes: d.Disputes, tickets: d.Tickets, attachments: d.Attachments, fuel: d.Fuel, alerts: d.Alerts, digest: d.Digest, periods: d.Periods, maintenance: d.Maintenance, audit: d.Audit, acceptance: d.Acceptance, siteOverviews: d.SiteOverviews, exports: d.Exports, dashboard: d.Dashboard, registry: d.Registry, approvals: d.Approvals, roles: d.Roles, directory: d.Directory,
 	}
 
 	v1 := r.Group("/api/v1", limitBody(), jsonWrites())
@@ -236,6 +238,9 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.GET("/sites/:id/operations", h.siteOperations)
 	authed.PUT("/sites/:id/operations", h.saveSiteOperations)
 	authed.POST("/registry/close-days", h.closeRegistryDays)
+	authed.GET("/roles", h.listRoles)
+	authed.PUT("/roles/:id/permissions", h.setRolePermissions)
+	authed.PUT("/roles/:id/mfa", h.setRoleMFA)
 	authed.GET("/sites/:id/alert-recipients/:kind", h.alertRule)
 	authed.PUT("/sites/:id/alert-recipients/:kind", h.saveAlertRule)
 	authed.POST("/sites/:id/maintenance", h.requestMaintenance)

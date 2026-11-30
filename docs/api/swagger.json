@@ -3041,7 +3041,7 @@
         },
         "/api/v1/registry/board": {
             "get": {
-                "description": "Every site the person can see: up or down now, since when and why, the incident, generator and grid, and today's figures so far, with the sites that are down first. Staff also get status_basis (entered, or assumed when nobody entered a status today). The customer gets the status, the component and today's figures only: no generator, grid, fuel, voltage or names. Today is live and not yet approved. The assumed and unconfirmed figures in this response are for Coloplus staff only; a customer is never sent them (DECISIONS 085).",
+                "description": "Every site the person can see: up or down now, since when and why (the fault named, never Coloplus's own note), the incident, today's figures so far, with the sites that are down first. Generator and grid, fuel and the last voltage reading come to whoever holds registry.detail (every role by default, the customer's too; fuel also needs fuel.read). Staff also get status_basis and pending entries. Today is live. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).",
                 "produces": [
                     "application/json"
                 ],
@@ -3284,14 +3284,14 @@
         },
         "/api/v1/registry/summary": {
             "get": {
-                "description": "The registry's finished days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day, the totals for the range and the sites with the most downtime. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches; totals.outages counts each outage once (by incident) and mttr_minutes is the mean whole duration of the outages restored inside the range. Coloplus staff read the registry's own figures, the same as a site's day view, and also get generator hours. A customer reads what their day view shows: only days with an approved report count towards the figures (a counted site without one is a closing_site), time the report does not cover is assumed, and they get no generator figures; totals.outages and mttr_minutes still count every outage in the range, as the outage list does. Assumed minutes are up time nobody entered, never confirmed. Finished days only (the last day is yesterday), at most 92 days, sites are read 200 at a time. The assumed and unconfirmed figures in this response are for Coloplus staff only; a customer is never sent them (DECISIONS 085).",
+                "description": "The registry's days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day, the totals for the range and the sites with the most downtime. Today is included as a day still going (live and partial: figures up to the current minute); every role reads the same figures, the same as a site's day view. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches (restored_outages ended inside the day, open_outages were still down at its end); totals.outages counts each outage once (by incident). totals.mttr_minutes is the mean whole duration, DOWN entry to UP entry, of the outages restored inside the range; an outage still down is not restored and is left out of it, so one restored outage makes MTTR equal to that outage's time down. generator_hours needs registry.detail. At most 92 days, sites are read 200 at a time.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "registry"
                 ],
-                "summary": "Registry summary for a range of finished days",
+                "summary": "Registry summary for a range of days, today included",
                 "parameters": [
                     {
                         "type": "string",
@@ -3302,7 +3302,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Last day, 2026-11-29 (not today)",
+                        "description": "Last day, 2026-11-30 (today at the latest)",
                         "name": "to",
                         "in": "query",
                         "required": true
@@ -3331,6 +3331,120 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.RegistryRangeSummaryResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/roles": {
+            "get": {
+                "description": "Every role with how many people hold it, whether it needs two-step sign-in and the permissions it holds, and the catalogue of permissions grouped by area. Only for people who may manage roles (administrators). Locked permissions cannot be moved between roles; required_for names the roles that always keep one.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "roles"
+                ],
+                "summary": "Roles and the permission catalogue",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RolesResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/roles/{id}/mfa": {
+            "put": {
+                "description": "The administrator role always needs it. People already in the role who have not set it up hold no permissions until they do.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "roles"
+                ],
+                "summary": "Require or relax two-step sign-in for a role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Role id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Whether it is required",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RoleMFARequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RoleDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/roles/{id}/permissions": {
+            "put": {
+                "description": "Replaces the permissions the role holds, effective on the next request of everyone in it. The administrator role always keeps users.manage, roles.manage and sites.all; published.read and roles.manage cannot be added to or removed from any role; an unknown permission answers 400. Approvals still need a second person whatever a role holds. Recorded in the audit log with what was added and removed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "roles"
+                ],
+                "summary": "Set what a role may do",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Role id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The full set",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RolePermissionsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RoleDTO"
                         }
                     },
                     "400": {
@@ -3717,7 +3831,7 @@
         },
         "/api/v1/sites/{id}/alert-recipients/{kind}": {
             "get": {
-                "description": "kind is site_down, site_up or fuel_low. mode is supervisors, supervisors_and_reporters or selected (chosen people by name). A site nobody has configured uses the default (is_default true): supervisors for site_down and site_up, supervisors and reporters for fuel_low. resolved lists the people it comes to today.",
+                "description": "kind is site_down, site_up or fuel_low. mode is supervisors, supervisors_and_reporters, selected (chosen people by name, any of them who can see the site, customers included) or roles (everyone holding one of the chosen role_ids who can see the site; role_choices lists them). A site nobody has configured uses the default (is_default true): supervisors for site_down and site_up, supervisors and reporters for fuel_low. resolved lists the people it comes to today.",
                 "produces": [
                     "application/json"
                 ],
@@ -4194,7 +4308,7 @@
         },
         "/api/v1/sites/{id}/registry": {
             "get": {
-                "description": "Each local day, newest first: the status, generator and grid as stretches, the 24 hourly cells, the totals (downtime minutes, outages, MTTR, availability, assumed minutes) and the day's report. Staff also get the list of changes with who made each, when it happened and when it was entered. A customer sees today live and earlier days only from approved reports; a day without one reads awaiting_approval and shows nothing. Default is the last 7 days; at most 62. The assumed and unconfirmed figures in this response are for Coloplus staff only; a customer is never sent them (DECISIONS 085).",
+                "description": "Each local day, newest first: the status as stretches (generator and grid too, for whoever holds registry.detail), the 24 hourly cells (with volts for registry.detail), the totals (downtime minutes, outages, restored_outages, open_outages, MTTR, availability) and the day's report. Every role reads the same figures, drawn from the registry's entries, today included and live (live and partial true). A day before the site joined the registry has no entries: it is what its approved report says, or awaiting_approval with no figures. Staff also get the list of changes with who made each, when it happened and when it was entered. Default is the last 7 days; at most 92. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).",
                 "produces": [
                     "application/json"
                 ],
@@ -5050,6 +5164,21 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "role": {
+                    "description": "Role is the person's role id, so a list can say who is staff and who is the customer.",
+                    "type": "string"
+                }
+            }
+        },
+        "dto.AlertRoleDTO": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         },
@@ -5057,7 +5186,7 @@
             "type": "object",
             "properties": {
                 "candidates": {
-                    "description": "Candidates are the Coloplus staff who can be picked by name at this site.",
+                    "description": "Candidates are the people who can see this site and can be picked by name.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/dto.AlertPersonDTO"
@@ -5072,7 +5201,7 @@
                     "example": "site_down"
                 },
                 "mode": {
-                    "description": "Mode is supervisors, supervisors_and_reporters or selected.",
+                    "description": "Mode is supervisors, supervisors_and_reporters, selected or roles.",
                     "type": "string",
                     "example": "supervisors"
                 },
@@ -5080,6 +5209,20 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/dto.AlertPersonDTO"
+                    }
+                },
+                "role_choices": {
+                    "description": "RoleChoices are the roles that can be chosen for mode roles.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AlertRoleDTO"
+                    }
+                },
+                "role_ids": {
+                    "description": "RoleIDs are the roles told when mode is roles: everyone holding one who\ncan see the site.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
                     }
                 },
                 "user_ids": {
@@ -5095,6 +5238,12 @@
             "properties": {
                 "mode": {
                     "type": "string"
+                },
+                "role_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "user_ids": {
                     "type": "array",
@@ -7126,6 +7275,34 @@
                 }
             }
         },
+        "dto.PermissionDTO": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "group": {
+                    "description": "Group is the area it belongs to, for laying the list out.",
+                    "type": "string",
+                    "example": "Sites"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "sites.manage"
+                },
+                "locked": {
+                    "description": "Locked permissions cannot be added to or removed from any role.",
+                    "type": "boolean"
+                },
+                "required_for": {
+                    "description": "RequiredFor lists the roles that always keep it.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "dto.PingResponse": {
             "type": "object",
             "properties": {
@@ -7457,7 +7634,7 @@
             "type": "object",
             "properties": {
                 "basis": {
-                    "description": "Basis is live (staff, and today for everyone), approved (a customer's past\nday with an approved report), closing (a customer's past registry day the\nsystem has not closed yet: nothing is shown for it, never UP) or\nawaiting_approval (a customer's past day typed by hand that has no\napproved report yet).",
+                    "description": "Basis is live (today), approved (a closed day, or an earlier day typed by\nhand with an approved report), closing (a registry day the system has not\nclosed yet) or awaiting_approval (a day before the site joined the registry\nthat has no approved report: no figures). The figures are the same for\nevery role.",
                     "type": "string",
                     "example": "live"
                 },
@@ -7482,6 +7659,13 @@
                     "items": {
                         "$ref": "#/definitions/dto.RegistryHourDTO"
                     }
+                },
+                "live": {
+                    "description": "Live is true for today, which is still going. Partial is true for a day\nwhose figures cover only part of it (today, up to the current minute).",
+                    "type": "boolean"
+                },
+                "partial": {
+                    "type": "boolean"
                 },
                 "report": {
                     "$ref": "#/definitions/dto.RegistryReportDTO"
@@ -7624,10 +7808,17 @@
                     "type": "integer"
                 },
                 "mttr_minutes": {
-                    "description": "MttrMinutes is the downtime of outages restored in the window divided by\ntheir number; null while none has been restored.",
+                    "description": "MttrMinutes is the mean whole duration (DOWN entry to UP entry) of the\noutages restored in the window; null while none has been. An outage still\ndown is not restored and is left out of it, so one restored outage makes\nMTTR equal to that outage's own time down.",
                     "type": "number"
                 },
+                "open_outages": {
+                    "type": "integer"
+                },
                 "outages": {
+                    "type": "integer"
+                },
+                "restored_outages": {
+                    "description": "RestoredOutages were restored in the window; OpenOutages were still down\nat its end. They add up to outages.",
                     "type": "integer"
                 }
             }
@@ -7779,10 +7970,24 @@
                     "type": "integer"
                 },
                 "generator_hours": {
-                    "description": "GeneratorHours is for Coloplus staff only.",
+                    "description": "GeneratorHours is sent to whoever holds registry.detail.",
                     "type": "number"
                 },
+                "live": {
+                    "description": "Live is true for today, which is still going; Partial for a day whose\nfigures cover only part of it (today, up to the current minute).",
+                    "type": "boolean"
+                },
+                "open_outages": {
+                    "type": "integer"
+                },
                 "outages": {
+                    "type": "integer"
+                },
+                "partial": {
+                    "type": "boolean"
+                },
+                "restored_outages": {
+                    "description": "RestoredOutages were restored inside the day; OpenOutages were still down at\nits end (for today, still down now). They add up to outages.",
                     "type": "integer"
                 },
                 "sites": {
@@ -7871,8 +8076,14 @@
                 "mttr_minutes": {
                     "type": "number"
                 },
+                "open_outages": {
+                    "type": "integer"
+                },
                 "outages": {
-                    "description": "Outages counts each outage once; MttrMinutes is the mean whole duration of\nthe outages restored inside the range, null when none was.",
+                    "description": "Outages counts each outage that touches the range once. RestoredOutages\nwere restored inside the range, OpenOutages were not (still down at its end,\nor restored after it); they add up to outages. MttrMinutes is the mean whole\nduration (DOWN entry to UP entry) of the restored ones, null when none was;\nan open outage is left out of it. With one restored outage, MTTR equals\nthat outage's own time down.",
+                    "type": "integer"
+                },
+                "restored_outages": {
                     "type": "integer"
                 },
                 "site_days": {
@@ -8313,6 +8524,68 @@
             "properties": {
                 "comment": {
                     "type": "string"
+                }
+            }
+        },
+        "dto.RoleDTO": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "supervisor"
+                },
+                "mfa_required": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Operations supervisor"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "user_count": {
+                    "description": "UserCount is the active people holding the role.",
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.RoleMFARequest": {
+            "type": "object",
+            "properties": {
+                "required": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "dto.RolePermissionsRequest": {
+            "type": "object",
+            "properties": {
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "dto.RolesResponse": {
+            "type": "object",
+            "properties": {
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PermissionDTO"
+                    }
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RoleDTO"
+                    }
                 }
             }
         },

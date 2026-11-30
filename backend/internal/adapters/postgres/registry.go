@@ -263,7 +263,22 @@ func (r *RegistryRepository) AlertRule(ctx context.Context, siteID string, kind 
 		}
 		rule.UserIDs = append(rule.UserIDs, id)
 	}
-	return rule, true, rows.Err()
+	if err := rows.Err(); err != nil {
+		return rule, false, err
+	}
+	roleRows, err := r.db.q(ctx).Query(ctx, `SELECT role_id FROM site_alert_rule_roles WHERE site_id = $1 AND kind = $2 ORDER BY role_id`, siteID, string(kind))
+	if err != nil {
+		return rule, false, mapErr(err, "")
+	}
+	defer roleRows.Close()
+	for roleRows.Next() {
+		var id string
+		if err := roleRows.Scan(&id); err != nil {
+			return rule, false, err
+		}
+		rule.RoleIDs = append(rule.RoleIDs, id)
+	}
+	return rule, true, roleRows.Err()
 }
 
 func (r *RegistryRepository) SaveAlertRule(ctx context.Context, rule domain.AlertRule, by string, at time.Time) error {
@@ -276,6 +291,19 @@ func (r *RegistryRepository) SaveAlertRule(ctx context.Context, rule domain.Aler
 	}
 	if _, err := q.Exec(ctx, `DELETE FROM site_alert_rule_users WHERE site_id = $1 AND kind = $2`, rule.SiteID, string(rule.Kind)); err != nil {
 		return mapErr(err, "")
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM site_alert_rule_roles WHERE site_id = $1 AND kind = $2`, rule.SiteID, string(rule.Kind)); err != nil {
+		return mapErr(err, "")
+	}
+	if rule.Mode == domain.AlertRoles {
+		for _, id := range rule.RoleIDs {
+			if _, err := q.Exec(ctx,
+				`INSERT INTO site_alert_rule_roles (site_id, kind, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+				rule.SiteID, string(rule.Kind), id); err != nil {
+				return mapErr(err, "")
+			}
+		}
+		return nil
 	}
 	if rule.Mode != domain.AlertSelected {
 		return nil

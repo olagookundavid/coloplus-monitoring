@@ -42,16 +42,27 @@ import {
   formatMinutesTotal,
   formatPercent,
   generatorMinutesOnDay,
-  meanRestoreMinutes,
+  isInProgress,
   resolveRange,
+  restoreFigures,
   voltageStats,
+  weightedAvailability,
   shiftDate,
   toast,
   watToday,
   type RangePreset,
 } from '../../utils'
 import { SkeletonChartRow, SkeletonStatCards } from '../skeletons'
-import { AlertBanner, Button, DataTable, Field, Input, Select, type Column } from '../ui'
+import {
+  AlertBanner,
+  Button,
+  DataTable,
+  Field,
+  Input,
+  Select,
+  StatusBadge,
+  type Column,
+} from '../ui'
 import { PastReportsCharts, type PastDayPoint } from './PastReportsCharts'
 import { RegistryDayBadges } from './RegistryDayBadges'
 import { RegistryHeatGrid } from './RegistryHeatGrid'
@@ -65,9 +76,9 @@ export interface PastReportsProps {
   siteName?: string
   /** The sites the person can see, for the picker on the portfolio view. */
   sites: RegistryBoardSite[]
-  /** True when the response carries the staff-only fields (generator hours,
-      the fault behind each outage). A customer sees status and component only. */
-  staffView: boolean
+  /** True when the person holds registry.detail: generator hours, voltage and
+      the fault behind each outage are shown to them. */
+  canSeeDetail: boolean
   /** A customer's dispute or question about a day. */
   onRequest?: RequestHandler
   /** Opens one site on the registry: on a day, or on its Past reports tab. */
@@ -179,25 +190,48 @@ function DayRequestCell({
   )
 }
 
-// The Past reports box: a run of finished days for one site or for all of them,
-// as figures, two charts, an hour-by-hour grid and a table. Days close by
-// themselves at midnight, so nothing here is drafted or approved by a person;
-// a day with no closed figures is a gap, never a zero.
+interface RestoreCounts {
+  restored: number
+  open: number
+}
+
+// What the mean-time-to-restore card says it is: an average over the outages
+// that have been restored, which is why one restored outage equals its own time.
+function mttrCaption(restore: RestoreCounts | null, minutes: number | null): string {
+  if (restore === null) {
+    return 'Average time to restore the outages that have been restored; open outages are not counted yet'
+  }
+  const openNote =
+    restore.open > 0
+      ? ` ${restore.open} ${restore.open === 1 ? 'outage is' : 'outages are'} still open and not counted until restored.`
+      : ''
+  if (restore.restored === 0 || minutes === null) {
+    return `No outage has been restored in this period yet.${openNote}`
+  }
+  if (restore.restored === 1) {
+    return `Only 1 outage has been restored, so this is that outage's own time to restore.${openNote}`
+  }
+  return `Average time to restore the ${restore.restored} outages that have been restored.${openNote}`
+}
+
+// The Past reports box: a run of days for one site or for all of them, as
+// figures, two charts, an hour-by-hour grid and a table. Today is included as a
+// day still going and is marked so everywhere. Days close by themselves at
+// midnight, so nothing here is drafted or approved by a person; a day with no
+// figures is a gap, never a zero.
 export function PastReports({
   siteId,
   siteName,
   sites,
-  staffView,
+  canSeeDetail,
   onRequest,
   onOpenSite,
   nowMs,
 }: PastReportsProps) {
   const permissions = usePermissions()
   const today = watToday(new Date(nowMs))
-  const yesterday = shiftDate(today, -1)
-
   const [preset, setPreset] = useState<RangePreset>('last7')
-  const [custom, setCustom] = useState({ from: shiftDate(yesterday, -6), to: yesterday })
+  const [custom, setCustom] = useState({ from: shiftDate(today, -6), to: today })
   const [pickedSite, setPickedSite] = useState('')
   const [region, setRegion] = useState('')
 
@@ -208,6 +242,9 @@ export function PastReports({
   const from = range?.from ?? ''
   const to = range?.to ?? ''
   const hasRange = range !== null
+  // A range that ends today keeps moving, so it is asked for again each minute.
+  const includesToday = hasRange && to >= today
+  const refreshMs = includesToday ? REUSE_MS : undefined
 
   const activeSiteId = siteId ?? (pickedSite || undefined)
   const activeSite = sites.find((site) => site.siteId === activeSiteId)
@@ -217,24 +254,26 @@ export function PastReports({
   const registryQuery = useSiteRegistry(activeSiteId, from, to, {
     poll: false,
     enabled: hasRange,
+    refreshMs,
   })
   // All sites: one registry summary for the whole run of days, and one more for
   // the chosen region, so no site is ever asked for on its own.
   const portfolioOn = hasRange && !single
   const summaryAllQuery = useRegistrySummary(
     { from, to, limit: TOP_SITES_LIMIT },
-    { enabled: portfolioOn, staleTime: REUSE_MS }
+    { enabled: portfolioOn, staleTime: REUSE_MS, refreshMs }
   )
   const summaryRegionQuery = useRegistrySummary(
     { from, to, region, limit: TOP_SITES_LIMIT },
-    { enabled: portfolioOn && Boolean(region), staleTime: REUSE_MS }
+    { enabled: portfolioOn && Boolean(region), staleTime: REUSE_MS, refreshMs }
   )
   const summaryQuery = region ? summaryRegionQuery : summaryAllQuery
   const summary = summaryQuery.data
   // One site: its own outages, for the count, the mean time to restore and the causes.
   const outagesQuery = useRegistryOutages(
     { from, to, siteId: activeSiteId, limit: 200 },
-    hasRange && single
+    hasRange && single,
+    refreshMs
   )
 
   // A customer's own open disputes and questions for the one site on screen.
@@ -268,6 +307,7 @@ export function PastReports({
       .map((date) => ({ date, day: byDate.get(date) }))
   }, [range, single, registryQuery.data])
 
+  // Every day that has figures: the closed days and today, which is live.
   const closedDays = rows.flatMap((row) => (row.day?.totals ? [row.day] : []))
 
   const points = useMemo<PastDayPoint[]>(() => {
@@ -277,6 +317,7 @@ export function PastReports({
         availabilityPct: day?.totals?.availabilityPercent ?? null,
         downtimeMinutes: day?.totals ? day.totals.downtimeMinutes : null,
         carriedOver: Boolean(day?.carriedOverFrom),
+        inProgress: isInProgress(date, today),
       }))
     }
     return (summary?.days ?? []).map((day) => ({
@@ -285,8 +326,9 @@ export function PastReports({
       // A day with no closed site has no figure, not zero minutes.
       downtimeMinutes: day.availabilityPercent === null ? null : day.downtimeMinutes,
       carriedOver: day.carriedOverSites > 0,
+      inProgress: day.partial === true || isInProgress(day.date, today),
     }))
-  }, [single, rows, summary])
+  }, [single, rows, summary, today])
 
   const loading = single ? registryQuery.isLoading : summaryQuery.isLoading
   const failed = single ? registryQuery.isError : summaryQuery.isError
@@ -305,25 +347,30 @@ export function PastReports({
   const downtimeTotal = single
     ? closedDays.reduce((sum, d) => sum + (d.totals?.downtimeMinutes ?? 0), 0)
     : (totals?.downtimeMinutes ?? null)
-  const availabilityFigures = closedDays
-    .map((d) => d.totals?.availabilityPercent)
-    .filter((v): v is number => v !== null && v !== undefined)
+  // One site: each day weighted by the minutes it covers, today only so far.
   const availability = single
-    ? availabilityFigures.length > 0
-      ? availabilityFigures.reduce((a, b) => a + b, 0) / availabilityFigures.length
-      : null
+    ? weightedAvailability(closedDays, today, nowMs)
     : (totals?.availabilityPercent ?? null)
   const outageCount = single
     ? (outagesQuery.data?.total ?? closedDays.reduce((sum, d) => sum + (d.totals?.outages ?? 0), 0))
     : (totals?.outages ?? null)
-  const restoreMinutes = single
-    ? outageListComplete
-      ? meanRestoreMinutes(outages)
+  // The outages that have ended and those still going, for the count and for
+  // the mean time to restore. One site reads them from its own outage list,
+  // which must be complete; all sites read them from the summary.
+  const singleRestore = single && outageListComplete ? restoreFigures(outages) : null
+  const restore: RestoreCounts | null = single
+    ? singleRestore
+    : totals?.restoredOutages !== undefined
+      ? { restored: totals.restoredOutages, open: totals.openOutages ?? 0 }
       : null
+  const restoreMinutes = single
+    ? (singleRestore?.meanMinutes ?? null)
     : (totals?.mttrMinutes ?? null)
   const stillClosing = single
     ? 0
-    : (summary?.days ?? []).reduce((sum, d) => sum + d.closingSites, 0)
+    : (summary?.days ?? [])
+        .filter((d) => !(d.partial === true || isInProgress(d.date, today)))
+        .reduce((sum, d) => sum + d.closingSites, 0)
   const summaryGeneratorHours = single
     ? null
     : (summary?.days ?? []).some((d) => d.generatorHours !== undefined)
@@ -333,17 +380,20 @@ export function PastReports({
   const [showAllTop, setShowAllTop] = useState(false)
   const topShown = showAllTop ? topSites : topSites.slice(0, TOP_SITES_SHOWN)
   const topMax = Math.max(1, ...topSites.map((site) => site.downtimeMinutes))
-  // Voltage is for Coloplus staff only: never a customer, whatever the response
-  // holds. The chart explains an empty site itself; the column needs readings.
-  const showVoltageChart = single && staffView && !permissions.can('published.read')
+  // Voltage, generator hours and the fault behind an outage are shown to anyone
+  // who holds registry.detail (everyone does by default). The chart explains an
+  // empty site itself; the column needs readings.
+  const showVoltageChart = single && canSeeDetail
   const showVoltage =
-    showVoltageChart && closedDays.some((d) => d.hours.some((h) => h.simulated === true))
-  const causes = useMemo(() => causeBreakdown(outages, staffView), [outages, staffView])
+    showVoltageChart &&
+    closedDays.some((d) => d.hours.some((h) => h.volts !== undefined && h.volts !== null))
+  const causes = useMemo(() => causeBreakdown(outages), [outages])
   const generatorTotal = single
     ? closedDays.reduce((sum, d) => sum + (generatorMinutesOnDay(d) ?? 0), 0)
     : null
   const showGenerator =
-    staffView && single && closedDays.some((d) => generatorMinutesOnDay(d) !== null)
+    canSeeDetail && single && closedDays.some((d) => generatorMinutesOnDay(d) !== null)
+  const restoreCaption = mttrCaption(restore, restoreMinutes)
 
   async function download() {
     if (!range) return
@@ -366,13 +416,16 @@ export function PastReports({
       accessor: (row) => row.date,
       sortable: true,
       cell: (row) => (
-        <button
-          type="button"
-          onClick={() => onOpenSite(activeSiteId as string, { day: row.date })}
-          className="min-h-11 cursor-pointer text-left font-medium text-primary-700 underline"
-        >
-          {formatDayHeading(row.date)}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenSite(activeSiteId as string, { day: row.date })}
+            className="min-h-11 cursor-pointer text-left font-medium text-primary-700 underline"
+          >
+            {formatDayHeading(row.date)}
+          </button>
+          {isInProgress(row.date, today) && <StatusBadge label="Today, in progress" tone="info" />}
+        </div>
       ),
     },
     {
@@ -427,12 +480,16 @@ export function PastReports({
       header: 'Notes',
       accessor: () => null,
       cell: (row) =>
-        row.day?.totals ? (
+        isInProgress(row.date, today) ? (
+          <span className="text-sm text-text-muted">
+            Still going: these figures can change before midnight.
+          </span>
+        ) : row.day?.totals ? (
           <span className="flex flex-wrap items-center gap-2">
             <RegistryDayBadges day={row.day} />
           </span>
         ) : (
-          <span className="text-sm text-text-muted">No closed report for this day</span>
+          <span className="text-sm text-text-muted">This day is closing</span>
         ),
     },
     ...(requestsOn && onRequest
@@ -488,7 +545,7 @@ export function PastReports({
                 <Input
                   id="past-from"
                   type="date"
-                  max={yesterday}
+                  max={today}
                   value={custom.from}
                   onChange={(event) => setCustom((c) => ({ ...c, from: event.target.value }))}
                 />
@@ -497,7 +554,7 @@ export function PastReports({
                 <Input
                   id="past-to"
                   type="date"
-                  max={yesterday}
+                  max={today}
                   value={custom.to}
                   onChange={(event) => setCustom((c) => ({ ...c, to: event.target.value }))}
                 />
@@ -542,7 +599,7 @@ export function PastReports({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-text-muted">
             {hasRange
-              ? `${subjectLabel}, ${formatDayHeading(from)} to ${formatDayHeading(to)} (${datesInRange(range).length} days, Lagos time). Only days that have finished.`
+              ? `${subjectLabel}, ${formatDayHeading(from)} to ${formatDayHeading(to)} (${datesInRange(range).length} ${datesInRange(range).length === 1 ? 'day' : 'days'}, Lagos time).${includesToday ? ' Today is included and marked in progress.' : ''}`
               : 'Choose the days to look at.'}
           </p>
           {permissions.can('exports.create') && hasRange && (
@@ -589,29 +646,41 @@ export function PastReports({
               label="Availability"
               value={formatPercent(availability)}
               icon={SignalIcon}
-              caption="Share of the time the site was UP"
+              caption={
+                includesToday
+                  ? 'Share of the time the site was UP, today so far included'
+                  : 'Share of the time the site was UP'
+              }
             />
             <StatCard
               label="Time DOWN"
               value={downtimeTotal === null ? '—' : formatMinutesTotal(downtimeTotal)}
               icon={ClockIcon}
-              caption="Finished days only"
+              caption={includesToday ? 'Today so far included' : 'Over these days'}
             />
             <StatCard
               label="Outages"
               value={outageCount ?? '—'}
               icon={ExclamationTriangleIcon}
-              caption="Each outage counted once"
+              caption={
+                restore && restore.open > 0
+                  ? `${restore.open} still open. Each outage counted once`
+                  : 'Each outage counted once'
+              }
             />
             <StatCard
               label="Mean time to restore"
               value={restoreMinutes === null ? '—' : formatMinutesTotal(restoreMinutes)}
               icon={ArrowPathIcon}
-              caption="Each outage counted once; only those that have ended"
+              caption={restoreCaption}
             />
           </div>
           <p className="text-sm text-text-muted">
-            From the Uptime Registry. A day closes by itself at midnight.
+            From the Uptime Registry.
+            {includesToday
+              ? ' Today is still going: its figures are live and can change before midnight, and it is marked in progress on the charts and in the table.'
+              : ''}{' '}
+            A day closes by itself at midnight.
             {stillClosing > 0 && (
               <>
                 {' '}
@@ -625,7 +694,8 @@ export function PastReports({
               <> The generators ran {summaryGeneratorHours.toFixed(1)} h on these days.</>
             )}{' '}
             The outage count and the mean time to restore count each outage once, even when it ran
-            past midnight.
+            past midnight. The mean time to restore averages only the outages that have been
+            restored, so it is not the same as the minutes DOWN unless one outage has been restored.
           </p>
 
           {points.length > 0 && points.some((p) => p.availabilityPct !== null) ? (
@@ -633,8 +703,8 @@ export function PastReports({
           ) : (
             <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-6 text-sm text-text-muted">
               <p>
-                No day in this period has closed figures yet. A day closes at midnight, so a newly
-                started site has none until its first full day.
+                No day in this period has figures yet. A site that joined the registry recently has
+                none before its start date.
               </p>
               {preset !== 'last30' && (
                 <Button variant="outline" size="sm" onClick={() => setPreset('last30')}>

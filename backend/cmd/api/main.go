@@ -213,6 +213,8 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	registryRepo := postgres.NewRegistryRepository(db)
 	registryService := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, txManager, audit, clock, notifications, loc,
 		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).WithFuel(fuelRepo, cfg.Fuel.LowHours)
+	roleRepo := postgres.NewRoleRepository(db)
+	registryService.WithRoles(roleRepo)
 	fuelService.WithRegistry(registryRepo, registryService)
 	dashboard.WithRegistry(registryRepo)
 	disputes.WithRegistry(registryRepo)
@@ -371,11 +373,12 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Accounts:      accounts,
 		Notifications: notifications,
 		Users:         services.NewUserService(userRepo, siteRepo, hasher, txManager, audit, clock, accounts, recoveryRepo, notifications),
-		Sites:         services.NewSiteService(siteRepo, txManager, audit),
+		Sites:         services.NewSiteService(siteRepo, txManager, audit).WithCreatorScope(userRepo),
 		Reports:       reportService,
 		Incidents:     incidents,
 		Registry:      registryService,
 		Approvals:     services.NewApprovalService(reportRepo, incidentRepo, maintenanceRepo, registryRepo, siteRepo),
+		Roles:         services.NewRoleService(roleRepo, txManager, audit),
 		Corrections:   corrections,
 		Disputes:      disputes,
 		Tickets:       tickets,

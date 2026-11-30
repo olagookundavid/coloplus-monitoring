@@ -87,6 +87,10 @@ const (
 	PermRegistryApprove Permission = "registry.approve"
 	PermSitesConfigure  Permission = "sites.configure"
 	PermAlertsConfigure Permission = "alerts.configure"
+	// PermRegistryDetail shows the generator, grid, voltage and fuel on the
+	// registry; PermRolesManage lets the administrator edit what each role holds.
+	PermRegistryDetail Permission = "registry.detail"
+	PermRolesManage    Permission = "roles.manage"
 
 	PermAcceptanceRead   Permission = "acceptance.read"
 	PermAcceptanceManage Permission = "acceptance.manage"

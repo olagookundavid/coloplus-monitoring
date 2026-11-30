@@ -195,6 +195,8 @@ func newStack(t *testing.T) *stack {
 	fuel := services.NewFuelService(fuelRepo, siteRepo, reportRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test", 24)
 	registry := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, tx, audit, clock, notifications, loc,
 		"https://app.test", domain.RegistryRules{BackdateWindow: 6 * time.Hour}).WithFuel(fuelRepo, 24).WithRandom(func() float64 { return 0.5 })
+	roleRepo := postgres.NewRoleRepository(db)
+	registry.WithRoles(roleRepo)
 	fuel.WithRegistry(registryRepo, registry)
 	registry.WithReportService(reportService)
 	dashboard.WithRegistry(registryRepo)
@@ -214,7 +216,7 @@ func newStack(t *testing.T) *stack {
 		Auth:     auth,
 		Accounts: accounts, Notifications: notifications,
 		Users:         services.NewUserService(userRepo, siteRepo, hasher, tx, audit, clock, accounts, recoveryRepo, notifications),
-		Sites:         services.NewSiteService(siteRepo, tx, audit),
+		Sites:         services.NewSiteService(siteRepo, tx, audit).WithCreatorScope(userRepo),
 		Reports:       reportService,
 		Incidents:     incidents,
 		Corrections:   corrections,
@@ -232,6 +234,7 @@ func newStack(t *testing.T) *stack {
 		Dashboard:     dashboard,
 		Registry:      registry,
 		Approvals:     services.NewApprovalService(reportRepo, incidentRepo, maintenanceRepo, registryRepo, siteRepo),
+		Roles:         services.NewRoleService(roleRepo, tx, audit),
 		Directory:     directory,
 		Digest:        digest,
 	})

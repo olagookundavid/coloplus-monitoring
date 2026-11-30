@@ -8,8 +8,7 @@ import (
 
 // Up is up and down is down (DECISIONS 085): whatever a customer is sent, on any
 // registry or dashboard surface, carries no assumed or unconfirmed figure and
-// none of those words, nor the fault behind an outage; Coloplus staff keep the
-// internal fields.
+// none of those words; Coloplus staff keep the internal fields.
 func TestCustomerView_NoAssumedFiguresOrFaultsReachACustomer(t *testing.T) {
 	w := newWorkflow(t)
 	twoDaysAgo := time.Now().In(w.loc).AddDate(0, 0, -2).Format("2006-01-02")
@@ -37,15 +36,14 @@ func TestCustomerView_NoAssumedFiguresOrFaultsReachACustomer(t *testing.T) {
 		}
 	}
 
-	// The fault behind an outage is Coloplus-only: the customer gets the
-	// component, and cannot read the list of faults either.
-	if raw := w.expect(w.call("GET", "/api/v1/registry/outages", nil, w.customer), 200).Raw; strings.Contains(raw, `"category"`) || strings.Contains(raw, "generator_failure") {
-		t.Fatalf("the outage list tells a customer the fault:\n%s", raw)
+	// Everyone sees the fault behind an outage (DECISIONS 087), and the list of
+	// faults is there for anyone who may read the registry.
+	for _, who := range []string{w.customer, w.supervisor} {
+		if raw := w.expect(w.call("GET", "/api/v1/registry/outages", nil, who), 200).Raw; !strings.Contains(raw, `"category"`) {
+			t.Fatalf("the outage list lost its category:\n%s", raw)
+		}
 	}
-	if raw := w.expect(w.call("GET", "/api/v1/registry/outages", nil, w.supervisor), 200).Raw; !strings.Contains(raw, `"category"`) {
-		t.Fatalf("staff lose the outage category:\n%s", raw)
-	}
-	w.expect(w.call("GET", "/api/v1/downtime-reasons", nil, w.customer), 403)
+	w.expect(w.call("GET", "/api/v1/downtime-reasons", nil, w.customer), 200)
 
 	// Staff keep the internal fields.
 	if raw := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.supervisor), 200).Raw; !strings.Contains(raw, "status_basis") {

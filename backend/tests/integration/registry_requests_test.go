@@ -31,12 +31,12 @@ func TestRegistryRequests_DisputeAndAskAboutAnOutageOrADay(t *testing.T) {
 	}, w.reporter), 201)
 	outage := down.str("incident", "id")
 
-	// The customer is told the outage's reference and its component, never the
-	// fault it was filed under (which also sits in the incident's title).
+	// The customer is told the outage's reference and the fault it was filed
+	// under, like everyone (DECISIONS 087).
 	for _, path := range []string{"/api/v1/registry/outages", "/api/v1/registry/board"} {
 		got := w.expect(w.call("GET", path, nil, w.customer), 200)
-		if strings.Contains(got.Raw, "Rectifier tripped") || !strings.Contains(got.Raw, "incident_ref") {
-			t.Fatalf("%s leaks the fault, or lacks the reference: %s", path, got.Raw)
+		if !strings.Contains(got.Raw, "Rectifier tripped") || !strings.Contains(got.Raw, "incident_ref") {
+			t.Fatalf("%s lacks the fault or the reference: %s", path, got.Raw)
 		}
 	}
 	if staff := w.expect(w.call("GET", "/api/v1/registry/outages", nil, w.supervisor), 200); !strings.Contains(staff.Raw, "Rectifier tripped") {

@@ -29,8 +29,6 @@ var customerHiddenKeys = map[string]bool{
 	"days_without_report": true, "site_days_without_report": true, "data_quality": true,
 	"sites_reported": true, "sites_not_reported": true, "sites_awaiting_update": true,
 	"unreported_time": true,
-	// The fault behind an outage: a customer is told the component only.
-	"incident_category": true,
 }
 
 // customerView wraps the response of every customer request and removes the

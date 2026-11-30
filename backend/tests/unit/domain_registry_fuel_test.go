@@ -112,11 +112,13 @@ func TestRegistryFigures_AnOutageAcrossMidnightIsSplitAndNothingIsInvented(t *te
 	events := []domain.RegistryEvent{down, up}
 
 	f1 := domain.RegistryDayFigures(events, day1, day2)
-	if f1.DowntimeMinutes != 60 || f1.Outages != 1 || f1.MTTRMinutes != nil || f1.AssumedMinutes != 23*60 {
+	if f1.DowntimeMinutes != 60 || f1.Outages != 1 || f1.OpenOutages != 1 || f1.RestoredOutages != 0 || f1.MTTRMinutes != nil || f1.AssumedMinutes != 23*60 {
 		t.Fatalf("day 1 = %+v (the outage is still open at midnight, so no MTTR yet; 23 h before it were never entered)", f1)
 	}
 	f2 := domain.RegistryDayFigures(events, day2, day3)
-	if f2.DowntimeMinutes != 60 || f2.Outages != 1 || f2.MTTRMinutes == nil || *f2.MTTRMinutes != 60 {
+	// Day 2 holds 60 minutes of the outage, but its restoration counts the whole
+	// outage: 23:00 to 01:00 is 120 minutes to restore.
+	if f2.DowntimeMinutes != 60 || f2.Outages != 1 || f2.RestoredOutages != 1 || f2.OpenOutages != 0 || f2.MTTRMinutes == nil || *f2.MTTRMinutes != 120 {
 		t.Fatalf("day 2 = %+v", f2)
 	}
 	// After the UP there is no entry for the rest of day 2, and none at all on day 3:

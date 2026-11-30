@@ -233,3 +233,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [x] Administrator keeps the list of downtime reasons
 - [ ] Front end: consolidation of the sidebars (Approvals, Performance, Customer requests, Sites, Settings) and the outage card on the site panel
 - [ ] Later: a multi-site picker on Past reports, to compare two or three chosen sites on one availability chart (the view shows all sites together or one site today)
+- [x] Everyone sees the same registry (decision 087): generator, grid, voltage and fuel by the permission `registry.detail` (every role holds it by default), the fault visible to all; notes, who made an entry and drafts stay Coloplus's
+- [x] Past reports accuracy (decision 087): today is a live partial day in the summary and the day view; MTTR is the mean whole duration of restored outages, an open outage is counted but not restored (`restored_outages`, `open_outages`); a day before a site joined the registry comes from its approved report or is empty
+- [x] The administrator chooses who is told per site and kind: supervisors, supervisors and reporters, named people (customers included) or whole roles
+- [x] Dynamic roles (decision 087): `GET /roles`, `PUT /roles/:id/permissions`, `PUT /roles/:id/mfa`, effective at once, audited, with the administrator's user, role and all-site rights and the customer-view marker locked; a limited creator is assigned the site they create

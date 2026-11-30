@@ -100,14 +100,13 @@ export function UptimeRegistry() {
   const board = boardQuery.data
   const sites = board?.sites ?? NO_SITES
   const awaiting = board?.awaitingAcceptance ?? NO_AWAITING
-  // The staff view is whatever carries the staff-only fields. A zero count may
-  // be left out of the JSON, so the rows are checked too.
-  const staffView =
-    board?.summary.generatorsRunning !== undefined ||
-    sites.some(
-      (site) =>
-        site.generator !== undefined || site.fuel !== undefined || site.voltage !== undefined
-    )
+  // The generator, grid, fuel and voltage columns, cards and strips are shown
+  // to anyone who holds registry.detail (every role does by default, the
+  // customer's people too); what a person may change is decided by canChange
+  // on each site. Staff-only wording (the customer's people never see it) keys
+  // off published.read, the permission only the customer's people hold.
+  const canSeeDetail = permissions.can('registry.detail')
+  const isStaff = !permissions.can('published.read')
 
   const [tab, setTab] = useState<RegistryTab>(searchParams.get('tab') === 'past' ? 'past' : 'board')
   const [filter, setFilter] = useState<TileFilter | null>(null)
@@ -182,7 +181,8 @@ export function UptimeRegistry() {
   }
 
   const columns = buildRegistryBoardColumns({
-    staffView,
+    canSeeDetail,
+    isStaff,
     can: permissions.can,
     onRecord: (kind, site) => openEventForm(kind, site.siteId),
     onOpenFuel: (site) => setFuelSiteId(site.siteId),
@@ -239,7 +239,7 @@ export function UptimeRegistry() {
         <SkeletonStatCards count={5} />
       ) : board ? (
         <div
-          className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${staffView ? 'lg:grid-cols-5' : 'lg:grid-cols-3'}`}
+          className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${canSeeDetail ? 'lg:grid-cols-5' : 'lg:grid-cols-3'}`}
         >
           <Tile
             label="Sites UP"
@@ -255,7 +255,7 @@ export function UptimeRegistry() {
             active={filter === 'down'}
             onClick={() => toggleFilter('down')}
           />
-          {staffView && (
+          {canSeeDetail && (
             <>
               <Tile
                 label="Generators running"
@@ -278,7 +278,7 @@ export function UptimeRegistry() {
             label="Downtime today"
             value={formatMinutesTotal(board.summary.downtimeMinutesToday)}
             icon={ClockIcon}
-            caption={staffView ? undefined : 'Live · not final yet'}
+            caption={isStaff ? undefined : 'Live · not final yet'}
           />
         </div>
       ) : null}
@@ -325,7 +325,7 @@ export function UptimeRegistry() {
       {tab === 'past' && (
         <PastReports
           sites={ordered}
-          staffView={staffView}
+          canSeeDetail={canSeeDetail}
           onRequest={setRequest}
           onOpenSite={(siteId, options) => {
             const query = new URLSearchParams()

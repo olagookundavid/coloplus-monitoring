@@ -4,7 +4,10 @@ import { useAlertRecipients, useUpdateAlertRecipientsMutation } from '../../hook
 import { AuthApiError } from '../../services'
 import {
   ALERT_KIND_LABELS,
+  ALERT_KIND_TITLES,
   ALERT_MODE_LABELS,
+  STAFF_ROLE_LABELS,
+  type StaffRole,
   type AlertKind,
   type AlertRecipientMode,
   type AlertRecipientPerson,
@@ -19,8 +22,20 @@ export interface AlertRecipientsCardProps {
   kind: AlertKind
 }
 
-const MODES: AlertRecipientMode[] = ['supervisors', 'supervisors_and_reporters', 'selected']
+const MODES: AlertRecipientMode[] = [
+  'supervisors',
+  'supervisors_and_reporters',
+  'selected',
+  'roles',
+]
 const NO_PEOPLE: AlertRecipientPerson[] = []
+
+// "Dennis (Field officer)": who a person is, in plain words, when the backend
+// names their role.
+function personLabel(person: AlertRecipientPerson): string {
+  const role = person.role ? STAFF_ROLE_LABELS[person.role as StaffRole] : undefined
+  return role ? `${person.name} (${role})` : person.name
+}
 
 interface BodyProps extends AlertRecipientsCardProps {
   saved: AlertRecipients
@@ -31,10 +46,15 @@ function RecipientsBody({ siteId, kind, saved, options }: BodyProps) {
   const mutation = useUpdateAlertRecipientsMutation()
   const [mode, setMode] = useState<AlertRecipientMode>(saved.mode)
   const [userIds, setUserIds] = useState<string[]>(saved.userIds)
+  const [roleIds, setRoleIds] = useState<string[]>(saved.roleIds)
   const [formError, setFormError] = useState<string | null>(null)
 
   function toggle(id: string, checked: boolean) {
     setUserIds((current) => (checked ? [...current, id] : current.filter((x) => x !== id)))
+  }
+
+  function toggleRole(id: string, checked: boolean) {
+    setRoleIds((current) => (checked ? [...current, id] : current.filter((x) => x !== id)))
   }
 
   async function save() {
@@ -43,8 +63,12 @@ function RecipientsBody({ siteId, kind, saved, options }: BodyProps) {
       setFormError('Choose at least one person, or pick one of the other options.')
       return
     }
+    if (mode === 'roles' && roleIds.length === 0) {
+      setFormError('Choose at least one role, or pick one of the other options.')
+      return
+    }
     try {
-      await mutation.mutateAsync({ siteId, kind, mode, userIds })
+      await mutation.mutateAsync({ siteId, kind, mode, userIds, roleIds })
       toast.success(`${ALERT_KIND_LABELS[kind]} recipients saved.`)
     } catch (error) {
       setFormError(error instanceof AuthApiError ? error.message : 'Could not save this.')
@@ -53,17 +77,29 @@ function RecipientsBody({ siteId, kind, saved, options }: BodyProps) {
 
   // What the saved setting reaches today, as the server worked it out; a
   // change that is not saved yet says so instead of guessing.
-  const reaches =
-    mode === saved.mode && (mode !== 'selected' || sameIds(userIds, saved.userIds))
-      ? saved.resolved.map((person) => person.name)
-      : mode === 'selected'
-        ? options.filter((person) => userIds.includes(person.id)).map((person) => person.name)
-        : null
+  const unchanged =
+    mode === saved.mode &&
+    (mode !== 'selected' || sameIds(userIds, saved.userIds)) &&
+    (mode !== 'roles' || sameIds(roleIds, saved.roleIds))
+  const reaches = unchanged
+    ? saved.resolved.map(personLabel)
+    : mode === 'selected'
+      ? options.filter((person) => userIds.includes(person.id)).map(personLabel)
+      : null
+  const emailedNow = saved.resolved.map(personLabel)
 
   return (
     <div className="flex flex-col gap-3">
+      <p className="text-sm text-text">
+        <span className="font-medium">Emailed now: </span>
+        {emailedNow.length === 0 ? (
+          <span className="text-text-muted">nobody</span>
+        ) : (
+          emailedNow.join(', ')
+        )}
+      </p>
       <Select
-        aria-label={`Who gets the ${ALERT_KIND_LABELS[kind].toLowerCase()} alert`}
+        aria-label={`Who is emailed ${ALERT_KIND_TITLES[kind].toLowerCase()}`}
         value={mode}
         onChange={(event) => setMode(event.target.value as AlertRecipientMode)}
       >
@@ -73,6 +109,24 @@ function RecipientsBody({ siteId, kind, saved, options }: BodyProps) {
           </option>
         ))}
       </Select>
+
+      {mode === 'roles' && (
+        <div className="flex flex-col gap-1 rounded-lg border border-border p-2">
+          {saved.roleChoices.length === 0 ? (
+            <p className="p-2 text-sm text-text-muted">No roles can be chosen yet.</p>
+          ) : (
+            saved.roleChoices.map((role) => (
+              <Checkbox
+                key={role.id}
+                label={role.name}
+                hint="Everyone in this role who can see the site."
+                checked={roleIds.includes(role.id)}
+                onChange={(event) => toggleRole(role.id, event.target.checked)}
+              />
+            ))
+          )}
+        </div>
+      )}
 
       {mode === 'selected' && (
         <div className="flex flex-col gap-1 rounded-lg border border-border p-2">
@@ -84,7 +138,7 @@ function RecipientsBody({ siteId, kind, saved, options }: BodyProps) {
             options.map((person) => (
               <Checkbox
                 key={person.id}
-                label={person.name}
+                label={personLabel(person)}
                 checked={userIds.includes(person.id)}
                 onChange={(event) => toggle(person.id, event.target.checked)}
               />
@@ -99,6 +153,10 @@ function RecipientsBody({ siteId, kind, saved, options }: BodyProps) {
           : reaches.length === 0
             ? 'Nobody is assigned yet, so nobody would be emailed.'
             : `Will email: ${reaches.join(', ')}`}
+      </p>
+      <p className="text-xs text-text-muted">
+        To email the customer's people as well, choose "Chosen people" and tick them, or choose
+        "Everyone in the chosen roles" and tick the customer role.
       </p>
 
       {formError && (
@@ -121,7 +179,7 @@ function sameIds(a: string[], b: string[]): boolean {
 }
 
 // One card per alert type, so each site and each alert type has its own
-// recipients, exactly as asked: low fuel and site down are independent.
+// recipients: low fuel and site down are independent.
 export function AlertRecipientsCard({ siteId, kind }: AlertRecipientsCardProps) {
   const query = useAlertRecipients(siteId, kind)
   // The API names the Coloplus staff assigned to the site, so a supervisor can
@@ -139,7 +197,7 @@ export function AlertRecipientsCard({ siteId, kind }: AlertRecipientsCardProps) 
   return (
     <section className="rounded-lg border border-border p-4">
       <h4 className="text-sm font-semibold text-text">
-        {ALERT_KIND_LABELS[kind]}
+        {ALERT_KIND_TITLES[kind]}
         {query.data?.isDefault && (
           <span className="ml-2 text-xs font-normal text-text-muted">Default, not set yet</span>
         )}

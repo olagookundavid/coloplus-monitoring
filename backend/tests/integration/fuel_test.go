@@ -8,14 +8,14 @@ import (
 
 // The fuel level is an estimate from what people entered and the agreed rate.
 // It must follow the arithmetic, never invent a number without a rate, stay
-// inside the caller's sites, and be closed to the customer altogether: fuel is
-// Coloplus's own working figure (DECISIONS 074).
+// inside the caller's sites; the customer reads it too but never the notes or
+// who recorded an entry (DECISIONS 087).
 func TestFuel_EstimateFollowsTheRateAndStaysInside(t *testing.T) {
 	w := newWorkflow(t)
 	fuelURL := "/api/v1/sites/" + w.site + "/fuel"
 
-	// The customer cannot read fuel at all.
-	w.expect(w.call("GET", fuelURL, nil, w.customer), 403)
+	// The customer reads the estimate like everyone else.
+	w.expect(w.call("GET", fuelURL, nil, w.customer), 200)
 
 	// No agreed rate: unavailable, with the reason, and never a number.
 	st := w.expect(w.call("GET", fuelURL, nil, w.supervisor), 200)

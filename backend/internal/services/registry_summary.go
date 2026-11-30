@@ -49,14 +49,19 @@ type SummaryDay struct {
 	AvailabilityPercent *float64
 	// AssumedMinutes is up time nobody entered. It is assumed, never confirmed.
 	AssumedMinutes int
+	// RestoredOutages were restored inside the day; OpenOutages were still down at
+	// its end (for today, still down now). They add up to Outages.
+	RestoredOutages, OpenOutages int
 	// ClosedSites have a final report made from the registry; ClosingSites are
-	// the other counted sites, whose day has not closed. CarriedOverSites opened
-	// the day already down.
+	// the other counted sites of a finished day, which has not closed yet.
+	// CarriedOverSites opened the day already down.
 	ClosedSites, ClosingSites, CarriedOverSites int
-	// GeneratorHours is Coloplus-only; nil for the customer.
+	// Live is set for today, which is still going; Partial for a day whose
+	// figures cover only part of it (today, up to the current minute).
+	Live, Partial bool
+	// GeneratorHours is shown to whoever holds registry.detail; nil without it.
 	GeneratorHours *float64
-	// FiguredSites is how many of the counted sites contribute figures: all of
-	// them for staff; for a customer only the days with an approved report.
+	// FiguredSites is how many of the counted sites contribute figures.
 	FiguredSites int
 }
 
@@ -64,11 +69,16 @@ type SummaryDay struct {
 type SummaryTotals struct {
 	AvailabilityPercent *float64
 	DowntimeMinutes     int
-	// Outages counts each outage once, by incident; MTTRMinutes is the mean
-	// whole duration of those restored inside the range, nil when none was.
-	Outages        int
-	MTTRMinutes    *float64
-	AssumedMinutes int
+	// Outages counts each outage that touches the range once, by incident.
+	// RestoredOutages were restored inside the range and OpenOutages were not (still
+	// down at its end, or restored after it); they add up to Outages. MTTRMinutes
+	// is the mean whole duration, DOWN entry to UP entry, of the restored ones,
+	// nil when none was: an open outage is not restored and is left out.
+	Outages         int
+	RestoredOutages int
+	OpenOutages     int
+	MTTRMinutes     *float64
+	AssumedMinutes  int
 	// Sites on the registry at any point in the range; Days in the range;
 	// SiteDays the site-days counted.
 	Sites, Days, SiteDays int
@@ -99,21 +109,22 @@ type siteAcc struct {
 	outages, siteDays int
 }
 
-// Summary adds the registry's finished days up across the sites a person can
-// see. Staff read the registry's own figures, the same as a site's day view.
-// A customer reads what the day view shows them: only days with an approved
-// report, drawn from that report, with time the report does not cover assumed.
+// Summary adds the registry's days up across the sites a person can see, today
+// included as a day still going (up to the current minute). Everyone reads the
+// registry's own figures, the same as a site's day view; only the generator
+// hours need registry.detail.
 func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in SummaryInput) (RegistrySummary, error) {
 	if !actor.Can(domain.PermRegistryRead) {
 		return RegistrySummary{}, apperrors.ErrForbidden
 	}
+	now := s.clock.Now()
 	first, last := s.midnight(in.From), s.midnight(in.To)
-	yesterday := s.midnight(s.clock.Now()).AddDate(0, 0, -1)
+	today := s.midnight(now)
 	switch {
 	case first.After(last):
 		return RegistrySummary{}, invalid("the first day cannot be after the last")
-	case last.After(yesterday):
-		return RegistrySummary{}, invalid("the summary covers finished days only; the last day you can ask for is %s", dateString(yesterday))
+	case last.After(today):
+		return RegistrySummary{}, invalid("the last day you can ask for is today, %s", dateString(today))
 	}
 	dayCount := int(last.Sub(first)/(24*time.Hour)) + 1
 	if dayCount > maxSummaryDays {
@@ -146,7 +157,7 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 		}
 	}
 
-	staff := isStaff(actor)
+	detail := actor.Can(domain.PermRegistryDetail)
 	type dayAcc struct {
 		SummaryDay
 		window int
@@ -162,6 +173,9 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 		days[i] = &dayAcc{SummaryDay: SummaryDay{Date: ds}}
 	}
 	windowEnd := last.AddDate(0, 0, 1)
+	if windowEnd.After(now) {
+		windowEnd = now
+	}
 
 	accs := make([]*siteAcc, 0, len(sites))
 	var totalDown, totalWindow, totalAssumed, totalSiteDays, sitesOnRegistry int
@@ -187,21 +201,11 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 			return RegistrySummary{}, err
 		}
 		bySite := groupBySite(events)
-		var status map[string]domain.DailyReport
-		var approved map[string]domain.DailyReport
-		if staff {
-			if status, err = s.reports.StatusForSitesOnDates(ctx, ids, utcDates); err != nil {
-				return RegistrySummary{}, err
-			}
-		} else {
-			list, err := s.reports.ApprovedInRange(ctx, ids, utcDates[0], utcDates[dayCount-1])
-			if err != nil {
-				return RegistrySummary{}, err
-			}
-			approved = make(map[string]domain.DailyReport, len(list))
-			for _, r := range list {
-				approved[ports.DayKey(r.SiteID, r.Date)] = r
-			}
+		// Whether a finished day has been closed: a report is only looked at for
+		// that, so a draft is never shown, and today has none yet.
+		status, err := s.reports.StatusForSitesOnDates(ctx, ids, utcDates)
+		if err != nil {
+			return RegistrySummary{}, err
 		}
 
 		for _, site := range chunk {
@@ -216,6 +220,10 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 					continue
 				}
 				de := ds.AddDate(0, 0, 1)
+				we := de
+				if we.After(now) {
+					we = now
+				}
 				d := days[i]
 				d.Sites++
 				acc.siteDays++
@@ -224,32 +232,21 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 				if carried {
 					d.CarriedOverSites++
 				}
-				var rep domain.DailyReport
-				var haveRep bool
-				if staff {
-					rep, haveRep = status[ports.DayKey(site.ID, utcDates[i])]
-				} else {
-					rep, haveRep = approved[ports.DayKey(site.ID, utcDates[i])]
-				}
-				if haveRep && rep.Status == domain.ReportApproved && rep.Source == domain.SourceRegistry {
+				if rep, ok := status[ports.DayKey(site.ID, utcDates[i])]; ok && rep.Status == domain.ReportApproved && rep.Source == domain.SourceRegistry {
 					d.ClosedSites++
-				} else {
+				} else if ds.Before(today) {
 					d.ClosingSites++
 				}
-				var f domain.RegistryFigures
-				if staff {
-					f = domain.RegistryDayFigures(evs, ds, de)
-					d.gen += domain.GeneratorMinutes(evs, ds, de) / 60
-				} else {
-					if !haveRep {
-						continue
-					}
-					_, _, f = domain.ReportDay(rep.Intervals, ds, de)
+				f := domain.RegistryDayFigures(evs, ds, we)
+				if detail {
+					d.gen += domain.GeneratorMinutes(evs, ds, we) / 60
 				}
 				d.FiguredSites++
 				d.window += f.WindowMinutes
 				d.DowntimeMinutes += f.DowntimeMinutes
 				d.Outages += f.Outages
+				d.RestoredOutages += f.RestoredOutages
+				d.OpenOutages += f.OpenOutages
 				d.AssumedMinutes += f.AssumedMinutes
 				acc.window += f.WindowMinutes
 				acc.downtime += f.DowntimeMinutes
@@ -276,10 +273,12 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 			a := 100 * float64(d.window-d.DowntimeMinutes) / float64(d.window)
 			d.AvailabilityPercent = &a
 		}
-		if staff {
+		if detail {
 			h := d.gen
 			d.GeneratorHours = &h
 		}
+		d.Live = dayStarts[i].Equal(today)
+		d.Partial = d.Live
 		out.Days[i] = d.SummaryDay
 	}
 	out.Totals = SummaryTotals{
@@ -303,6 +302,8 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 			return RegistrySummary{}, err
 		}
 		out.Totals.Outages = stats.Count
+		out.Totals.RestoredOutages = stats.Restored
+		out.Totals.OpenOutages = stats.Count - stats.Restored
 		if stats.Restored > 0 {
 			m := stats.RestoredSeconds / 60 / float64(stats.Restored)
 			out.Totals.MTTRMinutes = &m

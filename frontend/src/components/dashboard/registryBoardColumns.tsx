@@ -14,9 +14,12 @@ import type { RegistryEventKind } from './RegistryEventPanel'
 import { RegistryStatusBadge } from './RegistryStatusBadge'
 
 export interface RegistryBoardColumnOptions {
-  /** True when the board carries staff-only fields (generator, grid, fuel,
-      voltage). Decided from what the response contains, never from a role. */
-  staffView: boolean
+  /** True when the person holds registry.detail: the generator, grid, fuel
+      and voltage columns are shown. Decided by permission, never by role. */
+  canSeeDetail: boolean
+  /** True for Coloplus staff (not the customer's people): internal wording
+      such as "No change recorded today" is for them only. */
+  isStaff: boolean
   can: (permission: string | string[]) => boolean
   onRecord: (kind: RegistryEventKind, site: RegistryBoardSite) => void
   onOpenFuel: (site: RegistryBoardSite) => void
@@ -46,7 +49,16 @@ const SUB = 'mt-0.5 text-xs text-text-muted'
 export function buildRegistryBoardColumns(
   options: RegistryBoardColumnOptions
 ): Column<RegistryBoardSite>[] {
-  const { staffView, can, onRecord, onOpenFuel, onReportFault, onPlanMaintenance, nowMs } = options
+  const {
+    canSeeDetail,
+    isStaff,
+    can,
+    onRecord,
+    onOpenFuel,
+    onReportFault,
+    onPlanMaintenance,
+    nowMs,
+  } = options
 
   const columns: Column<RegistryBoardSite>[] = [
     {
@@ -73,7 +85,7 @@ export function buildRegistryBoardColumns(
         <div className="min-w-48">
           <RegistryStatusBadge status={site.status} />
           {!site.statusSince ? (
-            staffView && <p className={SUB}>No change recorded today</p>
+            isStaff && <p className={SUB}>No change recorded today</p>
           ) : (
             <p className={SUB}>
               since {sinceLabel(site.statusSince)} · {formatElapsed(site.statusSince, nowMs)}
@@ -100,7 +112,7 @@ export function buildRegistryBoardColumns(
     },
   ]
 
-  if (staffView) {
+  if (canSeeDetail) {
     columns.push(
       {
         header: 'Generator · Grid',
@@ -184,7 +196,7 @@ export function buildRegistryBoardColumns(
         <p className={SUB}>
           MTTR {site.today.mttrMinutes === null ? '—' : formatMinutesTotal(site.today.mttrMinutes)}
         </p>
-        {!staffView && site.live && <p className={SUB}>Live · not final yet</p>}
+        {!isStaff && site.live && <p className={SUB}>Live · not final yet</p>}
       </div>
     ),
   })
@@ -196,7 +208,7 @@ export function buildRegistryBoardColumns(
 
   function rowActionsFor(site: RegistryBoardSite): RowAction[] {
     const actions: RowAction[] = []
-    if (site.canChange && staffView) {
+    if (site.canChange) {
       actions.push(
         { label: 'Generator on or off', onClick: () => onRecord('generator', site) },
         { label: 'Grid on or off', onClick: () => onRecord('grid', site) }

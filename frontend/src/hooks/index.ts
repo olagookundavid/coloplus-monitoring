@@ -144,6 +144,11 @@ export {
   ALERT_RECIPIENTS_QUERY_KEY,
 } from './useAlertRecipients'
 export { useNow } from './useNow'
+export {
+  ROLES_ACCESS_QUERY_KEY,
+  useRolesAccess,
+  useSaveRolesAccessMutation,
+} from './useRolesAccess'
 export { useApprovals, useRefreshApprovals, APPROVALS_QUERY_KEY } from './useApprovals'
 export {
   useAllDowntimeReasons,

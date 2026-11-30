@@ -141,10 +141,12 @@ const (
 	AlertSupervisors             AlertMode = "supervisors"
 	AlertSupervisorsAndReporters AlertMode = "supervisors_and_reporters"
 	AlertSelected                AlertMode = "selected"
+	// AlertRoles tells everyone who holds one of the chosen roles and can see the site.
+	AlertRoles AlertMode = "roles"
 )
 
 func ValidAlertMode(m AlertMode) bool {
-	return m == AlertSupervisors || m == AlertSupervisorsAndReporters || m == AlertSelected
+	return m == AlertSupervisors || m == AlertSupervisorsAndReporters || m == AlertSelected || m == AlertRoles
 }
 
 // AlertRule says who is told about one kind of alert at one site.
@@ -153,6 +155,8 @@ type AlertRule struct {
 	Kind    AlertKind
 	Mode    AlertMode
 	UserIDs []string
+	// RoleIDs are the roles told when Mode is roles.
+	RoleIDs []string
 }
 
 // DefaultAlertMode is used for a site nobody has configured. Low fuel keeps
@@ -270,9 +274,15 @@ type RegistryFigures struct {
 	DowntimeMinutes int
 	// Outages counts the down spans that touch the window.
 	Outages int
-	// MTTRMinutes is the downtime of the outages that were restored inside the
-	// window divided by their number; nil while none has been restored.
+	// MTTRMinutes is the mean whole duration, from the DOWN entry to the UP entry,
+	// of the outages restored inside the window; nil while none has been. An
+	// outage still down is not restored and is left out of the mean.
 	MTTRMinutes *float64
+	// RestoredOutages is how many outages were restored inside the window;
+	// OpenOutages how many were still down at its end (so RestoredOutages plus
+	// OpenOutages is Outages).
+	RestoredOutages int
+	OpenOutages     int
 	// AvailabilityPercent is the share of the window the site was not down; nil
 	// for an empty window.
 	AvailabilityPercent *float64
@@ -290,23 +300,28 @@ func RegistryDayFigures(events []RegistryEvent, from, to time.Time) RegistryFigu
 	f.WindowMinutes = int(to.Sub(from) / time.Minute)
 	spans := RegistrySpans(events, TrackStatus, from, to)
 
-	var downtime, restoredDown time.Duration
-	restored := 0
+	var downtime, restoredWhole time.Duration
 	for _, s := range spans {
 		if s.Value != StatusDown {
 			continue
 		}
-		d := s.To.Sub(s.From)
-		downtime += d
+		downtime += s.To.Sub(s.From)
 		f.Outages++
-		if s.EndedBy != nil {
-			restoredDown += d
-			restored++
+		if s.EndedBy == nil {
+			f.OpenOutages++
+			continue
 		}
+		f.RestoredOutages++
+		// The whole outage counts, from the DOWN entry, however many days it ran.
+		began := s.From
+		if s.Event != nil && s.Event.OccurredAt.Before(began) {
+			began = s.Event.OccurredAt
+		}
+		restoredWhole += s.EndedBy.OccurredAt.Sub(began)
 	}
 	f.DowntimeMinutes = int(downtime / time.Minute)
-	if restored > 0 {
-		m := restoredDown.Minutes() / float64(restored)
+	if f.RestoredOutages > 0 {
+		m := restoredWhole.Minutes() / float64(f.RestoredOutages)
 		f.MTTRMinutes = &m
 	}
 	if f.WindowMinutes > 0 {

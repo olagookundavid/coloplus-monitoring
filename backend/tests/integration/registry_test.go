@@ -49,7 +49,9 @@ func TestRegistry_DownUpIncidentLateEntriesAndWhatTheCustomerSees(t *testing.T) 
 	cust := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.customer), 200)
 	crow := cust.list("sites")[0].(map[string]any)
 	reason, _ := crow["reason"].(map[string]any)
-	if crow["status"] != "down" || crow["generator"] != nil || crow["grid"] != nil || reason["component"] != "rectifier" || reason["code"] != nil || reason["note"] != nil {
+	// The customer sees what staff see (DECISIONS 087): the generator and grid and
+	// the fault, but not Coloplus's own note or the people behind an entry.
+	if crow["status"] != "down" || crow["generator"] != "running" || crow["grid"] == nil || reason["component"] != "rectifier" || reason["code"] != "rect_tripped" || reason["note"] != nil {
 		t.Fatalf("customer board row leaks or lacks: %v", crow)
 	}
 	// Every outage is listed for the customer, without owner or severity.
@@ -78,7 +80,9 @@ func TestRegistry_DownUpIncidentLateEntriesAndWhatTheCustomerSees(t *testing.T) 
 	days := w.expect(w.call("GET", "/api/v1/sites/"+w.site+"/registry?from="+yesterday, nil, w.supervisor), 200)
 	total := 0.0
 	for _, d := range days.list("days") {
-		total += d.(map[string]any)["totals"].(map[string]any)["downtime_minutes"].(float64)
+		if totals, ok := d.(map[string]any)["totals"].(map[string]any); ok { // a day before the site joined the registry has none
+			total += totals["downtime_minutes"].(float64)
+		}
 	}
 	if total < 119 || total > 121 {
 		t.Fatalf("downtime = %v minutes, want about 120: %s", total, days.Raw)
@@ -165,8 +169,8 @@ func TestRegistry_FuelFollowsTheGeneratorAndTheLowAlertGoesToChosenPeople(t *tes
 	if fuel == nil || fuel["basis"] != "estimate" || fuel["litres"].(float64) < 489 || fuel["litres"].(float64) > 491 || fuel["low"] != false {
 		t.Fatalf("fuel on the board = %v", fuel)
 	}
-	if crow := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.customer), 200).list("sites")[0].(map[string]any); crow["fuel"] != nil || crow["voltage"] != nil {
-		t.Fatalf("the customer must not see fuel or voltage: %v", crow)
+	if crow := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.customer), 200).list("sites")[0].(map[string]any); crow["fuel"] == nil {
+		t.Fatalf("the customer sees fuel like everyone (DECISIONS 087): %v", crow)
 	}
 
 	// Raise the threshold above the level: low. The default goes to the supervisors and reporters on the site.
@@ -248,8 +252,8 @@ func TestRegistry_SimulatedVoltageStaysInRangeAndIsStaffOnly(t *testing.T) {
 	if v == nil || v["simulated"] != true || v["volts"].(float64) < 215 || v["volts"].(float64) > 235 {
 		t.Fatalf("voltage = %v", row["voltage"])
 	}
-	if crow := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.customer), 200).list("sites")[0].(map[string]any); crow["voltage"] != nil {
-		t.Fatal("the customer must not see voltage")
+	if crow := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.customer), 200).list("sites")[0].(map[string]any); crow["voltage"] == nil {
+		t.Fatal("the customer sees voltage like everyone (DECISIONS 087)")
 	}
 
 	// Down: no supply, so no reading is shown.

@@ -33,14 +33,13 @@ type BoardSite struct {
 	StatusAssumed bool
 	Reason        *BoardReason
 	IncidentID    string
-	// Generator and Grid are Coloplus-only, nil for the customer.
+	// Generator, Grid, Fuel and Voltage need registry.detail; nil without it.
 	Generator *TrackView
 	Grid      *TrackView
 	Today     domain.RegistryFigures
 	Pending   int
 	CanChange bool
-	// Fuel and Voltage are Coloplus-only, nil for the customer. Fuel is an
-	// estimate; Voltage is simulated, and has no reading while the site is down.
+	// Fuel is an estimate; Voltage has no reading while the site is down.
 	Fuel    *BoardFuel
 	Voltage *BoardVoltage
 }
@@ -149,11 +148,12 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 	}
 	canRecord := actor.Can(domain.PermRegistryRecord)
 
-	// Fuel and the last voltage reading are Coloplus's own: staff only, and fuel
-	// only for those who may read it.
+	// Generator, grid, fuel and the last voltage reading are shown to whoever
+	// holds registry.detail; fuel also needs the right to read it.
+	detail := actor.Can(domain.PermRegistryDetail)
 	var fuels map[string]siteFuel
 	var voltage map[string]domain.VoltageReading
-	if staff {
+	if detail {
 		if actor.Can(domain.PermFuelRead) && s.fuel != nil {
 			if fuels, err = fuelEstimates(ctx, s.fuel, s.reports, s.repo, sites, now, s.loc); err != nil {
 				return Board{}, err
@@ -187,10 +187,12 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 			}
 		}
 		if staff {
+			row.Pending = pending[site.ID]
+		}
+		if detail {
 			g, gr := domain.StateAt(ev, domain.TrackGenerator, now), domain.StateAt(ev, domain.TrackGrid, now)
 			row.Generator = &TrackView{Value: g.Value, Since: sinceOrNil(g.Since)}
 			row.Grid = &TrackView{Value: gr.Value, Since: sinceOrNil(gr.Since)}
-			row.Pending = pending[site.ID]
 			if g.Value == domain.GeneratorRunning {
 				board.Summary.GeneratorsRunning++
 			}
@@ -248,10 +250,12 @@ func boardReason(r domain.DowntimeReason, note string, staff bool) *BoardReason 
 	if r.Code == "" {
 		return nil
 	}
-	if !staff {
-		return &BoardReason{Component: r.Component, Label: capital(r.Component)}
+	// Everyone sees the fault named; the note is Coloplus's own account of it.
+	reason := &BoardReason{Code: r.Code, Component: r.Component, Subgroup: r.Subgroup, Label: r.Label}
+	if staff {
+		reason.Note = note
 	}
-	return &BoardReason{Code: r.Code, Component: r.Component, Subgroup: r.Subgroup, Label: r.Label, Note: note}
+	return reason
 }
 
 // DaySegment is a stretch of one track.
@@ -290,7 +294,11 @@ type RegistryDay struct {
 	// when it was made, only for a revision after the first (a late change to the
 	// day). CarriedOverFrom is the day the site went down when it was already
 	// down at midnight; ContinuesNextDay is set for a closed day that ended down.
-	Closed           bool
+	Closed bool
+	// Live is set for today, which is still going; Partial for any day whose
+	// figures cover only part of it (today, up to the current minute).
+	Live             bool
+	Partial          bool
 	Revision         int
 	RevisedAt        *time.Time
 	CarriedOverFrom  *time.Time
@@ -319,8 +327,12 @@ type SiteRegistry struct {
 
 const maxRegistryDays = 92
 
-// SiteDays lays out a site's record day by day, newest first. A customer sees
-// today live and earlier days only from approved reports.
+// SiteDays lays out a site's record day by day, newest first. Everyone reads the
+// same figures, drawn from the registry's entries, today included and live.
+// What differs is what the person may see beside them: generator, grid and
+// voltage need registry.detail, and the list of changes, who made them and the
+// notes are Coloplus's own. A day before the site joined the registry has no
+// entries to read, so it comes from its approved report, or is left empty.
 func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, siteID string, from, to time.Time) (SiteRegistry, error) {
 	if !actor.Can(domain.PermRegistryRead) {
 		return SiteRegistry{}, apperrors.ErrForbidden
@@ -343,6 +355,7 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 		return SiteRegistry{}, invalid("ask for at most %d days at a time", maxRegistryDays)
 	}
 	staff := isStaff(actor)
+	detail := actor.Can(domain.PermRegistryDetail)
 	ops, err := s.repo.Operations(ctx, []string{siteID})
 	if err != nil {
 		return SiteRegistry{}, err
@@ -361,24 +374,25 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 	for d := last; !d.Before(first); d = d.AddDate(0, 0, -1) {
 		dates = append(dates, time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC))
 	}
-	live, err := s.reports.StatusForSitesOnDates(ctx, []string{siteID}, dates)
+	// The report each day points at: the approved one for everyone, and for
+	// Coloplus staff also one still being worked (a draft or a submitted day).
+	var live map[string]domain.DailyReport
+	if staff {
+		if live, err = s.reports.StatusForSitesOnDates(ctx, []string{siteID}, dates); err != nil {
+			return SiteRegistry{}, err
+		}
+	}
+	approved := map[string]domain.DailyReport{}
+	list, err := s.reports.ApprovedBetween(ctx, siteID, dates[len(dates)-1], dates[0])
 	if err != nil {
 		return SiteRegistry{}, err
 	}
-	var approved map[string]domain.DailyReport
-	if !staff {
-		approved = map[string]domain.DailyReport{}
-		list, err := s.reports.ApprovedBetween(ctx, siteID, dates[len(dates)-1], dates[0])
-		if err != nil {
-			return SiteRegistry{}, err
-		}
-		for _, r := range list {
-			approved[ports.DayKey(siteID, r.Date)] = r
-		}
+	for _, r := range list {
+		approved[ports.DayKey(siteID, r.Date)] = r
 	}
 
 	var volts map[time.Time]float64
-	if staff {
+	if detail {
 		readings, err := s.repo.Voltage(ctx, []string{siteID}, first, last.AddDate(0, 0, 1))
 		if err != nil {
 			return SiteRegistry{}, err
@@ -397,28 +411,26 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 		if windowEnd.After(now) {
 			windowEnd = now
 		}
-		day := RegistryDay{Date: dayStart, Basis: "live"}
-		dayEvents := events
+		isToday := dayStart.Equal(today)
+		onRegistry := registryStart != nil && dateString(utcDate) >= dateString(*registryStart)
+		day := RegistryDay{Date: dayStart, Basis: "live", Live: isToday, Partial: windowEnd.Before(dayStart.Add(24 * time.Hour))}
 		carry := domain.CarryOver(events, dayStart, dayStart.Add(24*time.Hour))
 		if carry.OpenedDownSince != nil {
 			since := carry.OpenedDownSince.In(s.loc)
 			day.CarriedOverFrom = &since
 		}
-		if !staff && dayStart.Before(today) {
-			rep, ok := approved[ports.DayKey(siteID, utcDate)]
-			if !ok {
-				day.Basis = "awaiting_approval"
-				if registryStart != nil && dateString(utcDate) >= dateString(*registryStart) {
-					day.Basis = "closing"
-				}
+		rep, haveApproved := approved[ports.DayKey(siteID, utcDate)]
+
+		// A day before the site joined the registry has no entries to read: it
+		// is what its approved report says, or it is empty.
+		if !isToday && !onRegistry {
+			if !haveApproved {
+				day.Basis, day.Partial = "awaiting_approval", false
 				out.Days = append(out.Days, day)
 				continue
 			}
-			day.Basis = "approved"
+			day.Basis, day.Partial = "approved", false
 			day.Report = &ReportRef{ID: rep.ID, Status: string(rep.Status), Source: string(rep.Source)}
-			day.markClosed(rep, carry)
-			// Drawn from what the report says: reported time is confirmed, the
-			// rest of the day is assumed.
 			spans, hours, figures := domain.ReportDay(rep.Intervals, dayStart, windowEnd)
 			day.Totals, day.Hours = &figures, hours
 			for _, sp := range spans {
@@ -426,14 +438,29 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 			}
 			out.Days = append(out.Days, day)
 			continue
-		} else if r, ok := live[ports.DayKey(siteID, utcDate)]; ok && staff {
-			day.Report = &ReportRef{ID: r.ID, Status: string(r.Status), Source: string(r.Source)}
-			day.markClosed(r, carry)
 		}
-		figures := domain.RegistryDayFigures(dayEvents, dayStart, windowEnd)
+
+		switch {
+		case isToday:
+			day.Basis = "live"
+		case haveApproved:
+			day.Basis = "approved"
+		default:
+			day.Basis = "closing"
+		}
+		switch {
+		case haveApproved:
+			day.Report = &ReportRef{ID: rep.ID, Status: string(rep.Status), Source: string(rep.Source)}
+			day.markClosed(rep, carry)
+		case staff:
+			if r, ok := live[ports.DayKey(siteID, utcDate)]; ok {
+				day.Report = &ReportRef{ID: r.ID, Status: string(r.Status), Source: string(r.Source)}
+			}
+		}
+		figures := domain.RegistryDayFigures(events, dayStart, windowEnd)
 		day.Totals = &figures
-		day.Hours = domain.RegistryHours(dayEvents, dayStart, windowEnd)
-		if staff {
+		day.Hours = domain.RegistryHours(events, dayStart, windowEnd)
+		if detail {
 			day.Volts = s.dayVoltage(volts, dayStart)
 			// A reading stored before a late DOWN entry is not shown for an hour
 			// that now reads down: there was no supply to read.
@@ -444,12 +471,12 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 			}
 		}
 		tracks := []domain.RegistryTrack{domain.TrackStatus}
-		if staff {
+		if detail {
 			tracks = append(tracks, domain.TrackGenerator, domain.TrackGrid)
 		}
-		firstStatus := firstStatusEntry(dayEvents, dayStart, windowEnd)
+		firstStatus := firstStatusEntry(events, dayStart, windowEnd)
 		for _, tr := range tracks {
-			for _, sp := range domain.RegistrySpans(dayEvents, tr, dayStart, windowEnd) {
+			for _, sp := range domain.RegistrySpans(events, tr, dayStart, windowEnd) {
 				seg := DaySegment{Track: string(tr), Value: sp.Value, From: sp.From, To: sp.To}
 				if tr == domain.TrackStatus && sp.Value == domain.StatusUp && (firstStatus == nil || sp.From.Before(*firstStatus)) {
 					seg.Assumed = true

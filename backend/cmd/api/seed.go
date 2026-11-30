@@ -195,6 +195,8 @@ func allPermissions() map[domain.Permission]struct{} {
 		domain.PermAcceptanceRead:     {},
 		domain.PermAcceptanceManage:   {},
 		domain.PermAcceptanceReview:   {},
+		domain.PermRegistryDetail:     {},
+		domain.PermRolesManage:        {},
 	}
 }
 

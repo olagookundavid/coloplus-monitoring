@@ -155,6 +155,7 @@ export {
   updateAlertRecipients,
 } from './registry'
 export { fetchApprovals } from './approvals'
+export { fetchRolesAccess, saveRoleAccess } from './roles'
 export {
   fetchAllDowntimeReasons,
   createDowntimeReason,

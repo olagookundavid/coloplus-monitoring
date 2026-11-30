@@ -31,7 +31,7 @@ export interface RegistryIncidentRef {
   label: string
 }
 
-/** Always an estimate; staff only (absent for a customer). */
+/** Always an estimate; present for anyone who holds registry.detail. */
 export interface RegistryFuel {
   litres: number | null
   hoursLeft: number | null
@@ -40,7 +40,7 @@ export interface RegistryFuel {
   basis: 'estimate'
 }
 
-/** Staff only. volts is null when there was no supply. */
+/** Shown to anyone who holds registry.detail. volts is null when there was no supply. */
 export interface RegistryVoltage {
   hour?: string
   volts: number | null
@@ -81,9 +81,9 @@ export interface RegistryBoardSite {
 export interface RegistryBoardSummary {
   up: number
   down: number
-  /** Present only in the staff view. */
+  /** Present for anyone who holds registry.detail. */
   generatorsRunning?: number
-  /** Present only in the staff view. */
+  /** Present for anyone who holds registry.detail. */
   lowFuel?: number
   downtimeMinutesToday: number
 }
@@ -129,9 +129,15 @@ export interface RegistryHour {
 export interface RegistryTotals {
   downtimeMinutes: number
   outages: number
+  /** Downtime of the outages that have been restored, divided by how many
+      have; null while none has. */
   mttrMinutes: number | null
   availabilityPercent: number | null
   assumedMinutes: number
+  /** Outages that have ended, and outages still going; absent until the
+      backend sends them. */
+  restoredOutages?: number
+  openOutages?: number
 }
 
 export type RegistryReportSource = 'registry' | 'manual'
@@ -154,6 +160,9 @@ export interface RegistryDay {
   /** True once the day was closed by itself at midnight. Absent until the
       backend sends it. */
   closed?: boolean
+  /** True for a day still going (today): its figures are live and not final. */
+  partial?: boolean
+  live?: boolean
   /** YYYY-MM-DD of the day an outage still running at midnight started on. */
   carriedOverFrom?: string
   /** The site was still DOWN at midnight, so the next day starts DOWN. */
@@ -235,6 +244,10 @@ export interface RegistrySummaryDay {
   closedSites: number
   /** Sites whose day is still being closed. */
   closingSites: number
+  /** True for today, still going. */
+  partial?: boolean
+  restoredOutages?: number
+  openOutages?: number
   /** Sites that began the day with an outage carried over from the day before. */
   carriedOverSites: number
   /** Staff only. */
@@ -251,6 +264,9 @@ export interface RegistrySummaryTotals {
   sites: number
   days: number
   siteDays: number
+  /** Outages that have ended, and outages still going, each counted once. */
+  restoredOutages?: number
+  openOutages?: number
 }
 
 export interface RegistryTopSite {
@@ -329,9 +345,18 @@ export interface SiteOperations {
 }
 
 export type AlertKind = 'site_down' | 'site_up' | 'fuel_low'
-export type AlertRecipientMode = 'supervisors' | 'supervisors_and_reporters' | 'selected'
+export type AlertRecipientMode = 'supervisors' | 'supervisors_and_reporters' | 'selected' | 'roles'
 
 export interface AlertRecipientPerson {
+  id: string
+  name: string
+  /** The person's role id (for example supervisor or customer), when the
+      backend names it, so the list can say who each person is. */
+  role?: string
+}
+
+/** A role whose people can be chosen as a group for an alert. */
+export interface AlertRoleChoice {
   id: string
   name: string
 }
@@ -339,8 +364,13 @@ export interface AlertRecipientPerson {
 export interface AlertRecipients {
   mode: AlertRecipientMode
   userIds: string[]
+  /** The roles told when mode is roles: everyone holding one who can see the site. */
+  roleIds: string[]
+  /** The roles that can be chosen for mode roles. */
+  roleChoices: AlertRoleChoice[]
   resolved: AlertRecipientPerson[]
-  /** The Coloplus staff assigned to the site, who can be picked by name. */
+  /** The people assigned to the site who can be picked by name: Coloplus staff
+      and the customer's people. */
   candidates: AlertRecipientPerson[]
   /** True until someone sets this site and alert, when the default applies. */
   isDefault: boolean
@@ -354,8 +384,16 @@ export const ALERT_KIND_LABELS: Record<AlertKind, string> = {
 
 export const ALERT_KINDS: AlertKind[] = ['site_down', 'site_up', 'fuel_low']
 
+/** The heading of each alert's card: when the email is sent. */
+export const ALERT_KIND_TITLES: Record<AlertKind, string> = {
+  site_down: 'When the site goes DOWN',
+  site_up: 'When it comes back UP',
+  fuel_low: 'When fuel is low',
+}
+
 export const ALERT_MODE_LABELS: Record<AlertRecipientMode, string> = {
   supervisors: 'All supervisors on the site',
   supervisors_and_reporters: 'All supervisors and field officers on the site',
   selected: 'Chosen people',
+  roles: 'Everyone in the chosen roles',
 }

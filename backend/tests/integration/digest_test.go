@@ -116,8 +116,8 @@ func TestDigest_ListsRegistryOutagesAndKeepsStaffDetailFromTheCustomer(t *testin
 	if !strings.Contains(staff, "INC-") || !strings.Contains(staff, "Rectifier tripped") || !strings.Contains(staff, "2.0 hours") {
 		t.Fatalf("the staff email should list the outage with its cause, reference and length:\n%s", staff)
 	}
-	if !strings.Contains(customer, "INC-") || !strings.Contains(customer, "Rectifier") || strings.Contains(customer, "tripped") {
-		t.Fatalf("the customer email should name only the component:\n%s", customer)
+	if !strings.Contains(customer, "INC-") || !strings.Contains(customer, "Rectifier tripped") {
+		t.Fatalf("the customer email should name the fault too (DECISIONS 087):\n%s", customer)
 	}
 	for _, leak := range []string{"enerator", "Fuel", "critical"} {
 		if strings.Contains(customer, leak) {

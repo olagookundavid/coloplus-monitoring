@@ -245,6 +245,8 @@ interface TotalsDTO {
   mttr_minutes: number | null
   availability_percent: number | null
   assumed_minutes?: number
+  restored_outages?: number
+  open_outages?: number
 }
 
 interface DayDTO {
@@ -255,6 +257,8 @@ interface DayDTO {
   totals?: TotalsDTO | null
   report?: { id: string; status: string; source: RegistryReportSource } | null
   closed?: boolean
+  partial?: boolean
+  live?: boolean
   carried_over_from?: string
   continues_next_day?: boolean
   revision?: number
@@ -323,6 +327,8 @@ function mapTotals(dto: TotalsDTO): RegistryTotals {
     mttrMinutes: dto.mttr_minutes ?? null,
     availabilityPercent: dto.availability_percent ?? null,
     assumedMinutes: dto.assumed_minutes ?? 0,
+    restoredOutages: dto.restored_outages,
+    openOutages: dto.open_outages,
   }
 }
 
@@ -335,6 +341,8 @@ function mapDay(dto: DayDTO): RegistryDay {
     totals: dto.totals ? mapTotals(dto.totals) : null,
     report: dto.report ?? null,
     closed: dto.closed,
+    partial: dto.partial,
+    live: dto.live,
     carriedOverFrom: dto.carried_over_from,
     continuesNextDay: dto.continues_next_day,
     revision: dto.revision,
@@ -449,6 +457,9 @@ interface SummaryDayDTO {
   closing_sites: number
   carried_over_sites: number
   generator_hours?: number
+  partial?: boolean
+  restored_outages?: number
+  open_outages?: number
 }
 
 interface SummaryDTO {
@@ -465,6 +476,8 @@ interface SummaryDTO {
     sites: number
     days: number
     site_days: number
+    restored_outages?: number
+    open_outages?: number
   }
   top_sites?: {
     site_id: string
@@ -506,6 +519,9 @@ export async function fetchRegistrySummary(
         closingSites: day.closing_sites,
         carriedOverSites: day.carried_over_sites,
         generatorHours: day.generator_hours,
+        partial: day.partial,
+        restoredOutages: day.restored_outages,
+        openOutages: day.open_outages,
       })),
       totals: {
         availabilityPercent: data.totals.availability_percent ?? null,
@@ -516,6 +532,8 @@ export async function fetchRegistrySummary(
         sites: data.totals.sites,
         days: data.totals.days,
         siteDays: data.totals.site_days,
+        restoredOutages: data.totals.restored_outages,
+        openOutages: data.totals.open_outages,
       },
       topSites: (data.top_sites ?? []).map((site) => ({
         siteId: site.site_id,
@@ -682,6 +700,8 @@ export async function updateSiteOperations(
 interface AlertRecipientsDTO {
   mode: AlertRecipientMode
   user_ids?: string[]
+  role_ids?: string[]
+  role_choices?: { id: string; name: string }[]
   resolved?: AlertRecipientPerson[]
   candidates?: AlertRecipientPerson[]
   is_default?: boolean
@@ -691,6 +711,8 @@ function mapRecipients(dto: AlertRecipientsDTO): AlertRecipients {
   return {
     mode: dto.mode,
     userIds: dto.user_ids ?? [],
+    roleIds: dto.role_ids ?? [],
+    roleChoices: dto.role_choices ?? [],
     resolved: dto.resolved ?? [],
     candidates: dto.candidates ?? [],
     isDefault: dto.is_default ?? false,
@@ -714,12 +736,16 @@ export async function fetchAlertRecipients(
 export async function updateAlertRecipients(
   siteId: string,
   kind: AlertKind,
-  value: { mode: AlertRecipientMode; userIds: string[] }
+  value: { mode: AlertRecipientMode; userIds: string[]; roleIds: string[] }
 ): Promise<AlertRecipients> {
   try {
     const { data } = await getApi().put<AlertRecipientsDTO>(
       `/sites/${siteId}/alert-recipients/${kind}`,
-      { mode: value.mode, user_ids: value.mode === 'selected' ? value.userIds : [] }
+      {
+        mode: value.mode,
+        user_ids: value.mode === 'selected' ? value.userIds : [],
+        role_ids: value.mode === 'roles' ? value.roleIds : [],
+      }
     )
     return mapRecipients(data)
   } catch (error) {

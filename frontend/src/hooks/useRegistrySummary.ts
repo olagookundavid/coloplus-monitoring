@@ -8,13 +8,15 @@ export interface UseRegistrySummaryOptions {
   enabled?: boolean
   /** How long a loaded answer is reused, in milliseconds. */
   staleTime?: number
+  /** Refetch this often, in milliseconds: a range that includes today. */
+  refreshMs?: number
 }
 
-// Finished days across all the person's sites. Never polls: closed days do not
-// change under the reader.
+// Days across all the person's sites. Closed days do not change under the
+// reader, so it does not poll unless a range includes today (`refreshMs`).
 export function useRegistrySummary(
   filter: RegistrySummaryFilter,
-  { enabled = true, staleTime }: UseRegistrySummaryOptions = {}
+  { enabled = true, staleTime, refreshMs }: UseRegistrySummaryOptions = {}
 ) {
   return useQuery({
     queryKey: [...REGISTRY_QUERY_KEY, 'summary', filter],
@@ -22,5 +24,6 @@ export function useRegistrySummary(
     placeholderData: keepPreviousData,
     enabled,
     staleTime,
+    refetchInterval: refreshMs ?? false,
   })
 }

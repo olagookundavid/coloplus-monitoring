@@ -155,7 +155,7 @@ export type {
   CreateCalculationRunInput,
 } from './calculationRun'
 export type { IssuedExport, IssuedExportListResult, IssuedExportDownload } from './issuedExport'
-export { ALERT_KIND_LABELS, ALERT_KINDS, ALERT_MODE_LABELS } from './registry'
+export { ALERT_KIND_LABELS, ALERT_KIND_TITLES, ALERT_KINDS, ALERT_MODE_LABELS } from './registry'
 export type {
   RegistryStatus,
   RegistryStatusBasis,
@@ -197,6 +197,7 @@ export type {
   AlertRecipientMode,
   AlertRecipientPerson,
   AlertRecipients,
+  AlertRoleChoice,
 } from './registry'
 export {
   APPROVAL_KINDS,
@@ -205,5 +206,6 @@ export {
   APPROVAL_LIST_LIMIT,
 } from './approval'
 export type { ApprovalItem, ApprovalKind, ApprovalsResult } from './approval'
+export type { PermissionDefinition, RoleAccessChange, RoleAccessRow, RolesAccess } from './roles'
 export { DOWNTIME_COMPONENTS, DOWNTIME_COMPONENT_LABELS } from './downtimeReason'
 export type { DowntimeComponent, NewDowntimeReason, DowntimeReasonChange } from './downtimeReason'

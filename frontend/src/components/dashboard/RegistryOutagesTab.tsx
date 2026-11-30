@@ -118,9 +118,13 @@ export function RegistryOutagesTab({ sites, onRequest }: RegistryOutagesTabProps
         accessor: (outage) => outage.reason?.label ?? outage.category ?? '',
         cell: (outage) => {
           if (outage.reason) {
-            // A customer gets the component only; staff also get the fault.
+            // The component, then the fault the response carries (everyone who
+            // holds registry.detail gets it); a bare component when it has none.
             const component = componentLabel(outage.reason.component)
-            return outage.reason.code ? `${component}: ${outage.reason.label}` : component
+            const fault = outage.reason.label
+            return fault && fault.toLowerCase() !== component.toLowerCase()
+              ? `${component}: ${fault}`
+              : component
           }
           return outage.category
             ? outage.category.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())

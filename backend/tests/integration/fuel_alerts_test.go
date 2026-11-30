@@ -87,8 +87,8 @@ func TestFuel_LowAlertsVarianceAndDashboardRows(t *testing.T) {
 	if f, _ := row(w.supervisor)["fuel"].(map[string]any); f == nil || f["litres"] != 20.0 || f["low"] != true || f["basis"] != "estimate" {
 		t.Fatalf("the dashboard row should carry the low estimate: %v", row(w.supervisor)["fuel"])
 	}
-	if row(w.customer)["fuel"] != nil {
-		t.Fatalf("the customer must not get fuel from the dashboard: %v", row(w.customer)["fuel"])
+	if f, _ := row(w.customer)["fuel"].(map[string]any); f == nil || f["litres"] != 20.0 {
+		t.Fatalf("the customer sees the same fuel estimate (DECISIONS 087): %v", row(w.customer)["fuel"])
 	}
 	if row(auditor)["fuel"] != nil {
 		t.Fatalf("the auditor has no fuel access and must not get it from the dashboard: %v", row(auditor)["fuel"])
