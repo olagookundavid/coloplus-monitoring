@@ -20,7 +20,7 @@ func (r *RoleRepository) Roles(ctx context.Context) ([]domain.RoleInfo, error) {
 	rows, err := r.db.q(ctx).Query(ctx,
 		`SELECT ro.id, ro.name, ro.mfa_required,
 		        (SELECT count(*) FROM users u WHERE u.role_id = ro.id AND u.is_active)
-		   FROM roles ro ORDER BY ro.name`)
+		   FROM roles ro WHERE ro.id <> 'system' ORDER BY ro.name`)
 	if err != nil {
 		return nil, mapErr(err, "")
 	}

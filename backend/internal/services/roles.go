@@ -62,6 +62,9 @@ func (s *RoleService) SetPermissions(ctx context.Context, actor domain.Actor, ro
 	if err := s.check(actor); err != nil {
 		return domain.RoleInfo{}, err
 	}
+	if roleID == string(domain.RoleSystem) {
+		return domain.RoleInfo{}, apperrors.ErrNotFound
+	}
 	want = cleanIDs(want)
 	catalogue, err := s.roles.Permissions(ctx)
 	if err != nil {
@@ -113,6 +116,9 @@ func (s *RoleService) SetPermissions(ctx context.Context, actor domain.Actor, ro
 func (s *RoleService) SetMFARequired(ctx context.Context, actor domain.Actor, roleID string, required bool) (domain.RoleInfo, error) {
 	if err := s.check(actor); err != nil {
 		return domain.RoleInfo{}, err
+	}
+	if roleID == string(domain.RoleSystem) {
+		return domain.RoleInfo{}, apperrors.ErrNotFound
 	}
 	if roleID == string(domain.RoleAdmin) && !required {
 		return domain.RoleInfo{}, invalid("the administrator role always uses two-step sign-in")
