@@ -110,5 +110,7 @@ export {
   generatorMinutesOnDay,
   meanRestoreMinutes,
   resolveRange,
+  voltagePoints,
+  voltageStats,
 } from './pastReports'
-export type { CauseRow, DateRange, RangePreset, ResolvedRange } from './pastReports'
+export type { CauseRow, DateRange, RangePreset, ResolvedRange, VoltagePoint } from './pastReports'

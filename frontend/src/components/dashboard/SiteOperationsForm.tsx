@@ -136,7 +136,7 @@ function OperationsFields({ siteId, canEditStartDate, initial }: FieldsProps) {
           label="Highest voltage (V)"
           htmlFor="ops-vmax"
           error={shown('voltageMax')}
-          hint="The hourly readings are simulated and stay between these two values."
+          hint="Voltage readings stay between these two values."
         >
           <Input
             id="ops-vmax"

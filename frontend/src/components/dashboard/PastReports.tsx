@@ -44,6 +44,7 @@ import {
   generatorMinutesOnDay,
   meanRestoreMinutes,
   resolveRange,
+  voltageStats,
   shiftDate,
   toast,
   watToday,
@@ -54,6 +55,7 @@ import { AlertBanner, Button, DataTable, Field, Input, Select, type Column } fro
 import { PastReportsCharts, type PastDayPoint } from './PastReportsCharts'
 import { RegistryDayBadges } from './RegistryDayBadges'
 import { RegistryHeatGrid } from './RegistryHeatGrid'
+import { VoltageChart } from './VoltageChart'
 import type { RequestHandler } from './RequestActions'
 import { StatCard } from './StatCard'
 
@@ -69,7 +71,7 @@ export interface PastReportsProps {
   /** A customer's dispute or question about a day. */
   onRequest?: RequestHandler
   /** Opens one site on the registry: on a day, or on its Past reports tab. */
-  onOpenSite: (siteId: string, options?: { day?: string; tab?: 'past' }) => void
+  onOpenSite: (siteId: string, options?: { day?: string; tab?: 'past' | 'settings' }) => void
   nowMs: number
 }
 
@@ -331,6 +333,11 @@ export function PastReports({
   const [showAllTop, setShowAllTop] = useState(false)
   const topShown = showAllTop ? topSites : topSites.slice(0, TOP_SITES_SHOWN)
   const topMax = Math.max(1, ...topSites.map((site) => site.downtimeMinutes))
+  // Voltage is for Coloplus staff only: never a customer, whatever the response
+  // holds. The chart explains an empty site itself; the column needs readings.
+  const showVoltageChart = single && staffView && !permissions.can('published.read')
+  const showVoltage =
+    showVoltageChart && closedDays.some((d) => d.hours.some((h) => h.simulated === true))
   const causes = useMemo(() => causeBreakdown(outages, staffView), [outages, staffView])
   const generatorTotal = single
     ? closedDays.reduce((sum, d) => sum + (generatorMinutesOnDay(d) ?? 0), 0)
@@ -389,6 +396,22 @@ export function PastReports({
       align: 'right',
       cell: (row) => row.day?.totals?.outages ?? '—',
     },
+    ...(showVoltage
+      ? [
+          {
+            header: 'Volts (min / avg / max)',
+            accessor: (row: DayRow) => (row.day ? (voltageStats(row.day)?.avg ?? null) : null),
+            sortable: true,
+            align: 'right' as const,
+            cell: (row: DayRow) => {
+              const stats = row.day ? voltageStats(row.day) : null
+              return stats
+                ? `${stats.min.toFixed(1)} / ${stats.avg.toFixed(1)} / ${stats.max.toFixed(1)}`
+                : '—'
+            },
+          },
+        ]
+      : []),
     ...(showGenerator
       ? [
           {
@@ -623,6 +646,14 @@ export function PastReports({
 
           {single ? (
             <>
+              {showVoltageChart && (
+                <VoltageChart
+                  siteId={activeSiteId as string}
+                  days={closedDays}
+                  canSetRange={permissions.can('sites.configure')}
+                  onSetRange={siteId ? () => onOpenSite(siteId, { tab: 'settings' }) : undefined}
+                />
+              )}
               {closedDays.some((d) => d.hours.length > 0) && (
                 <section className="flex flex-col gap-2" aria-label="Hour by hour">
                   <h3 className="text-sm font-semibold text-text">Hour by hour</h3>

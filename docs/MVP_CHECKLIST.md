@@ -226,10 +226,10 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [x] Downtime minutes, outages, MTTR and availability worked out from the entries
 - [x] Fuel use from the generator's running minutes (not the site status), per-site low-fuel threshold, alert once per episode
 - [x] Alert recipients per site and per alert type: supervisors, supervisors and reporters, or chosen people
-- [x] Simulated hourly voltage inside a per-site range, labelled simulated, staff-only
+- [x] Hourly voltage inside a per-site range, staff-only, shown as a plain reading with a voltage chart in Past reports (decisions 079 and 086)
 - [x] Daily reports close themselves from the registry at 00:10 (decisions 077, 083): approved by the system, time with no entry counts as up, carried-over days say so, a late entry gives a visible new revision; hand entry refused from a site's registry start date and unchanged before it
 - [x] A range summary for the Past reports view (decision 084): `GET /registry/summary` adds finished days up across sites (series, totals, most-downtime sites), staff from the registry and a customer only from approved days, a day with no site is a gap; `region` on the outage list, `source` on the report list, 92 days a call on a site's registry
 - [x] One approvals inbox across reports, corrections, late registry entries, restorations and maintenance
 - [x] Administrator keeps the list of downtime reasons
 - [ ] Front end: consolidation of the sidebars (Approvals, Performance, Customer requests, Sites, Settings) and the outage card on the site panel
-
+- [ ] Later: a multi-site picker on Past reports, to compare two or three chosen sites on one availability chart (the view shows all sites together or one site today)

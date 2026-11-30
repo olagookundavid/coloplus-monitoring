@@ -76,10 +76,13 @@ export function RegistryHourStrip({
 
         if (track === 'voltage') {
           const volts = entry?.volts
+          // An hour with downtime has no supply; an hour outside the data has no reading.
           const label =
-            volts === undefined || volts === null
-              ? `${pad(hour)}:00: no reading`
-              : `${pad(hour)}:00: ${Math.round(volts)} V, simulated`
+            volts !== undefined && volts !== null
+              ? `${pad(hour)}:00: ${volts.toFixed(1)} V`
+              : entry && entry.status !== 'up'
+                ? `${pad(hour)}:00: no supply`
+                : `${pad(hour)}:00: no reading`
           return (
             <div key={hour} className="flex min-w-0 flex-col gap-0.5">
               {showHours && (
@@ -91,7 +94,7 @@ export function RegistryHourStrip({
                 title={label}
                 className="flex h-9 items-center justify-center rounded bg-surface-subtle text-xs font-medium text-text-muted"
               >
-                {volts === undefined || volts === null ? '—' : Math.round(volts)}
+                {volts === undefined || volts === null ? '—' : volts.toFixed(1)}
               </div>
             </div>
           )

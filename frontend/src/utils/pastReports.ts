@@ -145,3 +145,49 @@ export function meanRestoreMinutes(outages: RegistryOutage[]): number | null {
   const total = ended.reduce((sum, outage) => sum + (outage.durationMinutes ?? 0), 0)
   return total / ended.length
 }
+
+/** One hour of voltage on the chart. `volts` is null for an hour with no reading,
+    which stays a gap in the line. */
+export interface VoltagePoint {
+  /** The start of the hour, as epoch milliseconds. */
+  at: number
+  volts: number | null
+  /** Why there is no reading: no supply in an hour with downtime, otherwise none yet. */
+  missing?: 'no supply' | 'no reading'
+}
+
+/** Every hour of the given days, oldest first, with its reading or why it has none. */
+export function voltagePoints(days: RegistryDay[]): VoltagePoint[] {
+  const points: VoltagePoint[] = []
+  for (const day of [...days].sort((a, b) => (a.date < b.date ? -1 : 1))) {
+    for (let hour = 0; hour < 24; hour += 1) {
+      const entry = day.hours.find((h) => h.hour === hour)
+      const at = new Date(
+        `${day.date}T${String(hour).padStart(2, '0')}:00:00${WAT_OFFSET}`
+      ).getTime()
+      if (entry?.volts !== undefined && entry.volts !== null) {
+        points.push({ at, volts: entry.volts })
+      } else {
+        points.push({
+          at,
+          volts: null,
+          missing: entry && entry.status !== 'up' ? 'no supply' : 'no reading',
+        })
+      }
+    }
+  }
+  return points
+}
+
+/** The lowest, average and highest reading of one day; null when it has none. */
+export function voltageStats(day: RegistryDay): { min: number; avg: number; max: number } | null {
+  const values = day.hours.flatMap((h) =>
+    h.volts !== undefined && h.volts !== null ? [h.volts] : []
+  )
+  if (values.length === 0) return null
+  return {
+    min: Math.min(...values),
+    avg: values.reduce((a, b) => a + b, 0) / values.length,
+    max: Math.max(...values),
+  }
+}

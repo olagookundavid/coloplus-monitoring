@@ -40,7 +40,7 @@ export interface RegistryFuel {
   basis: 'estimate'
 }
 
-/** Always simulated; staff only. volts is null when there was no supply. */
+/** Staff only. volts is null when there was no supply. */
 export interface RegistryVoltage {
   hour?: string
   volts: number | null
@@ -120,7 +120,7 @@ export interface RegistryHour {
   status: 'up' | 'down' | 'mixed'
   downMinutes: number
   /** undefined when the response carries no voltage (customer view); null
-      where nothing was generated, such as an hour with downtime. */
+      where there is no supply, such as an hour with downtime. */
   volts?: number | null
   /** True for every reading: they are made up, never measured. */
   simulated?: boolean

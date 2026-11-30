@@ -161,10 +161,7 @@ export function buildRegistryBoardColumns(
               <p className={SUB}>No supply while DOWN</p>
             </div>
           ) : site.voltage && site.voltage.volts !== null ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm text-text">{Math.round(site.voltage.volts)} V</span>
-              <BasisBadge basis="simulated" />
-            </div>
+            <span className="text-sm text-text">{site.voltage.volts.toFixed(1)} V</span>
           ) : (
             <div>
               <span className="text-sm text-text-muted">—</span>

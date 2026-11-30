@@ -7,7 +7,7 @@ Who can do what in Coloplus, and who has to hand over to whom. Written from the 
 - **Coloplus side:** reporter (field), supervisor (decides), admin (runs the system, decides nothing about the work), auditor (reads).
 - **Customer side:** one role, customer (looks, raises disputes and tickets, decides site acceptance).
 - **Nobody approves their own work.** Reports, report corrections, incident corrections, incident restoration (verified by someone other than who recorded it) and maintenance windows all need a second person.
-- **The administrator cannot approve anything.** That is deliberate: an admin who could also approve could approve what they submitted.
+- **The administrator approves nothing about the work, with one exception: planned maintenance windows** (never their own request). Reports, corrections, restorations and late registry entries are for supervisors. That is deliberate: an admin who could also approve could approve what they submitted.
 - **A person only ever sees the sites they were given.** Customer roles also see only what Coloplus has approved or published.
 
 ## Who the role is

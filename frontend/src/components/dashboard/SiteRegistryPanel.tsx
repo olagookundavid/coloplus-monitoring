@@ -67,7 +67,7 @@ function DayCard({ day, customerView, nowMs, requests, highlight = false }: DayC
   }, [highlight, day.date])
   const hasGenerator = day.segments.some((segment) => segment.track === 'generator')
   const hasGrid = day.segments.some((segment) => segment.track === 'grid')
-  // Every staff hour is marked simulated, so a customer's null readings never
+  // Every staff hour carries the flag, so a customer's null readings never
   // open a voltage row.
   const hasVoltage = day.hours.some((hour) => hour.simulated === true)
   const totals = day.totals
@@ -155,9 +155,8 @@ function DayCard({ day, customerView, nowMs, requests, highlight = false }: DayC
             )}
             {hasVoltage && (
               <div>
-                <p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-text-muted">
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">
                   Volts
-                  <BasisBadge basis="simulated" className="normal-case" />
                 </p>
                 <RegistryHourStrip
                   date={day.date}
@@ -167,7 +166,7 @@ function DayCard({ day, customerView, nowMs, requests, highlight = false }: DayC
                   nowMs={nowMs}
                 />
                 <p className="mt-1 text-xs text-text-muted">
-                  — means no reading: the site was down, or nothing was generated for that hour.
+                  — means no supply that hour, or no reading yet.
                 </p>
               </div>
             )}
@@ -208,7 +207,7 @@ export function SiteRegistryPanel({
     : null
   const [tab, setTab] = useState<PanelTab>(() => {
     const wanted = searchParams.get('tab')
-    return wanted === 'outage' || wanted === 'past' ? wanted : 'days'
+    return wanted === 'outage' || wanted === 'past' || wanted === 'settings' ? wanted : 'days'
   })
   const [dayCount, setDayCount] = useState(() => {
     if (!linkedDay) return DAYS_PER_PAGE
@@ -432,7 +431,10 @@ export function SiteRegistryPanel({
               sites={[]}
               staffView={staffControls}
               onRequest={onRequest}
-              onOpenSite={(_, options) => options?.day && openDay(options.day)}
+              onOpenSite={(_, options) => {
+                if (options?.tab === 'settings') setTab('settings')
+                else if (options?.day) openDay(options.day)
+              }}
               nowMs={nowMs}
             />
           )}
