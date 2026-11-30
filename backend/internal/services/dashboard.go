@@ -639,6 +639,13 @@ func (s *DashboardService) MySites(ctx context.Context, actor domain.Actor) (MyS
 		return MySites{}, err
 	}
 
+	// A site on the uptime registry has no report for today until it closes at
+	// midnight, but today is not a gap: its bar follows the live registry.
+	liveToday, err := s.registryTodayDown(ctx, ids, today, now)
+	if err != nil {
+		return MySites{}, err
+	}
+
 	// Fuel, only for those who may see it, for the sites that have a rate.
 	var fuels map[string]siteFuel
 	if actor.Can(domain.PermFuelRead) {
@@ -662,7 +669,11 @@ func (s *DashboardService) MySites(ctx context.Context, actor domain.Actor) (MyS
 			sum := adj.summarise(s.loc, site, date, intervals, reported)
 			pooled = append(pooled, sum)
 			if day < mySitesBarDays {
-				bars[mySitesBarDays-1-day] = DayBarEntry{Date: date, Color: domain.DayBar(reported, sum.OutageMinutes)}
+				bar := DayBarEntry{Date: date, Color: domain.DayBar(reported, sum.OutageMinutes)}
+				if down, onRegistry := liveToday[site.ID]; day == 0 && !reported && onRegistry {
+					bar.Color = domain.DayBar(true, down)
+				}
+				bars[mySitesBarDays-1-day] = bar
 			}
 		}
 		portfolio := domain.PortfolioSummary(pooled)
@@ -699,4 +710,31 @@ func (s *DashboardService) openIncidentCounts(ctx context.Context, siteIDs []str
 		counts[inc.SiteID]++
 	}
 	return counts, nil
+}
+
+// registryTodayDown returns, for each site already on the registry today, the
+// minutes it has been down so far today. Sites not on the registry are absent.
+func (s *DashboardService) registryTodayDown(ctx context.Context, siteIDs []string, today, now time.Time) (map[string]int, error) {
+	out := map[string]int{}
+	if s.registry == nil || len(siteIDs) == 0 {
+		return out, nil
+	}
+	ops, err := s.registry.Operations(ctx, siteIDs)
+	if err != nil {
+		return nil, err
+	}
+	dayStart, _ := domain.DayBounds(today, s.loc)
+	events, err := s.registry.ActiveEvents(ctx, siteIDs, dayStart)
+	if err != nil {
+		return nil, err
+	}
+	bySite := groupBySite(events)
+	for _, id := range siteIDs {
+		o, ok := ops[id]
+		if !ok || o.RegistryStartedOn == nil || o.RegistryStartedOn.Format("2006-01-02") > today.Format("2006-01-02") {
+			continue
+		}
+		out[id] = domain.RegistryDayFigures(bySite[id], dayStart, now).DowntimeMinutes
+	}
+	return out, nil
 }
