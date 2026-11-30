@@ -183,7 +183,7 @@ export function buildRegistryBoardColumns(
             {formatMinutesTotal(site.today.assumedMinutes)} assumed, not confirmed
           </p>
         )}
-        {!staffView && site.live && <p className={SUB}>Live · not yet approved</p>}
+        {!staffView && site.live && <p className={SUB}>Live · not final yet</p>}
       </div>
     ),
   })

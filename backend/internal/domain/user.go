@@ -19,10 +19,17 @@ const (
 	// or published, raises and acknowledges disputes and tickets, and decides
 	// site acceptance (DECISIONS 080).
 	RoleCustomer Role = "customer"
+	// RoleSystem belongs to the one account the system itself acts as (the
+	// author of days it closes automatically). It cannot sign in, holds no
+	// permission and is never listed or edited like a person (DECISIONS 083).
+	RoleSystem Role = "system"
 	// RoleAuditor is Coloplus management: reads reports and the audit log in
 	// its assigned scope and can change nothing.
 	RoleAuditor Role = "auditor"
 )
+
+// SystemUserID is the system account's id, fixed by migration 00035.
+const SystemUserID = "00000000-0000-4000-8000-000000000001"
 
 // ValidRole reports whether r is a role the system knows.
 func ValidRole(r Role) bool {

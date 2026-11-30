@@ -7,7 +7,7 @@ export interface ReportSourceBadgeProps {
   className?: string
 }
 
-// Where a report's periods came from (decision 077): drafted from the uptime
+// Where a report's periods came from: closed by itself from the uptime
 // registry (teal) or typed by hand (grey). Shown wherever a report appears.
 export function ReportSourceBadge({ source, className = '' }: ReportSourceBadgeProps) {
   if (!source) return null

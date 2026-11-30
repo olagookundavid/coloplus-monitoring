@@ -68,10 +68,7 @@ export function DailyReportPanel({
     handleSaveDraft,
     handleSubmit,
     isRegistry,
-    hasOutage,
     registryRefusal,
-    fillFromRegistry,
-    filling,
   } = useDailyReportForm({ site, reportDate, reportId, mode, onSuccess: onClose })
 
   const showFillNotice = !report && registryRefusal !== null
@@ -88,7 +85,7 @@ export function DailyReportPanel({
       title={`${site.customerSiteCode} · ${site.name}`}
       subtitle={report?.source ? <ReportSourceBadge source={report.source} /> : undefined}
       footer={
-        readOnly || showFillNotice ? (
+        readOnly || isRegistry || showFillNotice ? (
           <Button variant="secondary" onClick={onClose}>
             Close
           </Button>
@@ -129,29 +126,9 @@ export function DailyReportPanel({
           {error && <p className="text-sm text-danger">{error}</p>}
 
           {showFillNotice ? (
-            <RegistryDayNotice
-              message={registryRefusal}
-              onFill={fillFromRegistry}
-              filling={filling}
-            />
+            <RegistryDayNotice message={registryRefusal} />
           ) : isRegistry && report ? (
-            <>
-              <RegistryReportPeriods report={report} reportDate={reportDate} />
-              {hasOutage && (
-                <Field
-                  label="Reason for outage"
-                  htmlFor="outage-reason"
-                  hint="Required to submit a day with an outage."
-                >
-                  <Textarea
-                    id="outage-reason"
-                    value={outageReason}
-                    onChange={(event) => setOutageReason(event.target.value)}
-                    disabled={readOnly}
-                  />
-                </Field>
-              )}
-            </>
+            <RegistryReportPeriods report={report} reportDate={reportDate} />
           ) : (
             <>
               <Field label="Grid power today">
@@ -202,51 +179,55 @@ export function DailyReportPanel({
             </>
           )}
 
-          <Field label="Notes" htmlFor="report-notes" hint="(optional)">
-            <Textarea
-              id="report-notes"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              disabled={readOnly}
-            />
-          </Field>
-
-          {needsLateReason && (
-            <Field
-              label="Reason for late submission"
-              htmlFor="late-reason"
-              hint="This report is later than your site's freshness window allows."
-            >
-              <Textarea
-                id="late-reason"
-                value={lateReason}
-                onChange={(event) => setLateReason(event.target.value)}
-                disabled={readOnly}
-              />
-            </Field>
-          )}
-
-          <Field label="Evidence" hint="A meter photo or similar. Internal to Coloplus only.">
-            {report?.id ? (
-              <div className="flex flex-col gap-3">
-                <AttachmentList
-                  attachments={attachmentsQuery.data ?? []}
-                  loading={attachmentsQuery.isLoading}
-                  emptyMessage="No evidence attached yet."
+          {!showFillNotice && (
+            <>
+              <Field label="Notes" htmlFor="report-notes" hint="(optional)">
+                <Textarea
+                  id="report-notes"
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  disabled={readOnly}
                 />
-                {canAttachEvidence && (
-                  <FileDropZone ownerType="report" ownerId={report.id} isStaff />
+              </Field>
+
+              {needsLateReason && (
+                <Field
+                  label="Reason for late submission"
+                  htmlFor="late-reason"
+                  hint="This report is later than your site's freshness window allows."
+                >
+                  <Textarea
+                    id="late-reason"
+                    value={lateReason}
+                    onChange={(event) => setLateReason(event.target.value)}
+                    disabled={readOnly}
+                  />
+                </Field>
+              )}
+
+              <Field label="Evidence" hint="A meter photo or similar. Internal to Coloplus only.">
+                {report?.id ? (
+                  <div className="flex flex-col gap-3">
+                    <AttachmentList
+                      attachments={attachmentsQuery.data ?? []}
+                      loading={attachmentsQuery.isLoading}
+                      emptyMessage="No evidence attached yet."
+                    />
+                    {canAttachEvidence && (
+                      <FileDropZone ownerType="report" ownerId={report.id} isStaff />
+                    )}
+                    {frozen && (
+                      <p className="text-xs text-text-muted">
+                        This report is {report.status}; no more evidence can be added.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-sm text-text-muted">Save a draft first to attach evidence.</p>
                 )}
-                {frozen && (
-                  <p className="text-xs text-text-muted">
-                    This report is {report.status}; no more evidence can be added.
-                  </p>
-                )}
-              </div>
-            ) : (
-              <p className="text-sm text-text-muted">Save a draft first to attach evidence.</p>
-            )}
-          </Field>
+              </Field>
+            </>
+          )}
         </div>
       )}
     </SidePanel>

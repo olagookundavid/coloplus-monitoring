@@ -124,7 +124,7 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
       items: [
         registry({ permission: 'reports.create' }),
         {
-          label: 'Reports',
+          label: 'Earlier reports',
           to: ROUTES.OPS_DAILY_REPORTS,
           icon: DocumentTextIcon,
           matchPaths: [ROUTES.OPS_CORRECTIONS],

@@ -100,7 +100,7 @@ export interface RegistryBoard {
   awaitingAcceptance: AwaitingAcceptanceSite[]
 }
 
-export type RegistryDayBasis = 'live' | 'approved' | 'awaiting_approval'
+export type RegistryDayBasis = 'live' | 'approved' | 'awaiting_approval' | 'closing'
 
 export interface RegistrySegment {
   track: RegistryTrack
@@ -150,7 +150,17 @@ export interface RegistryDay {
   /** null for a customer's past day that has no approved report yet. */
   totals: RegistryTotals | null
   report: RegistryDayReport | null
-  changedAfterApproval: boolean
+  /** True once the day was closed by itself at midnight. Absent until the
+      backend sends it. */
+  closed?: boolean
+  /** YYYY-MM-DD of the day an outage still running at midnight started on. */
+  carriedOverFrom?: string
+  /** The site was still DOWN at midnight, so the next day starts DOWN. */
+  continuesNextDay?: boolean
+  /** Which revision of the closed day this is; 2 or more means it was revised
+      after it closed (a late entry was approved, or an entry was voided). */
+  revision?: number
+  revisedAt?: string
 }
 
 export interface RegistryEvent {
@@ -203,7 +213,73 @@ export interface RegistryOutageFilter {
   from: string
   to: string
   siteId?: string
+  /** Only the sites in one region. */
+  region?: string
   status?: string
+  limit?: number
+}
+
+// GET /registry/summary: finished days across every site the person can see,
+// worked out from the registry, customer-safe (no generator, grid, fuel,
+// voltage, notes or names). A day with no closed site has availabilityPercent
+// null: a gap, never zero.
+export interface RegistrySummaryDay {
+  /** YYYY-MM-DD, Lagos. */
+  date: string
+  sites: number
+  downtimeMinutes: number
+  outages: number
+  availabilityPercent: number | null
+  assumedMinutes: number
+  closedSites: number
+  /** Sites whose day is still being closed. */
+  closingSites: number
+  /** Sites that began the day with an outage carried over from the day before. */
+  carriedOverSites: number
+  /** Staff only. */
+  generatorHours?: number
+}
+
+export interface RegistrySummaryTotals {
+  availabilityPercent: number | null
+  downtimeMinutes: number
+  /** Each outage counted once, however many days it ran over. */
+  outages: number
+  mttrMinutes: number | null
+  assumedMinutes: number
+  sites: number
+  days: number
+  siteDays: number
+}
+
+export interface RegistryTopSite {
+  siteId: string
+  siteName: string
+  region: string
+  availabilityPercent: number | null
+  downtimeMinutes: number
+  outages: number
+  siteDays: number
+}
+
+export interface RegistrySummary {
+  from: string
+  to: string
+  sitesInScope: number
+  days: RegistrySummaryDay[]
+  totals: RegistrySummaryTotals
+  /** The sites with the most downtime first. */
+  topSites: RegistryTopSite[]
+  /** True when more sites exist than `limit` returned. */
+  topSitesCapped: boolean
+}
+
+export interface RegistrySummaryFilter {
+  from: string
+  to: string
+  region?: string
+  siteId?: string
+  /** How many top sites to return. */
   limit?: number
 }
 

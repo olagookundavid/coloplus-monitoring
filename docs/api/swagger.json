@@ -894,6 +894,12 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "manual (typed by hand) or registry (closed automatically from the uptime registry); both when left out",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Page size (default 50, max 200)",
                         "name": "limit",
@@ -3191,7 +3197,7 @@
         },
         "/api/v1/registry/outages": {
             "get": {
-                "description": "The outage incidents that DOWN entries opened, newest first, for a day or a period (default the last 7 days). Every one is listed; the customer sees status open or restored, the component and the times, and never the owner, severity or notes.",
+                "description": "The outage incidents that DOWN entries opened, newest first, for a day or a period (default the last 7 days), for one site or one region or all the person can see. total is the whole count, not the page. Every one is listed; the customer sees status open or restored, the component and the times, and never the owner, severity or notes.",
                 "produces": [
                     "application/json"
                 ],
@@ -3225,6 +3231,12 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "One region",
+                        "name": "region",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Page size (default 50, max 200)",
                         "name": "limit",
@@ -3242,6 +3254,72 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.RegistryOutagesResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/registry/summary": {
+            "get": {
+                "description": "The registry's finished days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day, the totals for the range and the sites with the most downtime. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches; totals.outages counts each outage once (by incident) and mttr_minutes is the mean whole duration of the outages restored inside the range. Coloplus staff read the registry's own figures, the same as a site's day view, and also get generator hours. A customer reads what their day view shows: only days with an approved report count towards the figures (a counted site without one is a closing_site), time the report does not cover is assumed, and they get no generator figures; totals.outages and mttr_minutes still count every outage in the range, as the outage list does. Assumed minutes are up time nobody entered, never confirmed. Finished days only (the last day is yesterday), at most 92 days, sites are read 200 at a time.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Registry summary for a range of finished days",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "First day, 2026-11-01",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last day, 2026-11-29 (not today)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "One region",
+                        "name": "region",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "One site",
+                        "name": "site_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Sites to list by most downtime (default 10, max 50)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryRangeSummaryResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
                         }
                     }
                 }
@@ -3728,65 +3806,6 @@
                     }
                 ],
                 "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ReportDTO"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/sites/{id}/daily-reports/from-registry": {
-            "post": {
-                "description": "Builds the day's report from the registry's entries: DOWN time becomes outage periods, UP time becomes served periods from the generator, the grid or the site's other source, and the generator hours and outage reasons come from the entries. The reporter then checks it, adds notes and submits; a second person approves as for any report. Only for days on or after the site's registry start date; earlier days are typed by hand. Safe to repeat: a day that already has a report returns it (200) instead of making another (201).",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "daily-reports"
-                ],
-                "summary": "Draft a day's report from the uptime registry",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Site id",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "The day",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dto.DraftFromRegistryRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ReportDTO"
-                        }
-                    },
                     "201": {
                         "description": "Created",
                         "schema": {
@@ -5796,15 +5815,6 @@
                 }
             }
         },
-        "dto.DraftFromRegistryRequest": {
-            "type": "object",
-            "properties": {
-                "date": {
-                    "type": "string",
-                    "example": "2026-11-26"
-                }
-            }
-        },
         "dto.EnableMFARequest": {
             "type": "object",
             "properties": {
@@ -7424,11 +7434,20 @@
             "type": "object",
             "properties": {
                 "basis": {
-                    "description": "Basis is live (staff, and today for everyone), approved (a customer's past\nday with an approved report) or awaiting_approval (a customer's past day\nwithout one: nothing is shown for it, never UP).",
+                    "description": "Basis is live (staff, and today for everyone), approved (a customer's past\nday with an approved report), closing (a customer's past registry day the\nsystem has not closed yet: nothing is shown for it, never UP) or\nawaiting_approval (a customer's past day typed by hand that has no\napproved report yet).",
                     "type": "string",
                     "example": "live"
                 },
-                "changed_after_approval": {
+                "carried_over_from": {
+                    "description": "CarriedOverFrom is the day the site went down, present only when the day\nbegan with the site already down. ContinuesNextDay is true for a closed day\nthat ended with the site still down.",
+                    "type": "string",
+                    "example": "2026-11-25"
+                },
+                "closed": {
+                    "description": "Closed is true once the system has closed the day: an approved report made\nfrom the registry exists (DECISIONS 083). Nobody closes a day by hand.",
+                    "type": "boolean"
+                },
+                "continues_next_day": {
                     "type": "boolean"
                 },
                 "date": {
@@ -7443,6 +7462,13 @@
                 },
                 "report": {
                     "$ref": "#/definitions/dto.RegistryReportDTO"
+                },
+                "revised_at": {
+                    "type": "string"
+                },
+                "revision": {
+                    "description": "Revision is that report's revision. RevisedAt is present only after a late\nchange gave the closed day a new revision; the earlier ones are kept.",
+                    "type": "integer"
                 },
                 "segments": {
                     "type": "array",
@@ -7695,6 +7721,141 @@
                     }
                 },
                 "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.RegistryRangeDayDTO": {
+            "type": "object",
+            "properties": {
+                "assumed_minutes": {
+                    "description": "AssumedMinutes is up time nobody entered: assumed, never confirmed.",
+                    "type": "integer"
+                },
+                "availability_percent": {
+                    "description": "AvailabilityPercent is the share of the counted site-minutes the sites were\nnot down; null when nothing is counted.",
+                    "type": "number"
+                },
+                "carried_over_sites": {
+                    "type": "integer"
+                },
+                "closed_sites": {
+                    "description": "ClosedSites have a final report made from the registry; ClosingSites are\nthe other counted sites. For a customer a closing site adds no figures.",
+                    "type": "integer"
+                },
+                "closing_sites": {
+                    "type": "integer"
+                },
+                "date": {
+                    "type": "string",
+                    "example": "2026-11-20"
+                },
+                "downtime_minutes": {
+                    "description": "DowntimeMinutes and Outages add the sites' day figures up; an outage is\ncounted on every day it touches.",
+                    "type": "integer"
+                },
+                "generator_hours": {
+                    "description": "GeneratorHours is for Coloplus staff only.",
+                    "type": "number"
+                },
+                "outages": {
+                    "type": "integer"
+                },
+                "sites": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.RegistryRangeSiteDTO": {
+            "type": "object",
+            "properties": {
+                "availability_percent": {
+                    "type": "number"
+                },
+                "downtime_minutes": {
+                    "type": "integer"
+                },
+                "outages": {
+                    "type": "integer"
+                },
+                "region": {
+                    "type": "string"
+                },
+                "site_days": {
+                    "type": "integer"
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "site_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.RegistryRangeSummaryResponse": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RegistryRangeDayDTO"
+                    }
+                },
+                "from": {
+                    "type": "string",
+                    "example": "2026-11-01"
+                },
+                "sites_in_scope": {
+                    "description": "SitesInScope are the active sites the person can see in the filter; only\nthose on the registry are counted.",
+                    "type": "integer"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2026-11-29"
+                },
+                "top_sites": {
+                    "description": "TopSites are the sites with the most downtime, most first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RegistryRangeSiteDTO"
+                    }
+                },
+                "top_sites_capped": {
+                    "description": "TopSitesCapped is set when more sites were counted than listed.",
+                    "type": "boolean"
+                },
+                "totals": {
+                    "$ref": "#/definitions/dto.RegistryRangeTotalsDTO"
+                }
+            }
+        },
+        "dto.RegistryRangeTotalsDTO": {
+            "type": "object",
+            "properties": {
+                "assumed_minutes": {
+                    "type": "integer"
+                },
+                "availability_percent": {
+                    "type": "number"
+                },
+                "days": {
+                    "type": "integer"
+                },
+                "downtime_minutes": {
+                    "type": "integer"
+                },
+                "mttr_minutes": {
+                    "type": "number"
+                },
+                "outages": {
+                    "description": "Outages counts each outage once; MttrMinutes is the mean whole duration of\nthe outages restored inside the range, null when none was.",
+                    "type": "integer"
+                },
+                "site_days": {
+                    "type": "integer"
+                },
+                "sites": {
+                    "description": "Sites on the registry at some point in the range, Days in it and SiteDays\nthe site-days counted.",
                     "type": "integer"
                 }
             }

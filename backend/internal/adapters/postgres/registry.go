@@ -290,22 +290,26 @@ func (r *RegistryRepository) SaveAlertRule(ctx context.Context, rule domain.Aler
 	return nil
 }
 
-func (r *RegistryRepository) Outages(ctx context.Context, f ports.OutageFilter) ([]ports.OutageRow, int, error) {
-	where := `WHERE i.started_at < $1 AND (i.restored_at IS NULL OR i.restored_at >= $2)
-	          AND ($3::boolean OR i.site_id = ANY($4::uuid[]))`
+func outageClauses(f ports.OutageFilter) (from, where string, args []any) {
+	where = `WHERE i.started_at < $1 AND (i.restored_at IS NULL OR i.restored_at >= $2)
+	          AND ($3::boolean OR i.site_id = ANY($4::uuid[])) AND ($5::text = '' OR st.region = $5)`
 	switch f.Status {
 	case "open":
 		where += ` AND i.restored_at IS NULL`
 	case "restored":
 		where += ` AND i.restored_at IS NOT NULL`
 	}
-	from := `FROM incidents i JOIN LATERAL (
+	from = `FROM incidents i JOIN sites st ON st.id = i.site_id JOIN LATERAL (
 	           SELECT coalesce(reason_code, '') AS reason_code FROM registry_events
 	            WHERE incident_id = i.id AND track = 'status' AND value = 'down' AND state = 'active'
 	            ORDER BY seq LIMIT 1) e ON TRUE `
-	ids := uuidsOnly(f.SiteIDs)
+	return from, where, []any{f.To.UTC(), f.From.UTC(), f.AllSites, uuidsOnly(f.SiteIDs), f.Region}
+}
+
+func (r *RegistryRepository) Outages(ctx context.Context, f ports.OutageFilter) ([]ports.OutageRow, int, error) {
+	from, where, args := outageClauses(f)
 	var total int
-	if err := r.db.q(ctx).QueryRow(ctx, `SELECT count(*) `+from+where, f.To.UTC(), f.From.UTC(), f.AllSites, ids).Scan(&total); err != nil {
+	if err := r.db.q(ctx).QueryRow(ctx, `SELECT count(*) `+from+where, args...).Scan(&total); err != nil {
 		return nil, 0, mapErr(err, "")
 	}
 	limit := f.Limit
@@ -314,8 +318,8 @@ func (r *RegistryRepository) Outages(ctx context.Context, f ports.OutageFilter) 
 	}
 	rows, err := r.db.q(ctx).Query(ctx,
 		`SELECT i.id::text, i.number, i.site_id::text, i.category, i.severity, i.status, i.title, i.started_at, i.restored_at,
-		        coalesce(i.owner_id::text, ''), e.reason_code `+from+where+` ORDER BY i.started_at DESC LIMIT $5 OFFSET $6`,
-		f.To.UTC(), f.From.UTC(), f.AllSites, ids, limit, f.Offset)
+		        coalesce(i.owner_id::text, ''), e.reason_code `+from+where+` ORDER BY i.started_at DESC LIMIT $6 OFFSET $7`,
+		append(args, limit, f.Offset)...)
 	if err != nil {
 		return nil, 0, mapErr(err, "")
 	}
@@ -331,6 +335,18 @@ func (r *RegistryRepository) Outages(ctx context.Context, f ports.OutageFilter) 
 		out = append(out, o)
 	}
 	return out, total, rows.Err()
+}
+
+func (r *RegistryRepository) OutageStats(ctx context.Context, f ports.OutageFilter) (ports.OutageStats, error) {
+	f.Status = ""
+	from, where, args := outageClauses(f)
+	var s ports.OutageStats
+	err := r.db.q(ctx).QueryRow(ctx,
+		`SELECT count(*),
+		        count(*) FILTER (WHERE i.restored_at >= $2 AND i.restored_at < $1),
+		        coalesce(sum(extract(epoch FROM i.restored_at - i.started_at)) FILTER (WHERE i.restored_at >= $2 AND i.restored_at < $1), 0)::float8 `+
+			from+where, args...).Scan(&s.Count, &s.Restored, &s.RestoredSeconds)
+	return s, mapErr(err, "")
 }
 
 func (r *RegistryRepository) OutageByIncident(ctx context.Context, incidentID string) (ports.OutageRow, bool, error) {

@@ -23,7 +23,13 @@ export function dayRequestRule(
   if (day.basis === 'live' || day.date >= today) {
     return {
       kind: 'wait',
-      why: 'Today is live and not yet approved. You can dispute it from tomorrow, and ask a question any time.',
+      why: 'Today is live and not final. You can dispute it from tomorrow, and ask a question any time.',
+    }
+  }
+  if (day.basis === 'closing') {
+    return {
+      kind: 'wait',
+      why: 'This day is closing and its figures will be final shortly. You can dispute it once it has closed, and ask a question now.',
     }
   }
   if (day.basis === 'approved' && day.reportId) return { kind: 'dispute', reportId: day.reportId }

@@ -499,6 +499,17 @@ func Condition(site Site, latest *DailyReport, now time.Time) SiteCondition {
 	return ConditionAvailable
 }
 
+// RegistryCondition is the label for a site on the uptime registry. Its status
+// is the registry's live one, so it never waits for a report: a site the
+// registry says is down shows an outage, any other shows available (the status
+// itself says whether that was entered or is the default; see DECISIONS 083).
+func RegistryCondition(down bool) SiteCondition {
+	if down {
+		return ConditionOutageReported
+	}
+	return ConditionAvailable
+}
+
 // CurrentSource is the power source the site was last observed running on. It
 // is empty unless the latest observed interval is a served one, so a stale or
 // outage report never names a source.

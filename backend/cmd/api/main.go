@@ -259,10 +259,14 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}); err != nil {
 		return err
 	}
-	if err := scheduler.Add("registry-drafts", cfg.Jobs.RegistryDraftsCron, func(ctx context.Context) error {
-		made, skipped, err := reportService.DraftYesterday(ctx)
-		if made > 0 || skipped > 0 {
-			log.Info("daily reports drafted from the registry", "drafted", made, "skipped", skipped)
+	if err := scheduler.Add("registry-close", cfg.Jobs.RegistryCloseCron, func(ctx context.Context) error {
+		sum, err := reportService.CloseRegistryDays(ctx)
+		if sum.Created > 0 || sum.Finalised > 0 || sum.Revised > 0 || sum.Skipped > 0 {
+			log.Info("registry days closed", "closed", sum.Created, "finalised_drafts", sum.Finalised,
+				"revised", sum.Revised, "skipped", sum.Skipped)
+		}
+		for _, p := range sum.Problems {
+			log.Warn("registry day not closed", "detail", p)
 		}
 		return err
 	}); err != nil {
@@ -380,7 +384,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Alerts:        services.NewAlertService(alertRepo, clock),
 		Audit:         audit,
 		Acceptance:    acceptance,
-		SiteOverviews: services.NewSiteOverviewService(siteRepo, reportRepo, incidentRepo, disputeRepo, acceptanceRepo, clock, loc).WithAdjustments(adjustments),
+		SiteOverviews: services.NewSiteOverviewService(siteRepo, reportRepo, incidentRepo, disputeRepo, acceptanceRepo, clock, loc).WithAdjustments(adjustments).WithRegistry(registryRepo),
 		Maintenance: services.NewMaintenanceService(maintenanceRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL,
 			domain.MaintenanceRules{NoticeHours: cfg.Figures.MaintenanceNoticeHours, MaxHours: cfg.Figures.MaintenanceMaxHours, MonthlyCapHours: cfg.Figures.MaintenanceMonthlyCapHours}),
 		Exports:   exportService,

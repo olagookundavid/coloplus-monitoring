@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowPathIcon, LockClosedIcon } from '@heroicons/react/24/outline'
+import { useSearchParams } from 'react-router-dom'
+import { LockClosedIcon } from '@heroicons/react/24/outline'
 
-import { ROUTES } from '../../constants'
 import {
   useDisputes,
-  useDraftReportFromRegistryMutation,
   useNow,
   usePermissions,
   useRegistryOutages,
   useSiteRegistry,
   useTickets,
 } from '../../hooks'
-import { AuthApiError } from '../../services'
 import type { RegistryBoardSite, RegistryDay, RegistryOutage } from '../../types'
 import {
   componentLabel,
@@ -30,10 +27,10 @@ import { AlertRecipientsCard } from './AlertRecipientsCard'
 import { RegistryChangeList } from './RegistryChangeList'
 import { DayRequests, type RequestHandler } from './RequestActions'
 import type { RegistryEventKind } from './RegistryEventPanel'
+import { PastReports } from './PastReports'
+import { RegistryDayBadges } from './RegistryDayBadges'
 import { RegistryHourStrip } from './RegistryHourStrip'
 import { RegistryStatusBadge } from './RegistryStatusBadge'
-import { ReportSourceBadge } from './ReportSourceBadge'
-import { RequestRegistryCorrectionDialog } from './RequestRegistryCorrectionDialog'
 import { SiteOperationsForm } from './SiteOperationsForm'
 import { SiteOutageCard } from './SiteOutageCard'
 import { ALERT_KINDS } from '../../types'
@@ -48,37 +45,23 @@ export interface SiteRegistryPanelProps {
   onRequest?: RequestHandler
 }
 
-type PanelTab = 'days' | 'changes' | 'outage' | 'fuel' | 'settings'
+type PanelTab = 'days' | 'past' | 'changes' | 'outage' | 'fuel' | 'settings'
 
 const DAYS_PER_PAGE = 7
-// The registry answers for at most 62 days at a time.
-const MAX_DAYS = 62
+// The registry answers for at most 92 days at a time.
+const MAX_DAYS = 92
 
 interface DayCardProps {
   day: RegistryDay
   customerView: boolean
   nowMs: number
-  /** Reporters may fill a day's report from the registry. */
-  onFill?: (day: RegistryDay) => void
-  filling?: boolean
-  /** Reporters may ask for a correction when an approved day has since changed. */
-  onRequestCorrection?: (day: RegistryDay) => void
   /** A customer's dispute and question controls for this day. */
   requests?: ReactNode
   /** The day a link pointed at: scrolled to and outlined. */
   highlight?: boolean
 }
 
-function DayCard({
-  day,
-  customerView,
-  nowMs,
-  onFill,
-  filling,
-  onRequestCorrection,
-  requests,
-  highlight = false,
-}: DayCardProps) {
+function DayCard({ day, customerView, nowMs, requests, highlight = false }: DayCardProps) {
   useEffect(() => {
     if (highlight) document.getElementById(`day-${day.date}`)?.scrollIntoView({ block: 'center' })
   }, [highlight, day.date])
@@ -100,25 +83,20 @@ function DayCard({
           {day.basis === 'approved' && (
             <span className="inline-flex items-center gap-1 text-xs font-medium text-text-muted">
               <LockClosedIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              Approved
+              {day.closed ? 'Closed' : 'Approved'}
             </span>
           )}
           {day.basis === 'live' && (
-            <StatusBadge label={customerView ? 'Live · not yet approved' : 'Live'} tone="info" />
+            <StatusBadge label={customerView ? 'Live · not final yet' : 'Live'} tone="info" />
           )}
-          {day.report && (
-            <>
-              <StatusBadge label={`Report: ${day.report.status}`} tone="neutral" />
-              <ReportSourceBadge source={day.report.source} />
-            </>
-          )}
+          <RegistryDayBadges day={day} />
         </div>
       </div>
 
-      {day.basis === 'awaiting_approval' || !totals ? (
+      {day.basis === 'awaiting_approval' || day.basis === 'closing' || !totals ? (
         <p className="mt-3 rounded-lg bg-surface-subtle p-3 text-sm text-text-muted">
-          Awaiting approval. This day is shown once its report is approved; until then it is neither
-          confirmed up nor confirmed down.
+          No closed report for this day yet. It is shown once the day closes; until then it is
+          neither confirmed up nor confirmed down.
         </p>
       ) : (
         <>
@@ -141,38 +119,6 @@ function DayCard({
               </>
             )}
           </p>
-
-          {day.changedAfterApproval && (
-            <AlertBanner
-              className="mt-3"
-              tone="warning"
-              title="Changed after approval"
-              description={
-                onRequestCorrection
-                  ? 'The approved report stands until a correction is approved. Request a correction to bring the report in line with the registry; a second person approves it.'
-                  : 'The approved report stands until a correction is approved. A field officer can request the correction; a second person approves it.'
-              }
-              action={
-                onRequestCorrection
-                  ? { label: 'Request correction', onClick: () => onRequestCorrection(day) }
-                  : undefined
-              }
-            />
-          )}
-
-          {onFill && (
-            <div className="mt-3">
-              <Button
-                variant="outline"
-                size="sm"
-                icon={ArrowPathIcon}
-                loading={filling}
-                onClick={() => onFill(day)}
-              >
-                Fill report from registry
-              </Button>
-            </div>
-          )}
 
           <div className="mt-3 flex flex-col gap-3">
             <div>
@@ -265,11 +211,14 @@ export function SiteRegistryPanel({
   const permissions = usePermissions()
   // "?tab=outage" opens the outage tab straight away (the Approvals inbox links here).
   // "?day=2026-11-20" opens the days tab on that day (a dispute or ticket links here).
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const linkedDay = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.get('day') ?? '')
     ? (searchParams.get('day') as string)
     : null
-  const [tab, setTab] = useState<PanelTab>(searchParams.get('tab') === 'outage' ? 'outage' : 'days')
+  const [tab, setTab] = useState<PanelTab>(() => {
+    const wanted = searchParams.get('tab')
+    return wanted === 'outage' || wanted === 'past' ? wanted : 'days'
+  })
   const [dayCount, setDayCount] = useState(() => {
     if (!linkedDay) return DAYS_PER_PAGE
     const back = Math.round(
@@ -279,9 +228,6 @@ export function SiteRegistryPanel({
     )
     return Math.min(MAX_DAYS, Math.max(DAYS_PER_PAGE, back + 1))
   })
-  const navigate = useNavigate()
-  const fillMutation = useDraftReportFromRegistryMutation()
-  const [correctionDay, setCorrectionDay] = useState<RegistryDay | null>(null)
 
   const nowMs = useNow()
   const today = watToday(new Date(nowMs))
@@ -309,25 +255,20 @@ export function SiteRegistryPanel({
 
   if (!site) return null
 
-  const canReport = permissions.can('reports.create')
-  const yesterday = shiftDate(today, -1)
-
-  // Fills the day's report from the registry, then opens it on Daily reports,
-  // which handles today and yesterday.
-  async function fillReport(day: RegistryDay) {
-    if (!site) return
-    try {
-      const { created } = await fillMutation.mutateAsync({ siteId: site.siteId, date: day.date })
-      toast.success(
-        created
-          ? 'Report drafted from the registry. Check it and submit.'
-          : 'That day already has a report.'
-      )
-      const which = day.date === today ? 'today' : 'yesterday'
-      navigate(`${ROUTES.OPS_DAILY_REPORTS}?day=${which}&site=${site.siteId}`)
-    } catch (error) {
-      toast.error(error instanceof AuthApiError ? error.message : 'Could not fill the report.')
+  // Opens one day on the Days tab, further back when it is older than what is
+  // listed, and outlines it. The Past reports tab uses it.
+  function openDay(date: string) {
+    const back = Math.round(
+      (new Date(`${today}T12:00:00Z`).getTime() - new Date(`${date}T12:00:00Z`).getTime()) /
+        86_400_000
+    )
+    if (back + 1 > MAX_DAYS) {
+      toast.info(`The Days tab only goes back ${MAX_DAYS} days. This day is in the table here.`)
+      return
     }
+    setDayCount((count) => Math.min(MAX_DAYS, Math.max(count, back + 1)))
+    setSearchParams({ day: date }, { replace: true })
+    setTab('days')
   }
 
   const customerView = permissions.can('published.read')
@@ -340,6 +281,7 @@ export function SiteRegistryPanel({
 
   const tabs: { value: PanelTab; label: string }[] = [
     { value: 'days', label: 'Days' },
+    { value: 'past', label: 'Past reports' },
     { value: 'changes', label: waiting > 0 ? `Changes (${waiting} waiting)` : 'Changes' },
     ...(canSeeOutage ? [{ value: 'outage' as const, label: 'Outage' }] : []),
     ...(canSeeFuel ? [{ value: 'fuel' as const, label: 'Fuel' }] : []),
@@ -454,16 +396,6 @@ export function SiteRegistryPanel({
                       day={day}
                       customerView={customerView}
                       nowMs={nowMs}
-                      filling={fillMutation.isPending}
-                      onFill={
-                        canReport &&
-                        !day.report &&
-                        day.basis === 'live' &&
-                        (day.date === today || day.date === yesterday)
-                          ? fillReport
-                          : undefined
-                      }
-                      onRequestCorrection={canReport && day.report ? setCorrectionDay : undefined}
                       highlight={day.date === linkedDay}
                       requests={
                         customerRequests && onRequest ? (
@@ -500,6 +432,18 @@ export function SiteRegistryPanel({
                 </Button>
               </div>
             </div>
+          )}
+
+          {activeTab === 'past' && (
+            <PastReports
+              siteId={site.siteId}
+              siteName={site.siteName}
+              sites={[]}
+              staffView={staffControls}
+              onRequest={onRequest}
+              onOpenSite={(_, options) => options?.day && openDay(options.day)}
+              nowMs={nowMs}
+            />
           )}
 
           {activeTab === 'changes' &&
@@ -577,17 +521,6 @@ export function SiteRegistryPanel({
           )}
         </div>
       </SidePanel>
-
-      {correctionDay?.report && (
-        <RequestRegistryCorrectionDialog
-          key={correctionDay.date}
-          open
-          onClose={() => setCorrectionDay(null)}
-          siteName={site.siteName}
-          reportId={correctionDay.report.id}
-          date={correctionDay.date}
-        />
-      )}
     </>
   )
 }

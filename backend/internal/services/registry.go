@@ -39,12 +39,12 @@ type RegistryService struct {
 	fuel         ports.FuelRepository
 	fuelLowHours float64
 	random       func() float64
-	// reportSvc tells the day view whether an approved registry day has since changed.
+	// reportSvc revises a closed day when an entry changes it (DECISIONS 083).
 	reportSvc *ReportService
 }
 
-// WithReportService lets the day view flag an approved registry day whose entries
-// have changed since, so a correction can be asked for.
+// WithReportService lets a change to the registry revise the closed days it
+// touches, in the same transaction as the change.
 func (s *RegistryService) WithReportService(r *ReportService) *RegistryService {
 	s.reportSvc = r
 	return s
@@ -230,6 +230,9 @@ func (s *RegistryService) Record(ctx context.Context, actor domain.Actor, siteID
 				return err
 			}
 			if err := s.reconcileIncidents(ctx, actor.UserID, siteID); err != nil {
+				return err
+			}
+			if err := s.reviseClosed(ctx, actor.UserID, ev, "A registry entry was added after the day closed: "+s.entryWords(ev)); err != nil {
 				return err
 			}
 		}
@@ -423,6 +426,21 @@ func (s *RegistryService) notifyApprovers(ctx context.Context, site domain.Site,
 	_, _ = s.notifier.EnqueueFor(ctx, to, "registry.pending", "registry-pending:"+ev.ID, "Late registry entry to approve: "+siteLabel(site), body)
 }
 
+// reviseClosed gives the closed days an entry reaches a new revision when the
+// entry changes them. An entry reaches its own day and every later one, because
+// a value holds until the next entry.
+func (s *RegistryService) reviseClosed(ctx context.Context, byID string, ev domain.RegistryEvent, why string) error {
+	if s.reportSvc == nil {
+		return nil
+	}
+	return s.reportSvc.ReviseClosedDays(ctx, byID, ev.SiteID, ev.OccurredAt, why)
+}
+
+// entryWords says an entry in a few plain words for a revision's reason.
+func (s *RegistryService) entryWords(ev domain.RegistryEvent) string {
+	return fmt.Sprintf("%s %s at %s", ev.Track, strings.ToUpper(ev.Value), ev.OccurredAt.In(s.loc).Format("2 Jan 15:04"))
+}
+
 // Void takes an entry out of the record, with a reason. The person who made it
 // may void it, unless it is older than the backdating window; anyone with
 // approval rights may void any. Nothing is deleted.
@@ -485,6 +503,11 @@ func (s *RegistryService) Void(ctx context.Context, actor domain.Actor, id, reas
 		}
 		if ev.Track == domain.TrackStatus && ev.State == domain.EventActive {
 			if err := s.reconcileIncidents(ctx, actor.UserID, ev.SiteID); err != nil {
+				return err
+			}
+		}
+		if ev.State == domain.EventActive {
+			if err := s.reviseClosed(ctx, actor.UserID, ev, fmt.Sprintf("A registry entry was voided: %s (%s)", s.entryWords(ev), reason)); err != nil {
 				return err
 			}
 		}
@@ -554,6 +577,9 @@ func (s *RegistryService) Approve(ctx context.Context, actor domain.Actor, id, n
 			return err
 		}
 		if err := s.reconcileIncidents(ctx, ev.EnteredBy, ev.SiteID); err != nil {
+			return err
+		}
+		if err := s.reviseClosed(ctx, actor.UserID, ev, "A late registry entry was approved: "+s.entryWords(ev)); err != nil {
 			return err
 		}
 		return s.audit.RecordInTx(ctx, domain.AuditEvent{

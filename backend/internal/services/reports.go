@@ -200,19 +200,14 @@ func (s *ReportService) SaveDraft(ctx context.Context, actor domain.Actor, id st
 		if err != nil {
 			return err
 		}
-		// Anyone who reports on the site may check a draft the registry made.
-		if r.AuthorID != actor.UserID && r.Source != domain.SourceRegistry {
+		if r.Source == domain.SourceRegistry {
+			return conflict("%s", registryDayMessage)
+		}
+		if r.AuthorID != actor.UserID {
 			return apperrors.ErrForbidden
 		}
 		if !r.Editable() {
 			return conflict("this report is %s and can no longer be edited", r.Status)
-		}
-		// A registry draft takes notes and the outage reason from the person; its
-		// periods are re-read from the registry, never typed.
-		if r.Source == domain.SourceRegistry {
-			r.Notes = in.Notes
-			saved, err = s.refreshFromRegistry(ctx, r, in.OutageReason, rowVersion)
-			return err
 		}
 		// A hand-typed draft for a day the registry now covers (its start date was
 		// set or moved after the draft was made) cannot take typed periods any more.
@@ -255,8 +250,10 @@ func (s *ReportService) Submit(ctx context.Context, actor domain.Actor, id, late
 		if err != nil {
 			return err
 		}
-		// Anyone who reports on the site may submit a draft the registry made.
-		if r.AuthorID != actor.UserID && r.Source != domain.SourceRegistry {
+		if r.Source == domain.SourceRegistry {
+			return conflict("%s", registryDayMessage)
+		}
+		if r.AuthorID != actor.UserID {
 			return apperrors.ErrForbidden
 		}
 		if r.Status == domain.ReportSubmitted {
@@ -265,13 +262,6 @@ func (s *ReportService) Submit(ctx context.Context, actor domain.Actor, id, late
 		}
 		if !r.Editable() {
 			return conflict("this report is %s and cannot be submitted", r.Status)
-		}
-		// What goes to the supervisor is the registry as it stands now, not as it
-		// stood when the draft was made.
-		if r.Source == domain.SourceRegistry {
-			if r, err = s.refreshFromRegistry(ctx, r, "", r.RowVersion); err != nil {
-				return err
-			}
 		}
 		site, err := s.sites.GetByID(ctx, r.SiteID)
 		if err != nil {
@@ -352,6 +342,9 @@ func (s *ReportService) review(ctx context.Context, actor domain.Actor, id strin
 		r, err := s.load(ctx, actor, id, true)
 		if err != nil {
 			return err
+		}
+		if r.Source == domain.SourceRegistry {
+			return conflict("%s", registryDayMessage)
 		}
 		if r.Status != domain.ReportSubmitted {
 			return conflict("only a submitted report can be reviewed; this one is %s", r.Status)
@@ -435,40 +428,21 @@ func (s *ReportService) StartCorrection(ctx context.Context, actor domain.Actor,
 			AuthorID: actor.UserID, Notes: orig.Notes,
 			SupersedesID: orig.ID, CorrectionReason: reason, OutageReason: orig.OutageReason, Source: orig.Source,
 		}
-		fromRegistry := orig.Source == domain.SourceRegistry
-		if !fromRegistry {
-			// A day the registry now covers is corrected from the registry too, even
-			// when its approved report was typed by hand before the start date was set.
-			if fromRegistry, err = s.dayFromRegistry(ctx, orig.SiteID, orig.Date); err != nil {
-				return err
-			}
+		// A day on the registry is closed by the system and revised by it when the
+		// entries change; it is never corrected by hand. A day typed by hand
+		// before the registry start is corrected as before.
+		if orig.Source == domain.SourceRegistry {
+			return conflict("%s", registryDayMessage)
 		}
-		if fromRegistry {
-			corrected.Source = domain.SourceRegistry
-			// A correction of a registry day is built from the registry as it
-			// stands now; the approved original stays as it was.
-			site, err := s.sites.GetByID(ctx, orig.SiteID)
-			if err != nil {
-				return err
-			}
-			day, err := s.deriveFromRegistry(ctx, site, orig.Date)
-			if err != nil {
-				return err
-			}
-			if len(day.Intervals) == 0 {
-				return invalid("nothing is recorded for this day")
-			}
-			hours := day.GeneratorHours
-			corrected.Intervals, corrected.GeneratorHours = day.Intervals, &hours
-			if day.OutageReason != "" {
-				corrected.OutageReason = day.OutageReason
-			}
-		} else {
-			corrected.Intervals = make([]domain.PowerInterval, len(orig.Intervals))
-			for i, iv := range orig.Intervals {
-				iv.ID = ""
-				corrected.Intervals[i] = iv
-			}
+		if from, err := s.dayFromRegistry(ctx, orig.SiteID, orig.Date); err != nil {
+			return err
+		} else if from {
+			return conflict("%s", registryDayMessage)
+		}
+		corrected.Intervals = make([]domain.PowerInterval, len(orig.Intervals))
+		for i, iv := range orig.Intervals {
+			iv.ID = ""
+			corrected.Intervals[i] = iv
 		}
 		out, err = s.reports.Create(ctx, corrected)
 		if err != nil {
@@ -536,9 +510,11 @@ func countDeclared(ivs []domain.PowerInterval) int {
 type ListReportsInput struct {
 	SiteID string
 	// AuthorID narrows to one author's own reports (e.g. "my reports").
-	AuthorID      string
-	From, To      *time.Time
-	Statuses      []domain.ReportStatus
+	AuthorID string
+	From, To *time.Time
+	Statuses []domain.ReportStatus
+	// Source narrows to manual or registry reports; empty means both.
+	Source        domain.ReportSource
 	Limit, Offset int
 }
 
@@ -557,6 +533,9 @@ func (s *ReportService) List(ctx context.Context, actor domain.Actor, in ListRep
 			return nil, 0, invalid("%q is not a known report status", st)
 		}
 	}
+	if in.Source != "" && in.Source != domain.SourceManual && in.Source != domain.SourceRegistry {
+		return nil, 0, invalid("source must be manual or registry")
+	}
 	statuses := in.Statuses
 	if !canInternal {
 		statuses = []domain.ReportStatus{domain.ReportApproved}
@@ -564,7 +543,7 @@ func (s *ReportService) List(ctx context.Context, actor domain.Actor, in ListRep
 	limit, offset := Page(in.Limit, in.Offset)
 	return s.reports.List(ctx, ports.ReportFilter{
 		AllSites: actor.AllSites, SiteIDs: actor.SiteIDList(), SiteID: in.SiteID, AuthorID: in.AuthorID,
-		From: in.From, To: in.To, Statuses: statuses, Limit: limit, Offset: offset,
+		From: in.From, To: in.To, Statuses: statuses, Source: in.Source, Limit: limit, Offset: offset,
 	})
 }
 

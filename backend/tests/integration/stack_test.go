@@ -225,7 +225,7 @@ func newStack(t *testing.T) *stack {
 		Alerts:        services.NewAlertService(alertRepo, clock),
 		Audit:         audit,
 		Acceptance:    acceptance,
-		SiteOverviews: services.NewSiteOverviewService(siteRepo, reportRepo, incidentRepo, disputeRepo, acceptanceRepo, clock, loc).WithAdjustments(adjustments),
+		SiteOverviews: services.NewSiteOverviewService(siteRepo, reportRepo, incidentRepo, disputeRepo, acceptanceRepo, clock, loc).WithAdjustments(adjustments).WithRegistry(registryRepo),
 		Maintenance:   services.NewMaintenanceService(maintenanceRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test", domain.MaintenanceRules{NoticeHours: 48, MaxHours: 8, MonthlyCapHours: 12}),
 		Exports:       exportService,
 		Periods:       periods,

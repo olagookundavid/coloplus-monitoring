@@ -109,7 +109,59 @@ Built: the consolidated sidebars (per role, by permission) and four tabbed hubs 
 - **Customer:** Uptime Registry, Performance (tabs Overview, Sites, Reports and exports, Incident register), Requests (Disputes, Tickets, Acceptance).
 - **Supervisor:** Uptime Registry, Approvals, Customer requests (Disputes, Tickets), Performance (Overview, Sites, Incidents, Exports, Maintenance).
 - **Administrator:** Uptime Registry, Approvals, Customer requests, Performance (Overview, Exports, Calculation runs, Maintenance), Sites (Directory, Assignments), Users, Audit log, Settings (Rules, Downtime reasons, Closed months, Email log).
-- **Auditor:** Uptime Registry, Performance (Overview, Reports, Exports if held, Maintenance), Audit log. **Reporter:** Uptime Registry, Reports (`/daily-reports`; My sites, Incidents, Corrections, Maintenance by their old routes and from the site panel).
+- **Auditor:** Uptime Registry, Performance (Overview, Reports, Exports if held, Maintenance), Audit log. **Reporter:** Uptime Registry, Earlier reports (`/daily-reports`, hand entry only for days before a site's registry start; My sites, Incidents, Corrections, Maintenance by their old routes and from the site panel).
 - Old paths still open: a hub renders with the tab the path names (`/support-tickets/:id`, `/sites/:id`, `/incident-register/:id`, `/calculation-runs/:id` keep opening that record). They are served by the hub rather than redirected because the pages inside navigate by those paths. Canonical new paths: `/performance`, `/requests` (customer), `/customer-requests` (staff), `/site-directory`, `/settings`.
 - New: the Downtime reasons tab (administrators) over `GET /downtime-reasons/all`, `POST /downtime-reasons`, `PATCH /downtime-reasons/:code`.
 - The mobile bottom bar uses the same visibility rules as the sidebar and shows a More menu past five entries.
+
+## Past reports (front end done)
+Days now close by themselves at midnight, so the front end no longer drafts, checks or submits a registry day: the "reports ready" banner, "Fill report from registry" and "Request correction" are gone, the Approvals history asks for typed reports only (`source=manual`), and the reporter's page is "Earlier reports" (hand entry only before a site's registry start). A **Past reports** tab on the Uptime Registry (and the same box inside each site's panel, `?tab=past`) shows finished days for a period (last 7 or 30 days, this or last month, or custom, at most 92 days) for all sites or one: figure cards, an availability chart (dashed = assumed time counted as UP, solid = entered only), a minutes-DOWN chart (hatched = carried over), an hour-by-hour grid for one site, a table of days, the sites with the most DOWN time (all-sites view, each opening its own Past reports), the causes of outages (one site), a daily-summaries CSV, and for customers Dispute, Report as missing and Ask on each day. A day with no closed figures is a gap, never zero.
+
+The all-sites view reads only `GET /registry/summary` (nothing from `/dashboard/overview`, `/dashboard/trend` or the first 200 outages); one site reads `GET /sites/:id/registry` and `GET /registry/outages`. The day fields the front end reads when present (all optional): `closed`, `carried_over_from`, `continues_next_day`, `revision`, `revised_at` on each day of `GET /sites/:id/registry`.
+
+### What the backend now gives for Past reports (DECISIONS 084)
+All five needs are met.
+
+1. **`GET /registry/summary?from&to[&region&site_id&limit]`** (needs `registry.read`; scope is the person's sites). `from` and `to` are required local days, `to` at most yesterday (finished days only), at most 92 days; `limit` is how many sites to list by most downtime (default 10, 1 to 50). Anything else answers 400 in plain words; a `site_id` out of scope answers 404. Only sites on the registry are counted, each from its registry start date. Shape:
+
+```json
+{
+  "from": "2026-11-01", "to": "2026-11-29", "sites_in_scope": 8,
+  "days": [{
+    "date": "2026-11-20", "sites": 6,
+    "downtime_minutes": 180, "outages": 2,
+    "availability_percent": 99.5,
+    "assumed_minutes": 600,
+    "closed_sites": 5, "closing_sites": 1, "carried_over_sites": 0,
+    "generator_hours": 2.0
+  }],
+  "totals": {
+    "availability_percent": 99.2, "downtime_minutes": 420, "outages": 5,
+    "mttr_minutes": 84.0, "assumed_minutes": 9000,
+    "sites": 6, "days": 29, "site_days": 150
+  },
+  "top_sites": [{
+    "site_id": "...", "site_name": "...", "region": "South West",
+    "availability_percent": 97.1, "downtime_minutes": 240, "outages": 2, "site_days": 29
+  }],
+  "top_sites_capped": false
+}
+```
+
+   - **A gap is a gap.** A day with no site on the registry has `sites: 0` and `availability_percent: null`; draw a break, never zero. `totals.availability_percent` and `totals.mttr_minutes` are `null` when nothing is counted or nothing was restored.
+   - **Availability** is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's `outages` counts an outage on every day it touches; `totals.outages` counts each outage once and `mttr_minutes` is the mean whole duration of the outages restored inside the range, so the totals do not equal the sum of the days.
+   - **`assumed_minutes`** is up time nobody entered: draw it dashed, never as confirmed.
+   - **Staff** read the registry's own figures (the same as a site's day view) and also get `generator_hours` (absent for a customer, never send it on).
+   - **Customer:** only days with an approved report add figures. A counted site whose day has not closed is a `closing_site` and adds nothing to that day's minutes, so a day can read `sites: 3, closed_sites: 2, closing_sites: 1`: say so. `totals.outages` and `mttr_minutes` still count every outage in the range, like the outage list. Customers never get generator, grid, fuel, voltage, notes or fault text.
+2. **`GET /registry/outages`** takes `region`; `total` was already the whole count (not the page) and still is.
+3. **Closed registry days count as approved** in `/dashboard/overview`, `/dashboard/trend` and `exports/daily-summaries.csv` since DECISIONS 083 (they are approved reports); today appears there only after it closes at 00:10.
+4. **`GET /daily-reports?source=manual|registry`** (anything else 400). Without it nothing changes.
+5. **`GET /sites/:id/registry`** now takes up to 92 days a call (the 93rd answers 400).
+
+## Days close themselves: what the API now gives (DECISIONS 083)
+
+Nobody drafts, checks, submits or approves a registry day any more; the app must not offer it. The system closes yesterday at 00:10 Lagos time, as the account "Coloplus (automatic)" (it appears as `author_name` on such reports; it is never in the users list). For a registry day, `submit`, `approve`, `reject`, saving and `corrections` answer 409 with "this day is closed automatically from the uptime registry; change the registry entries instead", and the approvals inbox never lists one. `POST /sites/:id/daily-reports/from-registry` is gone.
+
+New on each day of `GET /sites/:id/registry` (optional, shapes otherwise unchanged): `closed` (an approved report made from the registry exists), `revision` and `revised_at` (only after a late change gave the day a new revision; the earlier revision is kept and `superseded`), `carried_over_from` (date the site went down, only when the day opened down), `continues_next_day` (a closed day that ended down). `changed_after_approval` is removed. The customer `basis` has a new value `closing`: a registry day the system has not closed yet (a few minutes after midnight, or until a closed month is reopened); show it as "closing", never as UP. `awaiting_approval` now only means a day typed by hand.
+
+A registry day's report has no intervals for time nobody entered (that time is assumed UP, labelled so) and its staff-only `notes` already say what carried over midnight; a quiet day has a report with no intervals. The overview `condition` for a registry site is the registry's live status (`available` or `outage_reported`), never `awaiting_update`; `sites_awaiting_update` can no longer count one. A day that still goes on is not counted as a day without a report.

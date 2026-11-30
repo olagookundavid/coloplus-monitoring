@@ -95,8 +95,10 @@ export function Approvals() {
   const refreshInbox = useRefreshApprovals()
 
   const inboxQuery = useApprovals()
-  const approvedQuery = useAdminReports('approved')
-  const returnedQuery = useAdminReports('rejected')
+  // Days the registry closed by itself need no second person, so only reports
+  // typed by hand are decided and listed here.
+  const approvedQuery = useAdminReports('approved', 'manual')
+  const returnedQuery = useAdminReports('rejected', 'manual')
 
   const [statusTab, setStatusTab] = useState<ReportStatus>('submitted')
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')

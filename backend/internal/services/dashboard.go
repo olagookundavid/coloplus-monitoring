@@ -349,6 +349,14 @@ func (s *DashboardService) overview(ctx context.Context, actor domain.Actor, p P
 	if err != nil {
 		return Overview{}, err
 	}
+	// A site on the uptime registry has its status from the registry, never from
+	// the age of a report (DECISIONS 083).
+	live, err := registryLive(ctx, s.registry, sc.sites, sc.now, s.loc)
+	if err != nil {
+		return Overview{}, err
+	}
+	nowY, nowM, nowD := sc.now.In(s.loc).Date()
+	todayDate := time.Date(nowY, nowM, nowD, 0, 0, 0, 0, time.UTC)
 
 	yesterday := p.To.AddDate(0, 0, -1)
 	statusByDay, err := s.reports.StatusForSitesOnDates(ctx, ids, []time.Time{p.To, yesterday})
@@ -397,22 +405,35 @@ func (s *DashboardService) overview(ctx context.Context, actor domain.Actor, p P
 				row.AsOf = &asOf
 			}
 		}
-		row.Condition = domain.Condition(site, latestPtr, sc.now)
-		if row.Condition == domain.ConditionAvailable {
-			row.CurrentSource = domain.CurrentSource(latestPtr)
+		lv, onRegistry := live[site.ID]
+		if onRegistry {
+			row.Condition = domain.RegistryCondition(lv.Down)
+			asOf := sc.now
+			row.AsOf = &asOf
+			row.CurrentSource = lv.Source
+		} else {
+			row.Condition = domain.Condition(site, latestPtr, sc.now)
+			if row.Condition == domain.ConditionAvailable {
+				row.CurrentSource = domain.CurrentSource(latestPtr)
+			}
 		}
 
 		days := make([]domain.DailySummary, 0, p.Days())
+		// A day still going on the registry is not a missing report; it closes at
+		// 00:10 tomorrow. Only finished days can be missing.
+		openDays := 0
 		for date := p.From; !date.After(p.To); date = date.AddDate(0, 0, 1) {
 			sum, reported := s.daySummary(sc, site, date)
 			days = append(days, sum)
 			if reported {
 				row.DaysReported++
+			} else if onRegistry && !date.Before(todayDate) {
+				openDays++
 			}
 		}
 		pooled := domain.PortfolioSummary(days)
-		row.DaysWithoutReport = p.Days() - row.DaysReported
-		row.Quality = domain.AssessQuality(p.Days(), reportsBySite[site.ID], pooled)
+		row.DaysWithoutReport = p.Days() - row.DaysReported - openDays
+		row.Quality = domain.AssessQuality(p.Days()-openDays, reportsBySite[site.ID], pooled)
 		row.SLA = s.sla.Assess(pooled)
 		if f, ok := fuels[site.ID]; ok && f.Estimate.Available {
 			row.Fuel = &FuelBrief{
@@ -434,8 +455,8 @@ func (s *DashboardService) overview(ctx context.Context, actor domain.Actor, p P
 			kpi = append(kpi, pooled)
 			out.SiteDaysWithoutReport += row.DaysWithoutReport
 			activeReports = append(activeReports, reportsBySite[site.ID]...)
-			activeDays += p.Days()
-			if row.DaysReported > 0 {
+			activeDays += p.Days() - openDays
+			if row.DaysReported > 0 || onRegistry {
 				out.SitesReported++
 			} else {
 				out.SitesNotReported++

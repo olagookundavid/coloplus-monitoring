@@ -100,3 +100,16 @@ export type { HourPiece } from './registryDisplay'
 export { siteOperationsErrors, parseOptionalNumber } from './registryValidation'
 export type { SiteOperationsFormValues } from './registryValidation'
 export { tabForPath } from './hubTabs'
+export {
+  MAX_RANGE_DAYS,
+  RANGE_PRESETS,
+  RANGE_PRESET_LABELS,
+  causeBreakdown,
+  confirmedUpPercent,
+  datesInRange,
+  daysInRange,
+  generatorMinutesOnDay,
+  meanRestoreMinutes,
+  resolveRange,
+} from './pastReports'
+export type { CauseRow, DateRange, RangePreset, ResolvedRange } from './pastReports'

@@ -153,8 +153,8 @@ function OperationsFields({ siteId, canEditStartDate, initial }: FieldsProps) {
         htmlFor="ops-start"
         hint={
           canEditStartDate
-            ? 'Daily reports from this date are drafted from the registry; earlier days are typed by hand.'
-            : 'Set by an administrator. Daily reports from this date are drafted from the registry.'
+            ? 'From this date each day closes by itself at midnight from the registry; earlier days are typed by hand.'
+            : 'Set by an administrator. From this date each day closes by itself at midnight from the registry.'
         }
       >
         <Input

@@ -214,14 +214,27 @@ type RegistryReportDTO struct {
 type RegistryDayDTO struct {
 	Date string `json:"date" example:"2026-11-26"`
 	// Basis is live (staff, and today for everyone), approved (a customer's past
-	// day with an approved report) or awaiting_approval (a customer's past day
-	// without one: nothing is shown for it, never UP).
-	Basis                string               `json:"basis" example:"live"`
-	Segments             []RegistrySegmentDTO `json:"segments"`
-	Hours                []RegistryHourDTO    `json:"hours"`
-	Totals               *RegistryFiguresDTO  `json:"totals"`
-	Report               *RegistryReportDTO   `json:"report"`
-	ChangedAfterApproval bool                 `json:"changed_after_approval"`
+	// day with an approved report), closing (a customer's past registry day the
+	// system has not closed yet: nothing is shown for it, never UP) or
+	// awaiting_approval (a customer's past day typed by hand that has no
+	// approved report yet).
+	Basis    string               `json:"basis" example:"live"`
+	Segments []RegistrySegmentDTO `json:"segments"`
+	Hours    []RegistryHourDTO    `json:"hours"`
+	Totals   *RegistryFiguresDTO  `json:"totals"`
+	Report   *RegistryReportDTO   `json:"report"`
+	// Closed is true once the system has closed the day: an approved report made
+	// from the registry exists (DECISIONS 083). Nobody closes a day by hand.
+	Closed bool `json:"closed"`
+	// Revision is that report's revision. RevisedAt is present only after a late
+	// change gave the closed day a new revision; the earlier ones are kept.
+	Revision  int        `json:"revision,omitempty"`
+	RevisedAt *time.Time `json:"revised_at,omitempty"`
+	// CarriedOverFrom is the day the site went down, present only when the day
+	// began with the site already down. ContinuesNextDay is true for a closed day
+	// that ended with the site still down.
+	CarriedOverFrom  string `json:"carried_over_from,omitempty" example:"2026-11-25"`
+	ContinuesNextDay bool   `json:"continues_next_day"`
 }
 
 // SiteRegistryResponse is a site's days, newest first, and for Coloplus the
@@ -339,4 +352,69 @@ type DowntimeReasonPatch struct {
 	Label     string `json:"label"`
 	NeedsNote bool   `json:"needs_note"`
 	Active    bool   `json:"active"`
+}
+
+// RegistryRangeDayDTO is one finished day across the sites on the registry that
+// day. A day with no such site has sites 0 and no availability: a gap, not a zero.
+type RegistryRangeDayDTO struct {
+	Date  string `json:"date" example:"2026-11-20"`
+	Sites int    `json:"sites"`
+	// DowntimeMinutes and Outages add the sites' day figures up; an outage is
+	// counted on every day it touches.
+	DowntimeMinutes int `json:"downtime_minutes"`
+	Outages         int `json:"outages"`
+	// AvailabilityPercent is the share of the counted site-minutes the sites were
+	// not down; null when nothing is counted.
+	AvailabilityPercent *float64 `json:"availability_percent"`
+	// AssumedMinutes is up time nobody entered: assumed, never confirmed.
+	AssumedMinutes int `json:"assumed_minutes"`
+	// ClosedSites have a final report made from the registry; ClosingSites are
+	// the other counted sites. For a customer a closing site adds no figures.
+	ClosedSites      int `json:"closed_sites"`
+	ClosingSites     int `json:"closing_sites"`
+	CarriedOverSites int `json:"carried_over_sites"`
+	// GeneratorHours is for Coloplus staff only.
+	GeneratorHours *float64 `json:"generator_hours,omitempty"`
+}
+
+// RegistryRangeTotalsDTO covers the whole range.
+type RegistryRangeTotalsDTO struct {
+	AvailabilityPercent *float64 `json:"availability_percent"`
+	DowntimeMinutes     int      `json:"downtime_minutes"`
+	// Outages counts each outage once; MttrMinutes is the mean whole duration of
+	// the outages restored inside the range, null when none was.
+	Outages        int      `json:"outages"`
+	MttrMinutes    *float64 `json:"mttr_minutes"`
+	AssumedMinutes int      `json:"assumed_minutes"`
+	// Sites on the registry at some point in the range, Days in it and SiteDays
+	// the site-days counted.
+	Sites    int `json:"sites"`
+	Days     int `json:"days"`
+	SiteDays int `json:"site_days"`
+}
+
+// RegistryRangeSiteDTO is one site's share of the range.
+type RegistryRangeSiteDTO struct {
+	SiteID              string   `json:"site_id"`
+	SiteName            string   `json:"site_name"`
+	Region              string   `json:"region,omitempty"`
+	AvailabilityPercent *float64 `json:"availability_percent"`
+	DowntimeMinutes     int      `json:"downtime_minutes"`
+	Outages             int      `json:"outages"`
+	SiteDays            int      `json:"site_days"`
+}
+
+// RegistryRangeSummaryResponse is the registry summary for a range of finished days.
+type RegistryRangeSummaryResponse struct {
+	From string `json:"from" example:"2026-11-01"`
+	To   string `json:"to" example:"2026-11-29"`
+	// SitesInScope are the active sites the person can see in the filter; only
+	// those on the registry are counted.
+	SitesInScope int                    `json:"sites_in_scope"`
+	Days         []RegistryRangeDayDTO  `json:"days"`
+	Totals       RegistryRangeTotalsDTO `json:"totals"`
+	// TopSites are the sites with the most downtime, most first.
+	TopSites []RegistryRangeSiteDTO `json:"top_sites"`
+	// TopSitesCapped is set when more sites were counted than listed.
+	TopSitesCapped bool `json:"top_sites_capped"`
 }

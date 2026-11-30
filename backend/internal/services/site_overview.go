@@ -24,6 +24,15 @@ type SiteOverviewService struct {
 	loc         *time.Location
 	// adjust adds planned maintenance and the midnight carry-over to the figures.
 	adjust *Adjustments
+	// registry, when set, gives a site on the uptime registry its status from the
+	// registry instead of from the age of its last report.
+	registry ports.RegistryRepository
+}
+
+// WithRegistry makes a site on the uptime registry show the registry's status.
+func (s *SiteOverviewService) WithRegistry(r ports.RegistryRepository) *SiteOverviewService {
+	s.registry = r
+	return s
 }
 
 // WithAdjustments makes the figures take planned maintenance and the midnight
@@ -110,6 +119,13 @@ func (s *SiteOverviewService) Overview(ctx context.Context, actor domain.Actor, 
 		}
 	}
 	out.Condition = domain.Condition(site, latestPtr, now)
+	if live, err := registryLive(ctx, s.registry, []domain.Site{site}, now, s.loc); err != nil {
+		return SiteOverview{}, err
+	} else if lv, ok := live[siteID]; ok {
+		out.Condition = domain.RegistryCondition(lv.Down)
+		asOf := now
+		out.AsOf = &asOf
+	}
 
 	y, m, d := now.In(s.loc).Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)

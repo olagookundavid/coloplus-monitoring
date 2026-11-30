@@ -1,7 +1,6 @@
 import { useState } from 'react'
 
 import { useCreateDailyReportMutation } from './useCreateDailyReportMutation'
-import { useDraftReportFromRegistryMutation } from './useDraftReportFromRegistryMutation'
 import { useReportDetail } from './useReportDetail'
 import { useSaveDailyReportMutation } from './useSaveDailyReportMutation'
 import { useSubmitDailyReportMutation } from './useSubmitDailyReportMutation'
@@ -69,38 +68,18 @@ export function useDailyReportForm({
   }
 
   const createMutation = useCreateDailyReportMutation()
-  const draftFromRegistryMutation = useDraftReportFromRegistryMutation()
   // Set when the API refuses hand entry for a day that comes from the registry.
   const [registryRefusal, setRegistryRefusal] = useState<string | null>(null)
   const saveMutation = useSaveDailyReportMutation()
   const submitMutation = useSubmitDailyReportMutation()
 
-  const readOnly = mode === 'view'
-  // A report the registry drafted: periods and generator hours come from the
-  // registry and cannot be typed; the person adds the outage reason and notes.
+  // A report the registry closed by itself at midnight: its periods and generator
+  // hours come from the registry, nobody types, checks or submits it, so it is
+  // only ever shown.
   const isRegistry = report?.source === 'registry'
-  const hasOutage = isRegistry && derivePowerStatus(report?.intervals) === 'outage'
+  const readOnly = mode === 'view' || isRegistry
 
   function buildInput(): DailyReportFormInput | null {
-    if (isRegistry) {
-      const reason = outageReason.trim()
-      if (hasOutage && reason === '') {
-        setError('Say why the site was unavailable.')
-        return null
-      }
-      if (reason.length > 1000) {
-        setError('The reason for the outage is too long (1000 characters max).')
-        return null
-      }
-      setError(null)
-      return {
-        powerStatus: powerStatus ?? 'served',
-        generatorHours: report?.generatorHours ?? null,
-        outageReason: hasOutage ? reason : '',
-        notes,
-        fromRegistry: true,
-      }
-    }
     if (!powerStatus) {
       setError('Choose whether the site had power all day or had an outage.')
       return null
@@ -153,33 +132,13 @@ export function useDailyReportForm({
   }
 
   // The API refuses hand entry for a day on or after the site's registry start
-  // date (409). Say so in its own words and offer to fill the day from the
-  // registry instead.
+  // date (409). Say so in its own words: that day closes by itself.
   function refusedAsRegistryDay(err: unknown): boolean {
     if (err instanceof AuthApiError && err.status === 409 && /uptime registry/i.test(err.message)) {
       setRegistryRefusal(err.message)
       return true
     }
     return false
-  }
-
-  async function fillFromRegistry() {
-    try {
-      const { created } = await draftFromRegistryMutation.mutateAsync({
-        siteId: site.siteId,
-        date: reportDate,
-      })
-      setRegistryRefusal(null)
-      toast.success(
-        created
-          ? 'Draft filled from the registry. Check it and submit.'
-          : 'This day already has a report.'
-      )
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : 'Could not fill this report from the registry.'
-      )
-    }
   }
 
   async function handleSaveDraft() {
@@ -254,9 +213,6 @@ export function useDailyReportForm({
     handleSaveDraft,
     handleSubmit,
     isRegistry,
-    hasOutage,
     registryRefusal,
-    fillFromRegistry,
-    filling: draftFromRegistryMutation.isPending,
   }
 }

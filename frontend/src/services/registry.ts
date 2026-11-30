@@ -28,6 +28,8 @@ import type {
   RegistrySegment,
   RegistryStatus,
   RegistryStatusBasis,
+  RegistrySummary,
+  RegistrySummaryFilter,
   RegistryToday,
   RegistryTotals,
   RegistryTrack,
@@ -252,7 +254,11 @@ interface DayDTO {
   hours?: HourDTO[]
   totals?: TotalsDTO | null
   report?: { id: string; status: string; source: RegistryReportSource } | null
-  changed_after_approval?: boolean
+  closed?: boolean
+  carried_over_from?: string
+  continues_next_day?: boolean
+  revision?: number
+  revised_at?: string
 }
 
 interface EventDTO {
@@ -328,7 +334,11 @@ function mapDay(dto: DayDTO): RegistryDay {
     hours: (dto.hours ?? []).map(mapHour),
     totals: dto.totals ? mapTotals(dto.totals) : null,
     report: dto.report ?? null,
-    changedAfterApproval: dto.changed_after_approval ?? false,
+    closed: dto.closed,
+    carriedOverFrom: dto.carried_over_from,
+    continuesNextDay: dto.continues_next_day,
+    revision: dto.revision,
+    revisedAt: dto.revised_at,
   }
 }
 
@@ -412,6 +422,7 @@ export async function fetchRegistryOutages(
           from: filter.from,
           to: filter.to,
           site_id: filter.siteId || undefined,
+          region: filter.region || undefined,
           status: filter.status || undefined,
           limit: filter.limit || undefined,
         },
@@ -421,6 +432,104 @@ export async function fetchRegistryOutages(
     return { outages: rows, total: data.total ?? rows.length }
   } catch (error) {
     throw mapAxiosError(error, 'Could not load outages.')
+  }
+}
+
+// GET /registry/summary answers the figures for a run of finished days across
+// all the person's sites, so the all-sites Past reports view never has to ask
+// every site in turn.
+interface SummaryDayDTO {
+  date: string
+  sites: number
+  downtime_minutes: number
+  outages: number
+  availability_percent: number | null
+  assumed_minutes: number
+  closed_sites: number
+  closing_sites: number
+  carried_over_sites: number
+  generator_hours?: number
+}
+
+interface SummaryDTO {
+  from: string
+  to: string
+  sites_in_scope: number
+  days?: SummaryDayDTO[]
+  totals: {
+    availability_percent: number | null
+    downtime_minutes: number
+    outages: number
+    mttr_minutes: number | null
+    assumed_minutes: number
+    sites: number
+    days: number
+    site_days: number
+  }
+  top_sites?: {
+    site_id: string
+    site_name: string
+    region: string
+    availability_percent: number | null
+    downtime_minutes: number
+    outages: number
+    site_days: number
+  }[]
+  top_sites_capped?: boolean
+}
+
+export async function fetchRegistrySummary(
+  filter: RegistrySummaryFilter
+): Promise<RegistrySummary> {
+  try {
+    const { data } = await getApi().get<SummaryDTO>('/registry/summary', {
+      params: {
+        from: filter.from,
+        to: filter.to,
+        region: filter.region || undefined,
+        site_id: filter.siteId || undefined,
+        limit: filter.limit || undefined,
+      },
+    })
+    return {
+      from: data.from,
+      to: data.to,
+      sitesInScope: data.sites_in_scope,
+      days: (data.days ?? []).map((day) => ({
+        date: day.date,
+        sites: day.sites,
+        downtimeMinutes: day.downtime_minutes,
+        outages: day.outages,
+        availabilityPercent: day.availability_percent ?? null,
+        assumedMinutes: day.assumed_minutes,
+        closedSites: day.closed_sites,
+        closingSites: day.closing_sites,
+        carriedOverSites: day.carried_over_sites,
+        generatorHours: day.generator_hours,
+      })),
+      totals: {
+        availabilityPercent: data.totals.availability_percent ?? null,
+        downtimeMinutes: data.totals.downtime_minutes,
+        outages: data.totals.outages,
+        mttrMinutes: data.totals.mttr_minutes ?? null,
+        assumedMinutes: data.totals.assumed_minutes,
+        sites: data.totals.sites,
+        days: data.totals.days,
+        siteDays: data.totals.site_days,
+      },
+      topSites: (data.top_sites ?? []).map((site) => ({
+        siteId: site.site_id,
+        siteName: site.site_name,
+        region: site.region,
+        availabilityPercent: site.availability_percent ?? null,
+        downtimeMinutes: site.downtime_minutes,
+        outages: site.outages,
+        siteDays: site.site_days,
+      })),
+      topSitesCapped: data.top_sites_capped ?? false,
+    }
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not load the summary for these days.')
   }
 }
 

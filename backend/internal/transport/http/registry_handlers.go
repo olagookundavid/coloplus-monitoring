@@ -1,11 +1,15 @@
 package httpapi
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"coloplus-backend/internal/domain"
 	"coloplus-backend/internal/dto"
+	apperrors "coloplus-backend/internal/errors"
 	"coloplus-backend/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -215,7 +219,14 @@ func (a *api) siteRegistry(c *gin.Context) {
 		if d.Report != nil {
 			day.Report = &dto.RegistryReportDTO{ID: d.Report.ID, Status: d.Report.Status, Source: d.Report.Source}
 		}
-		day.ChangedAfterApproval = d.ChangedAfterApproval
+		day.Closed, day.Revision, day.ContinuesNextDay = d.Closed, d.Revision, d.ContinuesNextDay
+		if d.RevisedAt != nil {
+			at := d.RevisedAt.In(a.loc)
+			day.RevisedAt = &at
+		}
+		if d.CarriedOverFrom != nil {
+			day.CarriedOverFrom = d.CarriedOverFrom.In(a.loc).Format("2006-01-02")
+		}
 		out.Days[i] = day
 	}
 	if len(res.Events) > 0 {
@@ -365,19 +376,20 @@ func (a *api) decideRegistry(c *gin.Context, do func(*gin.Context, domain.Actor,
 // registryOutages godoc
 //
 //	@Summary		Outages by day or period
-//	@Description	The outage incidents that DOWN entries opened, newest first, for a day or a period (default the last 7 days). Every one is listed; the customer sees status open or restored, the component and the times, and never the owner, severity or notes.
+//	@Description	The outage incidents that DOWN entries opened, newest first, for a day or a period (default the last 7 days), for one site or one region or all the person can see. total is the whole count, not the page. Every one is listed; the customer sees status open or restored, the component and the times, and never the owner, severity or notes.
 //	@Tags			registry
 //	@Produce		json
 //	@Param			from	query		string	false	"First day, 2026-11-20"
 //	@Param			to		query		string	false	"Last day, 2026-11-26"
 //	@Param			site_id	query		string	false	"One site"
 //	@Param			status	query		string	false	"open or restored"
+//	@Param			region	query		string	false	"One region"
 //	@Param			limit	query		int		false	"Page size (default 50, max 200)"
 //	@Param			offset	query		int		false	"Offset"
 //	@Success		200		{object}	dto.RegistryOutagesResponse
 //	@Router			/api/v1/registry/outages [get]
 func (a *api) registryOutages(c *gin.Context) {
-	in := services.OutageFilterInput{SiteID: c.Query("site_id"), Status: c.Query("status"), Limit: intQuery(c, "limit"), Offset: intQuery(c, "offset")}
+	in := services.OutageFilterInput{SiteID: c.Query("site_id"), Status: c.Query("status"), Region: strings.TrimSpace(c.Query("region")), Limit: intQuery(c, "limit"), Offset: intQuery(c, "offset")}
 	if v := c.Query("from"); v != "" {
 		d, err := services.ParseDate(v)
 		if err != nil {
@@ -425,6 +437,78 @@ func (a *api) registryOutages(c *gin.Context) {
 			row.Severity, row.Status, row.OwnerID = string(r.Severity), string(r.Status), r.OwnerID
 		}
 		out.Outages[i] = row
+	}
+	a.respondNamed(c, http.StatusOK, out)
+}
+
+// registrySummary godoc
+//
+//	@Summary		Registry summary for a range of finished days
+//	@Description	The registry's finished days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day, the totals for the range and the sites with the most downtime. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches; totals.outages counts each outage once (by incident) and mttr_minutes is the mean whole duration of the outages restored inside the range. Coloplus staff read the registry's own figures, the same as a site's day view, and also get generator hours. A customer reads what their day view shows: only days with an approved report count towards the figures (a counted site without one is a closing_site), time the report does not cover is assumed, and they get no generator figures; totals.outages and mttr_minutes still count every outage in the range, as the outage list does. Assumed minutes are up time nobody entered, never confirmed. Finished days only (the last day is yesterday), at most 92 days, sites are read 200 at a time.
+//	@Tags			registry
+//	@Produce		json
+//	@Param			from	query		string	true	"First day, 2026-11-01"
+//	@Param			to		query		string	true	"Last day, 2026-11-29 (not today)"
+//	@Param			region	query		string	false	"One region"
+//	@Param			site_id	query		string	false	"One site"
+//	@Param			limit	query		int		false	"Sites to list by most downtime (default 10, max 50)"
+//	@Success		200		{object}	dto.RegistryRangeSummaryResponse
+//	@Failure		400		{object}	dto.ErrorResponse
+//	@Failure		404		{object}	dto.ErrorResponse
+//	@Router			/api/v1/registry/summary [get]
+func (a *api) registrySummary(c *gin.Context) {
+	in := services.SummaryInput{Region: strings.TrimSpace(c.Query("region")), SiteID: c.Query("site_id")}
+	for _, p := range []struct {
+		key string
+		dst *time.Time
+	}{{"from", &in.From}, {"to", &in.To}} {
+		v := c.Query(p.key)
+		if v == "" {
+			a.fail(c, fmt.Errorf("%w: give the first and last day (from and to)", apperrors.ErrInvalidInput))
+			return
+		}
+		d, err := services.ParseDate(v)
+		if err != nil {
+			a.fail(c, err)
+			return
+		}
+		*p.dst, _ = domain.DayBounds(d, a.loc)
+	}
+	if v := c.Query("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			a.fail(c, fmt.Errorf("%w: limit must be a whole number from 1 to 50", apperrors.ErrInvalidInput))
+			return
+		}
+		in.Sites = n
+	}
+	res, err := a.registry.Summary(c.Request.Context(), actorFrom(c), in)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	out := dto.RegistryRangeSummaryResponse{
+		From: res.From.In(a.loc).Format("2006-01-02"), To: res.To.In(a.loc).Format("2006-01-02"),
+		SitesInScope: res.SitesInScope, Days: make([]dto.RegistryRangeDayDTO, len(res.Days)),
+		TopSites: make([]dto.RegistryRangeSiteDTO, len(res.TopSites)), TopSitesCapped: res.TopSitesCapped,
+		Totals: dto.RegistryRangeTotalsDTO{
+			AvailabilityPercent: res.Totals.AvailabilityPercent, DowntimeMinutes: res.Totals.DowntimeMinutes,
+			Outages: res.Totals.Outages, MttrMinutes: res.Totals.MTTRMinutes, AssumedMinutes: res.Totals.AssumedMinutes,
+			Sites: res.Totals.Sites, Days: res.Totals.Days, SiteDays: res.Totals.SiteDays,
+		},
+	}
+	for i, d := range res.Days {
+		out.Days[i] = dto.RegistryRangeDayDTO{
+			Date: d.Date.In(a.loc).Format("2006-01-02"), Sites: d.Sites, DowntimeMinutes: d.DowntimeMinutes, Outages: d.Outages,
+			AvailabilityPercent: d.AvailabilityPercent, AssumedMinutes: d.AssumedMinutes, ClosedSites: d.ClosedSites,
+			ClosingSites: d.ClosingSites, CarriedOverSites: d.CarriedOverSites, GeneratorHours: d.GeneratorHours,
+		}
+	}
+	for i, r := range res.TopSites {
+		out.TopSites[i] = dto.RegistryRangeSiteDTO{
+			SiteID: r.Site.ID, SiteName: r.Site.Name, Region: r.Site.Region, AvailabilityPercent: r.AvailabilityPercent,
+			DowntimeMinutes: r.DowntimeMinutes, Outages: r.Outages, SiteDays: r.SiteDays,
+		}
 	}
 	a.respondNamed(c, http.StatusOK, out)
 }

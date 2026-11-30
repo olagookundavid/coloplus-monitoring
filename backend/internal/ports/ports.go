@@ -189,8 +189,10 @@ type ReportFilter struct {
 	From     *time.Time
 	To       *time.Time
 	Statuses []domain.ReportStatus
-	Limit    int
-	Offset   int
+	// Source narrows to hand-typed or registry reports; empty means both.
+	Source domain.ReportSource
+	Limit  int
+	Offset int
 }
 
 type ReportRepository interface {
@@ -207,6 +209,15 @@ type ReportRepository interface {
 	// MarkReviewed records approval or return, with who and why.
 	MarkReviewed(ctx context.Context, id string, status domain.ReportStatus, reviewerID, comment string, at time.Time) error
 	MarkSuperseded(ctx context.Context, id string) error
+	// CloseAutomatically approves an in-progress report with no reviewing person:
+	// the system closes a registry day itself (DECISIONS 083). When refresh is
+	// set, the report's notes, generator hours, outage reason and intervals are
+	// replaced by it first (a leftover draft is closed from the registry as it
+	// stands now). It reports a conflict when the report is not in progress.
+	CloseAutomatically(ctx context.Context, id string, at time.Time, comment string, refresh *domain.DailyReport) error
+	// OpenRegistryReports lists registry reports for days before the given date
+	// that are still in progress (draft, submitted or rejected), without intervals.
+	OpenRegistryReports(ctx context.Context, before time.Time) ([]domain.DailyReport, error)
 	// FindApproved returns the live approved report for a site and day.
 	// ErrNotFound when there is none.
 	FindApproved(ctx context.Context, siteID string, date time.Time) (domain.DailyReport, error)
@@ -696,8 +707,19 @@ type OutageFilter struct {
 	SiteIDs  []string
 	From, To time.Time
 	Status   string // "open", "restored" or empty for all
-	Limit    int
-	Offset   int
+	// Region narrows to the sites of one region; empty means every region.
+	Region string
+	Limit  int
+	Offset int
+}
+
+// OutageStats counts outages for a period: every outage that touches it, and
+// the ones restored inside it with their total time down, so the mean time to
+// restore uses each outage's whole duration whichever days it crossed.
+type OutageStats struct {
+	Count           int
+	Restored        int
+	RestoredSeconds float64
 }
 
 // RegistryRepository keeps the uptime registry: its entries, the list of
@@ -714,6 +736,10 @@ type RegistryRepository interface {
 	// on, plus, for each site and track, the last one before since, so a value
 	// carries into the window.
 	ActiveEvents(ctx context.Context, siteIDs []string, since time.Time) ([]domain.RegistryEvent, error)
+	// OutageStats counts the outage incidents that touch the filter's period and
+	// scope (the same set Outages lists) and the whole duration of those restored
+	// inside it. Status, limit and offset are ignored.
+	OutageStats(ctx context.Context, f OutageFilter) (OutageStats, error)
 	// SiteEvents returns every entry of a site, in any state, that happened in
 	// [from, to], newest first, for the change list.
 	SiteEvents(ctx context.Context, siteID string, from, to time.Time) ([]domain.RegistryEvent, error)

@@ -2,7 +2,7 @@ import type { FuelBrief } from './site'
 
 export type ReportStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'superseded'
 
-// Where a report's periods came from (decision 077): drafted from the uptime
+// Where a report's periods came from: closed by itself from the uptime
 // registry, or typed by hand (days before the site joined the registry, and all
 // earlier history).
 export type ReportSource = 'registry' | 'manual'

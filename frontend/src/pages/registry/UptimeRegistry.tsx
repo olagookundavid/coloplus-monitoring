@@ -7,7 +7,7 @@ import {
   FireIcon,
   SignalIcon,
 } from '@heroicons/react/24/outline'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import {
   buildRegistryBoardColumns,
@@ -15,6 +15,7 @@ import {
   DashboardPageHeader,
   FuelPanel,
   LogIncidentModal,
+  PastReports,
   RaiseDisputeModal,
   RegistryEventPanel,
   RegistryOutagesTab,
@@ -27,20 +28,14 @@ import {
 import { SkeletonStatCards } from '../../components/skeletons'
 import { AlertBanner, Button, DataTable, StatusBadge, Tabs, type Column } from '../../components/ui'
 import { ROUTES } from '../../constants'
-import { useNow, usePermissions, useRegistryBoard, useReportsOnDate } from '../../hooks'
+import { useNow, usePermissions, useRegistryBoard } from '../../hooks'
 import type { AcceptanceStage, AwaitingAcceptanceSite, RegistryBoardSite } from '../../types'
-import {
-  acceptanceStageLabel,
-  formatMinutesTotal,
-  formatTimeWAT,
-  shiftDate,
-  watToday,
-} from '../../utils'
+import { acceptanceStageLabel, formatMinutesTotal, formatTimeWAT } from '../../utils'
 
 const NO_SITES: RegistryBoardSite[] = []
 const NO_AWAITING: AwaitingAcceptanceSite[] = []
 
-type RegistryTab = 'board' | 'outages' | 'acceptance'
+type RegistryTab = 'board' | 'outages' | 'past' | 'acceptance'
 type TileFilter = 'up' | 'down' | 'generator' | 'lowfuel' | 'pending'
 
 interface EventFormState {
@@ -98,6 +93,8 @@ export function UptimeRegistry() {
   const permissions = usePermissions()
   const navigate = useNavigate()
   const { siteId: selectedSiteId } = useParams<{ siteId?: string }>()
+  // "?tab=past" opens the Past reports tab straight away.
+  const [searchParams] = useSearchParams()
 
   const boardQuery = useRegistryBoard()
   const board = boardQuery.data
@@ -112,7 +109,7 @@ export function UptimeRegistry() {
         site.generator !== undefined || site.fuel !== undefined || site.voltage !== undefined
     )
 
-  const [tab, setTab] = useState<RegistryTab>('board')
+  const [tab, setTab] = useState<RegistryTab>(searchParams.get('tab') === 'past' ? 'past' : 'board')
   const [filter, setFilter] = useState<TileFilter | null>(null)
   const [eventForm, setEventForm] = useState<EventFormState | null>(null)
   // Each open of the form gets its own number, so the form mounts fresh and
@@ -140,15 +137,6 @@ export function UptimeRegistry() {
 
   const pendingTotal = sites.reduce((sum, site) => sum + site.pendingEntries, 0)
   const canApprove = permissions.can('registry.approve')
-
-  // Reporters: yesterday's reports drafted from the registry wait for them to
-  // check and submit (decision 077). Counted from the reports on their sites.
-  const writesReports = permissions.can('reports.create')
-  const yesterday = shiftDate(watToday(), -1)
-  const yesterdayReports = useReportsOnDate(yesterday, writesReports)
-  const readyToCheck = (yesterdayReports.data?.reports ?? []).filter(
-    (r) => r.status === 'draft' && r.source === 'registry'
-  ).length
 
   const visible = useMemo(() => {
     switch (filter) {
@@ -206,6 +194,7 @@ export function UptimeRegistry() {
   const tabs: { value: RegistryTab; label: string }[] = [
     { value: 'board', label: 'Board' },
     { value: 'outages', label: 'Outages' },
+    { value: 'past', label: 'Past reports' },
     ...(awaiting.length > 0
       ? [{ value: 'acceptance' as const, label: `Awaiting acceptance (${awaiting.length})` }]
       : []),
@@ -235,16 +224,6 @@ export function UptimeRegistry() {
           <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />
           Live · as of {formatTimeWAT(board.asOf)} WAT · refreshes every 30 s
         </p>
-      )}
-
-      {writesReports && readyToCheck > 0 && (
-        <AlertBanner
-          tone="info"
-          icon={ClockIcon}
-          title={`Yesterday's reports are ready to check (${readyToCheck})`}
-          description="They were filled from the registry. Check each one, add notes or a late reason, and submit it for approval."
-          action={{ label: 'Check reports', to: `${ROUTES.OPS_DAILY_REPORTS}?day=yesterday` }}
-        />
       )}
 
       {boardQuery.isError && (
@@ -299,7 +278,7 @@ export function UptimeRegistry() {
             label="Downtime today"
             value={formatMinutesTotal(board.summary.downtimeMinutesToday)}
             icon={ClockIcon}
-            caption={staffView ? undefined : 'Live · not yet approved'}
+            caption={staffView ? undefined : 'Live · not final yet'}
           />
         </div>
       ) : null}
@@ -343,6 +322,22 @@ export function UptimeRegistry() {
 
       {tab === 'outages' && <RegistryOutagesTab sites={ordered} onRequest={setRequest} />}
 
+      {tab === 'past' && (
+        <PastReports
+          sites={ordered}
+          staffView={staffView}
+          onRequest={setRequest}
+          onOpenSite={(siteId, options) => {
+            const query = new URLSearchParams()
+            if (options?.day) query.set('day', options.day)
+            if (options?.tab) query.set('tab', options.tab)
+            const suffix = query.size > 0 ? `?${query.toString()}` : ''
+            navigate(`${ROUTES.UPTIME_REGISTRY}/${siteId}${suffix}`)
+          }}
+          nowMs={nowMs}
+        />
+      )}
+
       {tab === 'acceptance' && (
         <DataTable
           data={awaiting}
@@ -355,6 +350,8 @@ export function UptimeRegistry() {
       )}
 
       <SiteRegistryPanel
+        // A new site opens a fresh panel, so a link's ?tab= and ?day= are read again.
+        key={selectedSiteId ?? 'closed'}
         site={selectedSite}
         open={selectedSite !== null}
         onClose={() => navigate(ROUTES.UPTIME_REGISTRY)}

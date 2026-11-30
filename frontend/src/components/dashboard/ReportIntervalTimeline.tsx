@@ -35,7 +35,7 @@ function tint(interval: PowerInterval): string {
 }
 
 // A read-only view of a report's periods across the day, for a report the uptime
-// registry drafted. Every stretch is named in words as well as shown in colour,
+// registry closed. Every stretch is named in words as well as shown in colour,
 // and a stretch nobody reported stays a visible gap (never filled in).
 export function ReportIntervalTimeline({ reportDate, intervals }: ReportIntervalTimelineProps) {
   const start = dayStartMs(reportDate)

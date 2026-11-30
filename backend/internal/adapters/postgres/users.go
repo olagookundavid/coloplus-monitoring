@@ -51,7 +51,7 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (domain.U
 }
 
 func (r *UserRepository) List(ctx context.Context) ([]domain.User, error) {
-	rows, err := r.db.q(ctx).Query(ctx, `SELECT `+userColumns+` FROM users ORDER BY full_name, email`)
+	rows, err := r.db.q(ctx).Query(ctx, `SELECT `+userColumns+` FROM users WHERE role_id <> 'system' ORDER BY full_name, email`)
 	if err != nil {
 		return nil, fmt.Errorf("listing users: %w", err)
 	}

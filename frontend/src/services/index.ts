@@ -80,7 +80,6 @@ export {
   saveDailyReportDraft,
   submitDailyReport,
   startReportCorrection,
-  draftReportFromRegistry,
 } from './adminReports'
 export type { PendingApproval, DailyReportFormInput } from './adminReports'
 export { fetchDashboardOverview } from './dashboardOverview'
@@ -144,6 +143,7 @@ export {
   fetchRegistryBoard,
   fetchSiteRegistry,
   fetchRegistryOutages,
+  fetchRegistrySummary,
   recordRegistryEvent,
   voidRegistryEvent,
   approveRegistryEvent,

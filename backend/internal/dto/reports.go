@@ -94,11 +94,6 @@ type ReportDTO struct {
 	Source string `json:"source" example:"manual"`
 }
 
-// DraftFromRegistryRequest asks for a day's report to be drafted from the registry.
-type DraftFromRegistryRequest struct {
-	Date string `json:"date" example:"2026-11-26"`
-}
-
 // PublishedReportDTO is what the customer sees: approved facts only. Internal notes,
 // author and reviewer details and review commentary are left out.
 type PublishedReportDTO struct {

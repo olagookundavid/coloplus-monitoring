@@ -114,11 +114,20 @@ func reportSource(r domain.DailyReport) domain.ReportSource {
 
 // toPublishedDTO is the customer view: approved facts, no internal commentary.
 func toPublishedDTO(r domain.DailyReport, loc *time.Location) dto.PublishedReportDTO {
-	return dto.PublishedReportDTO{
+	out := dto.PublishedReportDTO{
 		ID: r.ID, SiteID: r.SiteID, ReportDate: r.Date.Format("2006-01-02"), Revision: r.Revision,
 		Status: string(r.Status), Intervals: toIntervalDTOs(r.Intervals, loc), ApprovedAt: r.ReviewedAt,
 		GeneratorHours: r.GeneratorHours, Source: string(reportSource(r)),
 	}
+	// A day closed from the registry is built from the generator and grid entries,
+	// which the customer never sees (DECISIONS 074, 083): status only.
+	if r.Source == domain.SourceRegistry {
+		out.GeneratorHours = nil
+		for i := range out.Intervals {
+			out.Intervals[i].Source = ""
+		}
+	}
+	return out
 }
 
 // toReportStatusDTO is the lightweight status-only view for an overview

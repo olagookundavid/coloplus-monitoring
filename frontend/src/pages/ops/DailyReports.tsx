@@ -129,23 +129,21 @@ function DailyReportDetailPane({
     handleSaveDraft,
     handleSubmit,
     isRegistry,
-    hasOutage,
     registryRefusal,
-    fillFromRegistry,
-    filling,
   } = useDailyReportForm({ site, reportDate, reportId: reportStatus?.reportId, mode })
 
-  // A day with no report yet on a site whose registry has started: the report is
-  // filled from the registry, never typed. Asked up front so nobody types a form
-  // the API would refuse; the API's 409 is still handled if this is not known yet.
+  // A day with no report yet on a site whose registry has started: the day
+  // closes by itself at midnight, nothing is typed. Asked up front so nobody types
+  // a form the API would refuse; the API's 409 is still handled if this is not
+  // known yet.
   const operationsQuery = useSiteOperations(site.siteId, !reportStatus)
   const startedOn = operationsQuery.data?.registryStartedOn
   const registryDay = !reportStatus && Boolean(startedOn && startedOn <= reportDate)
 
-  const isOutage = isRegistry ? hasOutage : powerStatus === 'outage'
+  const isOutage = powerStatus === 'outage'
   const generatorStep = isOutage ? 3 : 2
   const notesStep = isOutage ? 4 : 3
-  const notesLabel = isRegistry ? 'Notes' : `${notesStep}. Notes`
+  const notesLabel = `${notesStep}. Notes`
 
   const status = report?.status ?? reportStatus?.status
   const frozen = status === 'approved' || status === 'superseded'
@@ -194,29 +192,9 @@ function DailyReportDetailPane({
           {error && <p className="text-sm text-danger">{error}</p>}
 
           {showFillNotice ? (
-            <RegistryDayNotice
-              message={registryRefusal}
-              onFill={fillFromRegistry}
-              filling={filling}
-            />
+            <RegistryDayNotice message={registryRefusal} />
           ) : isRegistry && report ? (
-            <>
-              <RegistryReportPeriods report={report} reportDate={reportDate} />
-              {hasOutage && (
-                <Field
-                  label="Reason for outage"
-                  htmlFor="daily-outage-reason"
-                  hint="Required to submit a day with an outage."
-                >
-                  <Textarea
-                    id="daily-outage-reason"
-                    value={outageReason}
-                    onChange={(event) => setOutageReason(event.target.value)}
-                    disabled={readOnly}
-                  />
-                </Field>
-              )}
-            </>
+            <RegistryReportPeriods report={report} reportDate={reportDate} />
           ) : (
             <>
               <Field label="1. Grid power today">
@@ -268,7 +246,7 @@ function DailyReportDetailPane({
             </>
           )}
 
-          {!showFillNotice && (
+          {!showFillNotice && !isRegistry && (
             <>
               <Field label={notesLabel} htmlFor="daily-report-notes" hint="(optional)">
                 <Textarea
@@ -370,8 +348,7 @@ export function DailyReports() {
   const today = mySitesQuery.data?.date ?? watToday()
   const yesterday = shiftDate(today, -1)
 
-  // "?day=yesterday&site=..." is how the registry's "ready to check" banner and
-  // "Fill from registry" button arrive here.
+  // "?day=yesterday&site=..." is how an older link arrives here.
   const [day, setDay] = useState<ReportDay>(
     searchParams.get('day') === 'yesterday' ? 'yesterday' : 'today'
   )
@@ -397,8 +374,8 @@ export function DailyReports() {
   return (
     <div className="flex flex-col gap-6">
       <DashboardPageHeader
-        title="Daily reports"
-        subtitle="Report what happened at each site. A site on the uptime registry has its report filled from it: check it, add your notes and submit."
+        title="Earlier reports"
+        subtitle="Type a day's report only for a site that was not on the Uptime Registry yet. From its registry start date a site's days close by themselves at midnight, with nothing to type, check or submit."
       />
 
       <Tabs<ReportDay>

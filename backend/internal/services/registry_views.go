@@ -273,7 +273,10 @@ type ReportRef struct {
 type RegistryDay struct {
 	Date time.Time
 	// Basis is live for staff and for today, approved for a customer's past day
-	// that has an approved report, and awaiting_approval for one that has not.
+	// that has an approved report, closing for a registry day the system has not
+	// closed yet (between midnight and the close, or until a closed month is
+	// reopened) and awaiting_approval for a day typed by hand that has no
+	// approved report.
 	Basis    string
 	Segments []DaySegment
 	Hours    []domain.RegistryHour
@@ -282,9 +285,30 @@ type RegistryDay struct {
 	Volts  []*float64
 	Totals *domain.RegistryFigures
 	Report *ReportRef
-	// ChangedAfterApproval is set when the day's report was approved from the
-	// registry and the entries now give a different record.
-	ChangedAfterApproval bool
+	// Closed is set when the system has closed the day: an approved report made
+	// from the registry exists. Revision is that report's revision; RevisedAt is
+	// when it was made, only for a revision after the first (a late change to the
+	// day). CarriedOverFrom is the day the site went down when it was already
+	// down at midnight; ContinuesNextDay is set for a closed day that ended down.
+	Closed           bool
+	Revision         int
+	RevisedAt        *time.Time
+	CarriedOverFrom  *time.Time
+	ContinuesNextDay bool
+}
+
+// markClosed fills the closed-day fields from the day's report: the system's own
+// approved report made from the registry.
+func (d *RegistryDay) markClosed(rep domain.DailyReport, carry domain.DayCarry) {
+	if rep.Status != domain.ReportApproved || rep.Source != domain.SourceRegistry {
+		return
+	}
+	d.Closed, d.Revision = true, rep.Revision
+	if rep.Revision > 1 && rep.ReviewedAt != nil {
+		at := *rep.ReviewedAt
+		d.RevisedAt = &at
+	}
+	d.ContinuesNextDay = carry.EndsDown
 }
 
 // SiteRegistry is a site's days and, for staff, the list of changes.
@@ -293,7 +317,7 @@ type SiteRegistry struct {
 	Events []domain.RegistryEvent
 }
 
-const maxRegistryDays = 62
+const maxRegistryDays = 92
 
 // SiteDays lays out a site's record day by day, newest first. A customer sees
 // today live and earlier days only from approved reports.
@@ -319,6 +343,11 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 		return SiteRegistry{}, invalid("ask for at most %d days at a time", maxRegistryDays)
 	}
 	staff := isStaff(actor)
+	ops, err := s.repo.Operations(ctx, []string{siteID})
+	if err != nil {
+		return SiteRegistry{}, err
+	}
+	registryStart := ops[siteID].RegistryStartedOn
 	events, err := s.repo.ActiveEvents(ctx, []string{siteID}, first)
 	if err != nil {
 		return SiteRegistry{}, err
@@ -370,15 +399,24 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 		}
 		day := RegistryDay{Date: dayStart, Basis: "live"}
 		dayEvents := events
+		carry := domain.CarryOver(events, dayStart, dayStart.Add(24*time.Hour))
+		if carry.OpenedDownSince != nil {
+			since := carry.OpenedDownSince.In(s.loc)
+			day.CarriedOverFrom = &since
+		}
 		if !staff && dayStart.Before(today) {
 			rep, ok := approved[ports.DayKey(siteID, utcDate)]
 			if !ok {
 				day.Basis = "awaiting_approval"
+				if registryStart != nil && dateString(utcDate) >= dateString(*registryStart) {
+					day.Basis = "closing"
+				}
 				out.Days = append(out.Days, day)
 				continue
 			}
 			day.Basis = "approved"
 			day.Report = &ReportRef{ID: rep.ID, Status: string(rep.Status), Source: string(rep.Source)}
+			day.markClosed(rep, carry)
 			// Drawn from what the report says: reported time is confirmed, the
 			// rest of the day is assumed.
 			spans, hours, figures := domain.ReportDay(rep.Intervals, dayStart, windowEnd)
@@ -390,11 +428,7 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 			continue
 		} else if r, ok := live[ports.DayKey(siteID, utcDate)]; ok && staff {
 			day.Report = &ReportRef{ID: r.ID, Status: string(r.Status), Source: string(r.Source)}
-			if r.Status == domain.ReportApproved && r.Source == domain.SourceRegistry && s.reportSvc != nil {
-				if changed, err := s.reportSvc.ChangedAfterApproval(ctx, siteID, utcDate); err == nil {
-					day.ChangedAfterApproval = changed
-				}
-			}
+			day.markClosed(r, carry)
 		}
 		figures := domain.RegistryDayFigures(dayEvents, dayStart, windowEnd)
 		day.Totals = &figures
@@ -465,8 +499,10 @@ type OutageFilterInput struct {
 	SiteID   string
 	From, To time.Time
 	Status   string
-	Limit    int
-	Offset   int
+	// Region narrows to one region's sites; empty means every region.
+	Region string
+	Limit  int
+	Offset int
 }
 
 // RegistryOutage is one outage incident the registry opened.
@@ -493,7 +529,7 @@ func (s *RegistryService) Outages(ctx context.Context, actor domain.Actor, in Ou
 	if in.To.Sub(in.From) > 400*24*time.Hour {
 		return nil, 0, invalid("ask for at most a year at a time")
 	}
-	f := ports.OutageFilter{AllSites: actor.AllSites, SiteIDs: actor.SiteIDList(), From: in.From, To: in.To, Status: in.Status, Limit: in.Limit, Offset: in.Offset}
+	f := ports.OutageFilter{AllSites: actor.AllSites, SiteIDs: actor.SiteIDList(), From: in.From, To: in.To, Status: in.Status, Region: in.Region, Limit: in.Limit, Offset: in.Offset}
 	if in.SiteID != "" {
 		f.AllSites, f.SiteIDs = false, []string{in.SiteID}
 	}

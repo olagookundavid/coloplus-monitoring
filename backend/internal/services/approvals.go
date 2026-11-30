@@ -75,6 +75,9 @@ func (s *ApprovalService) Inbox(ctx context.Context, actor domain.Actor, kind, s
 			return nil, err
 		}
 		for _, r := range list {
+			if r.Source == domain.SourceRegistry {
+				continue // registry days close themselves; nobody approves them
+			}
 			k := ApprovalReport
 			title := "Daily report " + r.Date.Format("2 Jan 2006")
 			if r.SupersedesID != "" {

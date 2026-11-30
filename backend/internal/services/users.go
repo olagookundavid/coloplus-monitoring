@@ -172,6 +172,9 @@ func (s *UserService) Get(ctx context.Context, actor domain.Actor, id string) (U
 	if !actor.Can(domain.PermUsersManage) {
 		return UserView{}, apperrors.ErrForbidden
 	}
+	if id == domain.SystemUserID {
+		return UserView{}, apperrors.ErrNotFound
+	}
 	user, err := s.users.GetByID(ctx, id)
 	if err != nil {
 		return UserView{}, err
@@ -195,6 +198,9 @@ type UpdateUserInput struct {
 func (s *UserService) Update(ctx context.Context, actor domain.Actor, id string, in UpdateUserInput) (UserView, error) {
 	if !actor.Can(domain.PermUsersManage) {
 		return UserView{}, apperrors.ErrForbidden
+	}
+	if id == domain.SystemUserID {
+		return UserView{}, apperrors.ErrNotFound // the system account is not a person's to edit
 	}
 	// Stops an administrator locking themselves out of the system.
 	if id == actor.UserID && ((in.Active != nil && !*in.Active) || (in.Role != nil && *in.Role != actor.Role)) {
@@ -322,6 +328,9 @@ func (s *UserService) ResendInvite(ctx context.Context, actor domain.Actor, id s
 	if s.accounts == nil {
 		return invalid("invitations are not available")
 	}
+	if id == domain.SystemUserID {
+		return apperrors.ErrNotFound
+	}
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
 		user, err := s.users.GetByID(ctx, id)
 		if err != nil {
@@ -353,6 +362,9 @@ func (s *UserService) ResetMFA(ctx context.Context, actor domain.Actor, id strin
 	}
 	if id == actor.UserID {
 		return fmt.Errorf("%w: ask another administrator to reset your two-step verification", apperrors.ErrForbidden)
+	}
+	if id == domain.SystemUserID {
+		return apperrors.ErrNotFound
 	}
 	user, err := s.users.GetByID(ctx, id)
 	if err != nil {

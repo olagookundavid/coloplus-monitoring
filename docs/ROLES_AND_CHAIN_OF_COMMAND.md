@@ -27,7 +27,7 @@ Five wrong passwords lock an account for 15 minutes.
 ### Reporter (field officer)
 
 **Does**
-- Writes and submits the daily report for each of their sites, with an outage reason when there was an outage and a late reason when late.
+- Writes and submits the daily report for each of their sites **only for days before the site started on the uptime registry**; from then on the day closes itself and the reporter changes the registry entries (up or down with a reason, generator, grid) instead.
 - Starts a correction on an approved report, with a reason. The original stays until the correction is approved.
 - Logs incidents, adds notes, and marks an incident restored (with the time power actually came back).
 - Asks for a change to an incident's start or restored time (an incident correction).
@@ -45,7 +45,7 @@ Five wrong passwords lock an account for 15 minutes.
 ### Supervisor
 
 **Does**
-- Approves or returns a submitted report (never one they wrote themselves).
+- Approves or returns a submitted report for a day typed by hand (never one they wrote themselves). A day on the uptime registry is closed by the system; the supervisor's check there is the late registry entries (anyone older than the backdating window waits for them) and voiding a wrong entry.
 - Approves a report correction, an incident correction and a maintenance window (never their own request).
 - Runs incidents: acknowledges, assigns an owner, moves to in progress, verifies, closes, and **publishes** to the customer.
 - Is Coloplus's side of disputes: reviews, asks for evidence, agrees a correction, resolves.

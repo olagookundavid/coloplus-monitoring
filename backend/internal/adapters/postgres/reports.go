@@ -219,6 +219,63 @@ func (r *ReportRepository) MarkSuperseded(ctx context.Context, id string) error 
 	return nil
 }
 
+// CloseAutomatically approves an in-progress report with no reviewer: the
+// report is the system's own close of a registry day. The guard trigger lets a
+// draft become approved; from then on it can only be superseded.
+func (r *ReportRepository) CloseAutomatically(ctx context.Context, id string, at time.Time, comment string, refresh *domain.DailyReport) error {
+	q := r.db.q(ctx)
+	if refresh != nil {
+		tag, err := q.Exec(ctx,
+			`UPDATE daily_reports SET notes = $2, generator_hours = $3, outage_reason = $4
+			 WHERE id = $1 AND status IN ('draft', 'submitted', 'rejected')`,
+			id, refresh.Notes, refresh.GeneratorHours, refresh.OutageReason)
+		if err != nil {
+			return mapErr(err, "")
+		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("%w: %s", apperrors.ErrConflict, staleMsg)
+		}
+		if _, err := q.Exec(ctx, `DELETE FROM power_intervals WHERE report_id = $1`, id); err != nil {
+			return mapErr(err, "")
+		}
+		if err := r.insertIntervals(ctx, id, refresh.Intervals); err != nil {
+			return err
+		}
+	}
+	tag, err := q.Exec(ctx,
+		`UPDATE daily_reports
+		 SET status = 'approved', submitted_at = COALESCE(submitted_at, $2), reviewed_at = $2, reviewer_id = NULL,
+		     review_comment = $3, row_version = row_version + 1, updated_at = now()
+		 WHERE id = $1 AND status IN ('draft', 'submitted', 'rejected')`, id, at, comment)
+	if err != nil {
+		return mapErr(err, "another report for this site and day is already approved")
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("%w: %s", apperrors.ErrConflict, staleMsg)
+	}
+	return nil
+}
+
+func (r *ReportRepository) OpenRegistryReports(ctx context.Context, before time.Time) ([]domain.DailyReport, error) {
+	rows, err := r.db.q(ctx).Query(ctx,
+		`SELECT `+reportColumns+` FROM daily_reports
+		 WHERE source = 'registry' AND status IN ('draft', 'submitted', 'rejected') AND report_date < $1
+		 ORDER BY report_date, site_id`, before)
+	if err != nil {
+		return nil, mapErr(err, "")
+	}
+	defer rows.Close()
+	var out []domain.DailyReport
+	for rows.Next() {
+		rep, err := scanReport(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scanning report: %w", err)
+		}
+		out = append(out, rep)
+	}
+	return out, rows.Err()
+}
+
 func (r *ReportRepository) FindApproved(ctx context.Context, siteID string, date time.Time) (domain.DailyReport, error) {
 	rep, err := scanReport(r.db.q(ctx).QueryRow(ctx,
 		`SELECT `+reportColumns+` FROM daily_reports WHERE site_id = $1 AND report_date = $2 AND status = 'approved'`, siteID, date))
@@ -260,6 +317,9 @@ func (r *ReportRepository) List(ctx context.Context, f ports.ReportFilter) ([]do
 			statuses[i] = string(s)
 		}
 		add("status = ANY(?::text[])", statuses)
+	}
+	if f.Source != "" {
+		add("source = ?", string(f.Source))
 	}
 	clause := ""
 	if len(where) > 0 {

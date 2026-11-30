@@ -69,43 +69,6 @@ func (a *api) createReport(c *gin.Context) {
 	a.writeReport(c, http.StatusCreated, r)
 }
 
-// draftReportFromRegistry godoc
-//
-//	@Summary		Draft a day's report from the uptime registry
-//	@Description	Builds the day's report from the registry's entries: DOWN time becomes outage periods, UP time becomes served periods from the generator, the grid or the site's other source, and the generator hours and outage reasons come from the entries. The reporter then checks it, adds notes and submits; a second person approves as for any report. Only for days on or after the site's registry start date; earlier days are typed by hand. Safe to repeat: a day that already has a report returns it (200) instead of making another (201).
-//	@Tags			daily-reports
-//	@Accept			json
-//	@Produce		json
-//	@Param			id		path		string						true	"Site id"
-//	@Param			body	body		dto.DraftFromRegistryRequest	true	"The day"
-//	@Success		201		{object}	dto.ReportDTO
-//	@Success		200		{object}	dto.ReportDTO
-//	@Failure		400		{object}	dto.ErrorResponse
-//	@Failure		409		{object}	dto.ErrorResponse
-//	@Router			/api/v1/sites/{id}/daily-reports/from-registry [post]
-func (a *api) draftReportFromRegistry(c *gin.Context) {
-	var req dto.DraftFromRegistryRequest
-	if err := bindJSON(c, &req); err != nil {
-		a.fail(c, err)
-		return
-	}
-	date, err := services.ParseDate(req.Date)
-	if err != nil {
-		a.fail(c, err)
-		return
-	}
-	r, created, err := a.reports.DraftFromRegistryFor(c.Request.Context(), actorFrom(c), c.Param("id"), date)
-	if err != nil {
-		a.fail(c, err)
-		return
-	}
-	status := http.StatusOK
-	if created {
-		status = http.StatusCreated
-	}
-	a.writeReport(c, status, r)
-}
-
 // saveReport godoc
 //
 //	@Summary		Save a draft
@@ -279,6 +242,7 @@ func (a *api) getReport(c *gin.Context) {
 //	@Param		from	query		string	false	"First report date, 2026-12-01"
 //	@Param		to		query		string	false	"Last report date"
 //	@Param		status	query		string	false	"draft, submitted, approved, rejected or superseded"
+//	@Param		source	query		string	false	"manual (typed by hand) or registry (closed automatically from the uptime registry); both when left out"
 //	@Param		limit	query		int		false	"Page size (default 50, max 200)"
 //	@Param		offset	query		int		false	"Offset"
 //	@Success	200		{object}	dto.ReportListResponse
@@ -300,6 +264,7 @@ func (a *api) listReports(c *gin.Context) {
 	if st := c.Query("status"); st != "" {
 		in.Statuses = []domain.ReportStatus{domain.ReportStatus(st)}
 	}
+	in.Source = domain.ReportSource(c.Query("source"))
 	reports, total, err := a.reports.List(c.Request.Context(), actorFrom(c), in)
 	if err != nil {
 		a.fail(c, err)
