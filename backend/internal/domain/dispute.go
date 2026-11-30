@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -78,7 +79,7 @@ const (
 )
 
 // DisputeParty is which side of the dispute a person is on. Their permissions
-// decide it, never their name: Coloplus staff manage, reviewers raise.
+// decide it, never their name: Coloplus staff manage, customers raise.
 type DisputeParty string
 
 const (
@@ -101,7 +102,21 @@ const (
 	maxDisputeTitle  = 200
 	maxDisputeText   = 4000
 	maxDisputePeriod = 366 * 24 * time.Hour
+	// MissingReportGraceDays is how many whole days must pass before a day
+	// can be called missing: reports for yesterday and the day before may still
+	// be on their way to approval.
+	MissingReportGraceDays = 2
 )
+
+// OutageRef is the registry outage a dispute or a ticket is about: the
+// incident the registry opened when the site was marked DOWN. It carries only
+// what the customer is shown in the outage list.
+type OutageRef struct {
+	IncidentID string
+	Number     int64
+	StartedAt  time.Time
+	RestoredAt *time.Time
+}
 
 type Dispute struct {
 	ID       string
@@ -109,16 +124,20 @@ type Dispute struct {
 	SiteID   string
 	ReportID string
 	// IntervalID is set only together with ReportID.
-	IntervalID  string
-	Metric      DisputeMetric
-	PeriodFrom  *time.Time
-	PeriodTo    *time.Time
-	Category    DisputeCategory
-	Title       string
-	Description string
-	Status      DisputeStatus
-	RaisedBy    string
-	OwnerID     string
+	IntervalID string
+	// AboutIncidentID is the registry outage being disputed, instead of a
+	// report. Outage is filled when a dispute is read.
+	AboutIncidentID string
+	Outage          *OutageRef
+	Metric          DisputeMetric
+	PeriodFrom      *time.Time
+	PeriodTo        *time.Time
+	Category        DisputeCategory
+	Title           string
+	Description     string
+	Status          DisputeStatus
+	RaisedBy        string
+	OwnerID         string
 
 	Outcome            DisputeOutcome
 	Resolution         string
@@ -169,6 +188,9 @@ func (d Dispute) ValidateNew(today time.Time) []string {
 	if d.IntervalID != "" && d.ReportID == "" {
 		problems = append(problems, "an interval can only be disputed through its report")
 	}
+	if d.AboutIncidentID != "" && d.ReportID != "" {
+		problems = append(problems, "dispute either an outage or a report, not both")
+	}
 	if (d.PeriodFrom == nil) != (d.PeriodTo == nil) {
 		problems = append(problems, "give both ends of the period, or neither")
 	} else if d.PeriodFrom != nil {
@@ -179,6 +201,15 @@ func (d Dispute) ValidateNew(today time.Time) []string {
 			problems = append(problems, "a dispute covers at most a year; raise a second one for the rest")
 		case d.PeriodTo.After(today):
 			problems = append(problems, "the period cannot reach into the future")
+		case d.AboutIncidentID == "" && !d.PeriodTo.Before(today):
+			// Today is still running and nothing about it is approved yet. An
+			// outage is the exception: the customer can already see it.
+			problems = append(problems, "today is not over and its figures are not approved yet; you can dispute it from tomorrow")
+		case d.Category == DisputeMissingReport && d.ReportID == "" && d.AboutIncidentID == "" &&
+			d.PeriodTo.After(today.AddDate(0, 0, -MissingReportGraceDays)):
+			problems = append(problems, fmt.Sprintf(
+				"a report can only be called missing once it is %d days late; you can raise this on %s",
+				MissingReportGraceDays, d.PeriodTo.AddDate(0, 0, MissingReportGraceDays).Format("2 January")))
 		}
 	}
 	return problems

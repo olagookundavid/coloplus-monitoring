@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"coloplus-backend/internal/domain"
 	"coloplus-backend/internal/ports"
@@ -21,17 +22,26 @@ func NewTicketRepository(db *DB) *TicketRepository { return &TicketRepository{db
 const ticketColumns = `t.id::text, t.number, t.site_id::text, t.category, t.priority, t.subject, t.description,
 	t.contact_email, t.status, t.raised_by::text, COALESCE(t.assignee_id::text, ''), t.resolution, t.resolved_at,
 	COALESCE(t.resolved_by::text, ''), t.reopen_count, t.client_key, COALESCE(t.incident_id::text, ''),
-	COALESCE(i.number, 0), COALESCE(i.published_at IS NOT NULL, FALSE), t.created_at, t.updated_at`
+	COALESCE(i.number, 0), COALESCE(i.published_at IS NOT NULL, FALSE), t.created_at, t.updated_at,
+	t.about_date, COALESCE(t.about_incident_id::text, ''), a.number AS about_number, a.started_at AS about_started_at, a.restored_at AS about_restored_at`
 
-const ticketFrom = ` FROM tickets t LEFT JOIN incidents i ON i.id = t.incident_id`
+// i is the incident Coloplus linked; a is the outage the customer asked about.
+const ticketFrom = ` FROM tickets t LEFT JOIN incidents i ON i.id = t.incident_id
+	LEFT JOIN incidents a ON a.id = t.about_incident_id`
 
 func scanTicket(row pgx.Row) (domain.Ticket, error) {
 	var t domain.Ticket
 	var category, priority, status string
+	var aboutNumber *int64
+	var aboutStarted, aboutRestored *time.Time
 	err := row.Scan(&t.ID, &t.Number, &t.SiteID, &category, &priority, &t.Subject, &t.Description,
 		&t.ContactEmail, &status, &t.RaisedBy, &t.AssigneeID, &t.Resolution, &t.ResolvedAt,
 		&t.ResolvedBy, &t.ReopenCount, &t.ClientKey, &t.IncidentID,
-		&t.IncidentNumber, &t.IncidentPublished, &t.CreatedAt, &t.UpdatedAt)
+		&t.IncidentNumber, &t.IncidentPublished, &t.CreatedAt, &t.UpdatedAt,
+		&t.AboutDate, &t.AboutIncidentID, &aboutNumber, &aboutStarted, &aboutRestored)
+	if err == nil && t.AboutIncidentID != "" && aboutNumber != nil && aboutStarted != nil {
+		t.Outage = &domain.OutageRef{IncidentID: t.AboutIncidentID, Number: *aboutNumber, StartedAt: *aboutStarted, RestoredAt: aboutRestored}
+	}
 	t.Category, t.Priority, t.Status = domain.TicketCategory(category), domain.TicketPriority(priority), domain.TicketStatus(status)
 	return t, err
 }
@@ -40,10 +50,10 @@ func (r *TicketRepository) Create(ctx context.Context, t domain.Ticket) (domain.
 	var id string
 	err := r.db.q(ctx).QueryRow(ctx,
 		`INSERT INTO tickets (site_id, category, priority, subject, description, contact_email, raised_by, client_key,
-		                      created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) RETURNING id::text`,
+		                      about_date, about_incident_id, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, '')::uuid, $11, $11) RETURNING id::text`,
 		t.SiteID, string(t.Category), string(t.Priority), t.Subject, t.Description, t.ContactEmail, t.RaisedBy,
-		t.ClientKey, t.CreatedAt.UTC()).Scan(&id)
+		t.ClientKey, t.AboutDate, t.AboutIncidentID, t.CreatedAt.UTC()).Scan(&id)
 	if err != nil {
 		return domain.Ticket{}, mapErr(err, "this request was already sent")
 	}

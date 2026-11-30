@@ -8,7 +8,7 @@ import (
 	"coloplus-backend/internal/domain"
 )
 
-// The trust rules of disputes: only the customer's reviewers raise them, only Coloplus
+// The trust rules of disputes: only the customer's people raise them, only Coloplus
 // settles them, an upheld one ends in a real correction, the customer's agreement is
 // its own act, the customer never sees Coloplus's internal side, and a closed
 // dispute is frozen.
@@ -16,10 +16,10 @@ func TestDispute_BothSidesAndTheTrustRules(t *testing.T) {
 	w := newWorkflow(t)
 	api := "/api/v1/disputes/"
 
-	revEmail, _ := w.seedUser(domain.RoleReviewer, w.site)
+	revEmail, _ := w.seedUser(domain.RoleCustomer, w.site)
 	reviewer := w.login(revEmail)
 	otherSite := w.newSite(w.admin)
-	elseEmail, _ := w.seedUser(domain.RoleReviewer, otherSite)
+	elseEmail, _ := w.seedUser(domain.RoleCustomer, otherSite)
 	elsewhere := w.login(elseEmail)
 
 	// One published report, with an outage interval to dispute, and one that is still a draft.
@@ -47,8 +47,7 @@ func TestDispute_BothSidesAndTheTrustRules(t *testing.T) {
 		"title": "Outage shown longer than it was", "description": "Power was back at 11:45.",
 	}
 
-	// Only a reviewer raises, only within their sites, and only about a published report.
-	w.expect(raise(dispute, w.customer), 403)
+	// Only the customer raises, only within their sites, and only about a published report.
 	w.expect(raise(dispute, w.supervisor), 403)
 	w.expect(raise(dispute, elsewhere), 404)
 	w.expect(raise(map[string]any{"report_id": draftOnly, "category": "other", "title": "x"}, reviewer), 400)
@@ -62,7 +61,7 @@ func TestDispute_BothSidesAndTheTrustRules(t *testing.T) {
 		t.Fatalf("open_disputes on the report = %v, want 1", n)
 	}
 
-	// Scope: the viewer reads it, a stranger cannot, a reporter has no business with it.
+	// Scope: another customer user reads it, a stranger cannot, a reporter has no business with it.
 	w.expect(w.call("GET", api+id, nil, w.customer), 200)
 	w.expect(w.call("GET", api+id, nil, elsewhere), 404)
 	w.expect(w.call("GET", api+id, nil, w.reporter), 403)
@@ -70,7 +69,6 @@ func TestDispute_BothSidesAndTheTrustRules(t *testing.T) {
 	// Each side may only make its own moves.
 	step := func(tok string, body map[string]any) reply { return w.call("POST", api+id+"/transition", body, tok) }
 	w.expect(step(reviewer, map[string]any{"status": "under_review", "note": "x"}), 409) // The customer cannot start Coloplus's review
-	w.expect(step(w.customer, map[string]any{"status": "closed", "note": "x"}), 403)     // a viewer cannot act at all
 	w.expect(step(w.supervisor, map[string]any{"status": "under_review"}), 200)
 	if owner := w.expect(w.call("GET", api+id, nil, w.supervisor), 200).str("dispute", "owner_id"); owner == "" {
 		t.Fatal("taking a dispute for review should make it the supervisor's")
@@ -165,7 +163,7 @@ func TestDispute_BothSidesAndTheTrustRules(t *testing.T) {
 // Withdrawing needs a reason and is final; it is not an agreement.
 func TestDispute_WithdrawingClosesItWithoutAnyAgreement(t *testing.T) {
 	w := newWorkflow(t)
-	revEmail, _ := w.seedUser(domain.RoleReviewer, w.site)
+	revEmail, _ := w.seedUser(domain.RoleCustomer, w.site)
 	reviewer := w.login(revEmail)
 
 	id := w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/disputes", map[string]any{

@@ -67,7 +67,6 @@ type stack struct {
 	incidents     *services.IncidentService
 	reports       *services.ReportService
 	corrections   *services.CorrectionService
-	reportAlerts  *services.ReportAlertService
 	audit         *services.AuditService
 	acceptance    *services.AcceptanceService
 	fuel          *services.FuelService
@@ -181,7 +180,6 @@ func newStack(t *testing.T) *stack {
 	incidents := services.NewIncidentService(incidentRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test")
 	corrections := services.NewCorrectionService(incidentCorrectionRepo, incidentRepo, tx, audit, clock)
 	acceptance := services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test").WithEscalation(7 * 24 * time.Hour)
-	reportAlerts := services.NewReportAlertService(siteRepo, reportRepo, userRepo, notifications, clock, loc, "https://app.test")
 	disputes := services.NewDisputeService(disputeRepo, reportRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test").WithResponseTime(72 * time.Hour)
 	tickets := services.NewTicketService(ticketRepo, incidentRepo, siteRepo, userRepo, tx, audit, clock, notifications, "https://app.test")
 	store := newFakeStore()
@@ -200,6 +198,9 @@ func newStack(t *testing.T) *stack {
 	fuel.WithRegistry(registryRepo, registry)
 	registry.WithReportService(reportService)
 	dashboard.WithRegistry(registryRepo)
+	disputes.WithRegistry(registryRepo)
+	tickets.WithRegistry(registryRepo, loc)
+	digest.WithRegistry(registry, reportRepo)
 	rlCtx, cancel := context.WithCancel(ctx)
 	t.Cleanup(cancel)
 
@@ -236,7 +237,7 @@ func newStack(t *testing.T) *stack {
 	})
 	return &stack{t: t, handler: handler, pool: pool, users: userRepo, hasher: hasher, loc: loc, batcher: batcher,
 		box: box, authenticator: map[string]string{},
-		store: store, mailer: mailer, notifications: notifications, incidents: incidents, reports: reportService, corrections: corrections, reportAlerts: reportAlerts, audit: audit, acceptance: acceptance, fuel: fuel, digest: digest, anomalies: anomalies, disputes: disputes, registry: registry}
+		store: store, mailer: mailer, notifications: notifications, incidents: incidents, reports: reportService, corrections: corrections, audit: audit, acceptance: acceptance, fuel: fuel, digest: digest, anomalies: anomalies, disputes: disputes, registry: registry}
 }
 
 // reply is a decoded response.

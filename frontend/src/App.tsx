@@ -108,10 +108,9 @@ export function App() {
           <Route path={ROUTES.PERFORMANCE} element={<Performance />} />
         </Route>
 
-        {/* published.read is the door key both viewer and
-            reviewer hold -- the one permission unique to the two
-            customer roles among everyone not already routed to /ops/* by
-            landingRouteFor. Reviewer-only actions (raise/comment/withdraw a
+        {/* published.read is the door key the customer role holds -- the one
+            permission unique to it among everyone not already routed to
+            /ops/* by landingRouteFor. The actions (raise/comment/withdraw a
             dispute, inspect/accept/reject acceptance) are gated per-button
             inside Disputes/Acceptance, same pattern as Approvals.tsx. */}
         <Route

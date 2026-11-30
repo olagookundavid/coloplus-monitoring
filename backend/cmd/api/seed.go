@@ -1128,18 +1128,12 @@ func (sd *seeder) run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("seeding second reporter: %w", err)
 	}
-	if _, err := sd.ensureUser(ctx, bootstrap, "viewer@customer.example", "Vera Viewer", domain.RoleViewer, siteIDs); err != nil {
-		return fmt.Errorf("seeding viewer: %w", err)
-	}
-	if _, err := sd.ensureUser(ctx, bootstrap, "viewer2@customer.example", "Dayo Viewer", domain.RoleViewer, siteIDs); err != nil {
-		return fmt.Errorf("seeding second viewer: %w", err)
-	}
-	reviewer, err := sd.ensureUser(ctx, bootstrap, "reviewer@customer.example", "Rex Reviewer", domain.RoleReviewer, siteIDs)
+	customer, err := sd.ensureUser(ctx, bootstrap, "customer@customer.example", "Cora Customer", domain.RoleCustomer, siteIDs)
 	if err != nil {
-		return fmt.Errorf("seeding reviewer: %w", err)
+		return fmt.Errorf("seeding customer: %w", err)
 	}
-	if _, err := sd.ensureUser(ctx, bootstrap, "reviewer2@customer.example", "Nkem Reviewer", domain.RoleReviewer, siteIDs); err != nil {
-		return fmt.Errorf("seeding second reviewer: %w", err)
+	if _, err := sd.ensureUser(ctx, bootstrap, "customer2@customer.example", "Nkem Customer", domain.RoleCustomer, siteIDs); err != nil {
+		return fmt.Errorf("seeding second customer: %w", err)
 	}
 	// Auditor is site-scoped, like a reporter (DECISIONS 045) -- nil site ids
 	// would leave both accounts able to sign in but seeing no sites, no
@@ -1291,9 +1285,9 @@ func (sd *seeder) run(ctx context.Context) error {
 		}
 	}
 
-	// Disputes: The customer's reviewer disputes reports and sites across the
+	// Disputes: The customer disputes reports and sites across the
 	// workflow's six statuses.
-	coloplusDispute, customerDispute := coloplusDisputeActor(supervisor.ID), customerDisputeActor(reviewer.ID)
+	coloplusDispute, customerDispute := coloplusDisputeActor(supervisor.ID), customerDisputeActor(customer.ID)
 	disputeSpecs := []struct {
 		siteID, reportID, title string
 		target                  domain.DisputeStatus
@@ -1312,7 +1306,7 @@ func (sd *seeder) run(ctx context.Context) error {
 	}
 
 	// Support tickets: The customer raises, Coloplus works them.
-	coloplusTicket, customerTicket := coloplusTicketActor(supervisor2.ID), customerTicketActor(reviewer.ID)
+	coloplusTicket, customerTicket := coloplusTicketActor(supervisor2.ID), customerTicketActor(customer.ID)
 	ticketSpecs := []struct {
 		siteID, subject string
 		category        domain.TicketCategory
@@ -1331,7 +1325,7 @@ func (sd *seeder) run(ctx context.Context) error {
 
 	// Acceptance: the full spread across six sites -- accepted (activates the
 	// site), requested, built, ready for inspection, rejected and on hold.
-	coloplusAcceptance, customerAcceptance := coloplusAcceptanceActor(supervisor.ID), customerAcceptanceActor(reviewer.ID)
+	coloplusAcceptance, customerAcceptance := coloplusAcceptanceActor(supervisor.ID), customerAcceptanceActor(customer.ID)
 	if err := sd.ensureAcceptanceAccepted(ctx, coloplusAcceptance, customerAcceptance, lekkiID); err != nil {
 		return fmt.Errorf("seeding Lekki acceptance: %w", err)
 	}
@@ -1440,8 +1434,7 @@ func (sd *seeder) run(ctx context.Context) error {
 		"admin", "admin@coloplus.africa / admin2@coloplus.africa",
 		"supervisor", "supervisor@coloplus.africa / supervisor2@coloplus.africa",
 		"reporter", "reporter@coloplus.africa / reporter2@coloplus.africa",
-		"viewer", "viewer@customer.example / viewer2@customer.example",
-		"reviewer", "reviewer@customer.example / reviewer2@customer.example",
+		"customer", "customer@customer.example / customer2@customer.example",
 		"auditor", "auditor@coloplus.africa / auditor2@coloplus.africa",
 	)
 	return nil

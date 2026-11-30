@@ -10,7 +10,6 @@ import {
   DashboardShell,
   PERIOD_PRESETS,
 } from '../../components/dashboard'
-import { usePermissions } from '../../hooks'
 
 export interface CustomerLayoutContextValue {
   /** Empty string means every region -- the real GET /dashboard/overview's own meaning for "no filter." */
@@ -38,11 +37,8 @@ export interface CustomerLayoutContextValue {
 const CUSTOMER_BRAND_MARK = <span className="text-lg font-bold italic text-red-600">Customer</span>
 
 export function CustomerLayout() {
-  const { can } = usePermissions()
-  // disputes.raise is the one permission that separates reviewer
-  // from viewer (Decision 034) -- every other customer-portal
-  // permission is shared, so this single check is enough.
-  const portalLabel = can('disputes.raise') ? 'Reviewer portal' : 'Viewer portal'
+  // One customer role (DECISIONS 080), so one portal.
+  const portalLabel = 'Customer portal'
 
   const [region, setRegion] = useState<string>('')
   const [period, setPeriod] = useState<string>(PERIOD_PRESETS[0] ?? '')

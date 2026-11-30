@@ -29,9 +29,15 @@ func (a *api) raiseTicket(c *gin.Context) {
 		return
 	}
 	actor := actorFrom(c)
+	about, err := optionalDate(req.AboutDate)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
 	t, err := a.tickets.Raise(c.Request.Context(), actor, services.TicketInput{
 		SiteID: c.Param("id"), Category: domain.TicketCategory(req.Category), Priority: domain.TicketPriority(req.Priority),
 		Subject: req.Subject, Description: req.Description, ContactEmail: req.ContactEmail, ClientKey: req.ClientKey,
+		AboutDate: about, AboutIncidentID: req.AboutIncidentID,
 	})
 	if err != nil {
 		a.fail(c, err)

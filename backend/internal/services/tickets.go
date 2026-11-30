@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"coloplus-backend/internal/domain"
 	apperrors "coloplus-backend/internal/errors"
@@ -24,6 +25,9 @@ type TicketService struct {
 	clock     ports.Clock
 	notifier  *NotificationService
 	baseURL   string
+	// registry names the outages a ticket can be about; nil leaves them out.
+	registry ports.RegistryRepository
+	loc      *time.Location
 }
 
 func NewTicketService(
@@ -35,6 +39,13 @@ func NewTicketService(
 		tickets: tickets, incidents: incidents, sites: sites, users: users, tx: tx, audit: audit,
 		clock: clock, notifier: notifier, baseURL: strings.TrimRight(baseURL, "/"),
 	}
+}
+
+// WithRegistry lets a ticket be about a day or one of the registry's outages
+// (DECISIONS 082). loc is the zone the days are counted in.
+func (s *TicketService) WithRegistry(r ports.RegistryRepository, loc *time.Location) *TicketService {
+	s.registry, s.loc = r, loc
+	return s
 }
 
 func (s *TicketService) link(t domain.Ticket) string { return s.baseURL + "/support-tickets/" + t.ID }
@@ -52,6 +63,10 @@ type TicketInput struct {
 	Subject      string
 	Description  string
 	ContactEmail string
+	// AboutDate is a day in the registry the ticket asks about, and
+	// AboutIncidentID one of its outages.
+	AboutDate       *time.Time
+	AboutIncidentID string
 	// ClientKey, if given, makes a retried request return the ticket the first
 	// one made instead of a second ticket.
 	ClientKey string
@@ -119,9 +134,16 @@ func (s *TicketService) Raise(ctx context.Context, actor domain.Actor, in Ticket
 		SiteID: in.SiteID, Category: in.Category, Priority: in.Priority,
 		Subject: strings.TrimSpace(in.Subject), Description: strings.TrimSpace(in.Description),
 		ContactEmail: strings.TrimSpace(in.ContactEmail), RaisedBy: actor.UserID, ClientKey: key,
-		CreatedAt: s.clock.Now(),
+		CreatedAt: s.clock.Now(), AboutDate: in.AboutDate, AboutIncidentID: in.AboutIncidentID,
 	}
-	if problems := t.ValidateNew(); len(problems) > 0 {
+	problems := t.ValidateNew()
+	if in.AboutDate != nil && s.loc != nil {
+		y, m, d := t.CreatedAt.In(s.loc).Date()
+		if in.AboutDate.After(time.Date(y, m, d, 0, 0, 0, 0, time.UTC)) {
+			problems = append(problems, "the day cannot be in the future")
+		}
+	}
+	if len(problems) > 0 {
 		return domain.Ticket{}, invalidProblems(problems)
 	}
 
@@ -144,6 +166,11 @@ func (s *TicketService) Raise(ctx context.Context, actor domain.Actor, in Ticket
 				return err
 			}
 			t.ContactEmail = u.Email
+		}
+		if t.AboutIncidentID != "" {
+			if _, err := outageFor(ctx, s.registry, t.SiteID, t.AboutIncidentID); err != nil {
+				return err
+			}
 		}
 		var err error
 		if created, err = s.tickets.Create(ctx, t); err != nil {

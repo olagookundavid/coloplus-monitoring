@@ -3810,7 +3810,7 @@
         },
         "/api/v1/sites/{id}/disputes": {
             "post": {
-                "description": "Disputes a site, a period, a published report, or one interval of it. Only an approved report can be disputed. The same thing cannot be disputed twice while the first dispute is open; that answers 409.",
+                "description": "Disputes a site, a finished day or period, a published report, one interval of it, or one outage from the uptime registry (about_incident_id). Only an approved report can be disputed, and today cannot be disputed until it has finished. A report can be called missing only once it is two days late. The same thing cannot be disputed twice while the first dispute is open; that answers 409.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3820,7 +3820,7 @@
                 "tags": [
                     "disputes"
                 ],
-                "summary": "Raise a dispute (reviewer)",
+                "summary": "Raise a dispute (customer)",
                 "parameters": [
                     {
                         "type": "string",
@@ -4800,6 +4800,24 @@
         }
     },
     "definitions": {
+        "dto.AboutOutageDTO": {
+            "type": "object",
+            "properties": {
+                "incident_id": {
+                    "type": "string"
+                },
+                "ref": {
+                    "type": "string",
+                    "example": "INC-000123"
+                },
+                "restored_at": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.AcceptanceDTO": {
             "type": "object",
             "properties": {
@@ -5502,6 +5520,14 @@
         "dto.DisputeDTO": {
             "type": "object",
             "properties": {
+                "about_outage": {
+                    "description": "AboutOutage is the registry outage this dispute is about, when it is about one.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.AboutOutageDTO"
+                        }
+                    ]
+                },
                 "acknowledged_at": {
                     "type": "string"
                 },
@@ -7181,6 +7207,10 @@
         "dto.RaiseDisputeRequest": {
             "type": "object",
             "properties": {
+                "about_incident_id": {
+                    "description": "AboutIncidentID is an outage from the uptime registry (its incident_id in\nthe outage list), to dispute that outage instead of a report. The period\nis filled in from the outage when you leave it out.",
+                    "type": "string"
+                },
                 "category": {
                     "description": "Category is incorrect_outage, missing_outage, incorrect_served,\nwrong_duration, wrong_metric, missing_report or other.",
                     "type": "string",
@@ -7220,6 +7250,14 @@
         "dto.RaiseTicketRequest": {
             "type": "object",
             "properties": {
+                "about_date": {
+                    "description": "AboutDate (2026-11-20) and AboutIncidentID say what in the uptime registry\nthe question is about: a finished or current day, or one outage (its\nincident_id in the outage list). Both are optional.",
+                    "type": "string",
+                    "example": "2026-11-20"
+                },
+                "about_incident_id": {
+                    "type": "string"
+                },
                 "category": {
                     "description": "Category is power_outage, low_fuel, generator_fault, equipment_fault,\naccess_restriction or other.",
                     "type": "string",
@@ -7330,7 +7368,18 @@
                     "type": "string"
                 },
                 "incident": {
-                    "$ref": "#/definitions/dto.IncidentRefDTO"
+                    "description": "Incident (with its title) is for Coloplus staff. A customer gets only the\noutage's reference: the title can name the fault, which the customer is not shown.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.IncidentRefDTO"
+                        }
+                    ]
+                },
+                "incident_id": {
+                    "type": "string"
+                },
+                "incident_ref": {
+                    "type": "string"
                 },
                 "live": {
                     "description": "Live is always true on the board: today is live and not yet approved.",
@@ -7586,9 +7635,17 @@
                     "type": "integer"
                 },
                 "incident": {
-                    "$ref": "#/definitions/dto.IncidentRefDTO"
+                    "description": "Incident (with its title) is for Coloplus staff; everyone gets the reference.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.IncidentRefDTO"
+                        }
+                    ]
                 },
                 "incident_id": {
+                    "type": "string"
+                },
+                "incident_ref": {
                     "type": "string"
                 },
                 "owner_id": {
@@ -8798,6 +8855,13 @@
         "dto.TicketDTO": {
             "type": "object",
             "properties": {
+                "about_date": {
+                    "description": "AboutDate and AboutOutage are what in the registry the customer asked about.",
+                    "type": "string"
+                },
+                "about_outage": {
+                    "$ref": "#/definitions/dto.AboutOutageDTO"
+                },
                 "assignee_id": {
                     "type": "string"
                 },

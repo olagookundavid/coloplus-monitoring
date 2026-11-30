@@ -14,43 +14,6 @@ import (
 	"coloplus-backend/internal/services"
 )
 
-// A late report is stale data, never an outage: the people who owe it are told
-// once a day, the customer is not emailed, and the wording says power is not known
-// to be out.
-func TestReportAlerts_OverdueGoesToTheRightPeopleOnceAndNeverSaysOutage(t *testing.T) {
-	w := newWorkflow(t)
-	ctx := context.Background()
-
-	// A brand-new site is not nagged before its first report is due.
-	if _, err := w.reportAlerts.AlertOverdue(ctx); err != nil {
-		t.Fatal(err)
-	}
-	w.dispatch()
-	if got := len(w.mailer.to(w.repEmail)); got != 0 {
-		t.Fatalf("a site created seconds ago was alerted (%d emails)", got)
-	}
-
-	w.exec(`UPDATE sites SET created_at = now() - interval '10 days' WHERE id = $1`, w.site)
-	for i := 0; i < 2; i++ { // the second run must add nothing
-		if _, err := w.reportAlerts.AlertOverdue(ctx); err != nil {
-			t.Fatal(err)
-		}
-		w.dispatch()
-	}
-	for _, addr := range []string{w.repEmail, w.supEmail} {
-		mails := w.mailer.to(addr)
-		if len(mails) != 1 {
-			t.Fatalf("%s got %d overdue emails, want 1", addr, len(mails))
-		}
-		if !strings.Contains(mails[0].Text, "Awaiting update") || !strings.Contains(mails[0].Text, "does not mean the power is out") {
-			t.Fatalf("overdue wording: %q", mails[0].Text)
-		}
-	}
-	if got := len(w.mailer.to(w.airEmail)); got != 0 {
-		t.Fatalf("The customer was emailed %d times about Coloplus's missing report", got)
-	}
-}
-
 // Reading the audit log needs audit access, and a reader scoped to some sites
 // sees only events about those sites.
 func TestAudit_SearchNeedsAccessAndRespectsSiteScope(t *testing.T) {
@@ -150,9 +113,9 @@ func TestSiteOverview_GapsStayGapsAndCustomerSeesOnlyPublished(t *testing.T) {
 // stay inside the caller's sites, and leave an audit trail.
 func TestExport_DailySummariesKeepGapsDisputesAndScope(t *testing.T) {
 	w := newWorkflow(t)
-	revEmail, _ := w.seedUser(domain.RoleReviewer, w.site)
+	revEmail, _ := w.seedUser(domain.RoleCustomer, w.site)
 	reviewer := w.login(revEmail)
-	elseEmail, _ := w.seedUser(domain.RoleReviewer, w.newSite(w.admin))
+	elseEmail, _ := w.seedUser(domain.RoleCustomer, w.newSite(w.admin))
 	elsewhere := w.login(elseEmail)
 
 	orig := w.draft(1)
@@ -229,7 +192,7 @@ func TestExport_DailySummariesKeepGapsDisputesAndScope(t *testing.T) {
 // caller's sites and region.
 func TestExport_IncidentRegisterHidesUnpublishedAndKeepsScope(t *testing.T) {
 	w := newWorkflow(t)
-	elseEmail, _ := w.seedUser(domain.RoleReviewer, w.newSite(w.admin))
+	elseEmail, _ := w.seedUser(domain.RoleCustomer, w.newSite(w.admin))
 	elsewhere := w.login(elseEmail)
 	w.exec(`UPDATE sites SET region = 'Lagos Island', responsible_team = 'Island field team' WHERE id = $1`, w.site)
 
@@ -351,9 +314,9 @@ func TestDrilldown_OutagesAreTracedCountedOnceAndScoped(t *testing.T) {
 // what they should, stay inside the caller's sites and leave an audit trail.
 func TestReportPacks_MonthlyWeeklyAndBacklog(t *testing.T) {
 	w := newWorkflow(t)
-	revEmail, _ := w.seedUser(domain.RoleReviewer, w.site)
+	revEmail, _ := w.seedUser(domain.RoleCustomer, w.site)
 	reviewer := w.login(revEmail)
-	elseEmail, _ := w.seedUser(domain.RoleReviewer, w.newSite(w.admin))
+	elseEmail, _ := w.seedUser(domain.RoleCustomer, w.newSite(w.admin))
 	elsewhere := w.login(elseEmail)
 
 	id := w.draft(1)
@@ -434,9 +397,9 @@ func TestIssuedExports_FingerprintStoredCopyAndImmutable(t *testing.T) {
 	id := w.draft(1)
 	w.expect(w.call("POST", "/api/v1/daily-reports/"+id+"/submit", nil, w.reporter), 200)
 	w.expect(w.call("POST", "/api/v1/daily-reports/"+id+"/approve", nil, w.supervisor), 200)
-	revEmail, _ := w.seedUser(domain.RoleReviewer, w.site)
+	revEmail, _ := w.seedUser(domain.RoleCustomer, w.site)
 	reviewer := w.login(revEmail)
-	otherEmail, _ := w.seedUser(domain.RoleReviewer, w.site)
+	otherEmail, _ := w.seedUser(domain.RoleCustomer, w.site)
 	other := w.login(otherEmail)
 
 	day, _ := w.reportDay(1)

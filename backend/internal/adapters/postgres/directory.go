@@ -32,6 +32,9 @@ var labelQueries = map[string]string{
 		FROM daily_reports d JOIN sites s ON s.id = d.site_id WHERE d.id = ANY($1::uuid[])`,
 	"incident": `SELECT id::text, 'INC-' || lpad(number::text, 6, '0') || ' · ' || title
 		FROM incidents WHERE id = ANY($1::uuid[])`,
+	// Only the reference, for people who are not shown an incident's title.
+	"incident_ref": `SELECT id::text, 'INC-' || lpad(number::text, 6, '0')
+		FROM incidents WHERE id = ANY($1::uuid[])`,
 	"incident_correction": `SELECT c.id::text, 'COR-' || lpad(c.number::text, 6, '0') || ' · ' || s.name
 		FROM incident_corrections c JOIN sites s ON s.id = c.site_id WHERE c.id = ANY($1::uuid[])`,
 	"dispute": `SELECT id::text, 'DSP-' || lpad(number::text, 6, '0') || ' · ' || title

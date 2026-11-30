@@ -178,6 +178,8 @@ export interface RegistryOutage {
   id: string
   /** The incident's reference and title, for example "INC-000214 · Site down: ...". */
   label: string
+  /** The reference alone, "INC-000214": all a customer is given. */
+  ref?: string
   siteId?: string
   siteName?: string
   category?: string

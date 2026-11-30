@@ -8,7 +8,7 @@ export interface SiteChecklistProps {
 }
 
 // One shared way to pick a person's sites: invite form and the edit-sites
-// dialog both show it. A reviewer or auditor usually needs many sites at
+// dialog both show it. A customer or auditor usually needs many sites at
 // once (a region, or all), so the list has Select all / Clear.
 export function SiteChecklist({ sites, selected, onChange }: SiteChecklistProps) {
   if (sites.length === 0) {

@@ -27,6 +27,7 @@ import {
   StatusBadge,
   Textarea,
 } from '../ui'
+import { RequestAbout } from './RequestAbout'
 
 export interface TicketDetailPanelProps {
   ticket: Ticket | null
@@ -117,6 +118,12 @@ export function TicketDetailPanel({ ticket, open, onClose }: TicketDetailPanelPr
           <h3 className="text-base font-semibold text-text">What happened?</h3>
           <p className="mt-3 text-sm text-text-muted">{ticket.description}</p>
         </div>
+
+        <RequestAbout
+          siteId={ticket.siteId}
+          aboutDate={ticket.aboutDate}
+          outage={ticket.aboutOutage}
+        />
 
         {isStaff && (
           <div className="rounded-lg border border-border bg-surface p-5 sm:p-6">

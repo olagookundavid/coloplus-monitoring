@@ -71,6 +71,17 @@ export {
 } from './issuedExportDisplay'
 export { nameOrId } from './names'
 export {
+  MISSING_REPORT_GRACE_DAYS,
+  dayRequestRule,
+  outageTarget,
+  disputesOnDay,
+  disputeForOutage,
+  disputeForDay,
+  ticketsOnDay,
+  ticketsOnOutage,
+} from './requestTarget'
+export type { DayRequestRule } from './requestTarget'
+export {
   COMPONENT_LABELS,
   componentLabel,
   watToday,

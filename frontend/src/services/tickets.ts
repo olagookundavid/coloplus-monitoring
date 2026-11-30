@@ -1,5 +1,6 @@
 import { getApi } from './api'
 import { mapAxiosError } from './auth'
+import { mapAboutOutage, type AboutOutageDTO } from './disputes'
 import type {
   RaiseTicketInput,
   Ticket,
@@ -25,6 +26,8 @@ interface TicketDTO {
   resolution?: string
   resolved_at?: string
   reopen_count: number
+  about_date?: string
+  about_outage?: AboutOutageDTO | null
   incident_id?: string
   incident_ref?: string
   created_at: string
@@ -77,6 +80,8 @@ function mapTicket(dto: TicketDTO): Ticket {
     resolution: dto.resolution,
     resolvedAt: dto.resolved_at,
     reopenCount: dto.reopen_count,
+    aboutDate: dto.about_date,
+    aboutOutage: mapAboutOutage(dto.about_outage),
     incidentId: dto.incident_id,
     incidentRef: dto.incident_ref,
     createdAt: dto.created_at,
@@ -159,13 +164,16 @@ export async function fetchTicketSummary(): Promise<TicketSummary> {
 export async function raiseTicket(input: RaiseTicketInput): Promise<Ticket> {
   try {
     const clientKey =
-      typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : undefined
+      input.clientKey ??
+      (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : undefined)
     const { data } = await getApi().post<TicketDTO>(`/sites/${input.siteId}/tickets`, {
       category: input.category,
       priority: input.priority,
       subject: input.subject,
       description: input.description,
       contact_email: input.contactEmail,
+      about_date: input.aboutDate,
+      about_incident_id: input.aboutIncidentId,
       client_key: clientKey,
     })
     return mapTicket(data)

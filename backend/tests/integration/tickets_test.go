@@ -14,7 +14,7 @@ import (
 // ticket, and the contact address typed into a ticket is never emailed.
 func TestTickets_CustomerRaisesColoplusWorksAndNothingInternalLeaks(t *testing.T) {
 	w := newWorkflow(t)
-	elseEmail, _ := w.seedUser(domain.RoleReviewer, w.newSite(w.admin))
+	elseEmail, _ := w.seedUser(domain.RoleCustomer, w.newSite(w.admin))
 	elsewhere := w.login(elseEmail)
 
 	raise := map[string]any{

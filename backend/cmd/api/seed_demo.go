@@ -22,7 +22,7 @@ import (
 // through the same services as the API, so every rule still holds and every
 // action has a real audit row.
 //
-//	api seed-demo --reporter=<email> --supervisors=<email>,<email> --reviewer=<email>
+//	api seed-demo --reporter=<email> --supervisors=<email>,<email> --customer=<email>
 //
 // What it leaves behind is described on the plan page. Two things to know:
 // the audit log names the invited people as the authors of that history
@@ -33,7 +33,7 @@ func seedDemo(ctx context.Context, cfg config.Config, log *slog.Logger, args []s
 	fs := flag.NewFlagSet("seed-demo", flag.ContinueOnError)
 	reporterEmail := fs.String("reporter", "", "email of the invited field reporter")
 	supervisorEmails := fs.String("supervisors", "", "emails of two invited supervisors, separated by a comma")
-	reviewerEmail := fs.String("reviewer", "", "email of the invited customer reviewer")
+	customerEmail := fs.String("customer", "", "email of the invited customer")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -43,8 +43,8 @@ func seedDemo(ctx context.Context, cfg config.Config, log *slog.Logger, args []s
 			supervisors = append(supervisors, e)
 		}
 	}
-	const usage = "usage: api seed-demo --reporter=<email> --supervisors=<email>,<email> --reviewer=<email>"
-	if strings.TrimSpace(*reporterEmail) == "" || strings.TrimSpace(*reviewerEmail) == "" || len(supervisors) != 2 {
+	const usage = "usage: api seed-demo --reporter=<email> --supervisors=<email>,<email> --customer=<email>"
+	if strings.TrimSpace(*reporterEmail) == "" || strings.TrimSpace(*customerEmail) == "" || len(supervisors) != 2 {
 		return errors.New(usage)
 	}
 	if domain.NormalizeEmail(supervisors[0]) == domain.NormalizeEmail(supervisors[1]) {
@@ -56,7 +56,7 @@ func seedDemo(ctx context.Context, cfg config.Config, log *slog.Logger, args []s
 		return err
 	}
 	defer closeDB()
-	return sd.runDemo(ctx, strings.TrimSpace(*reporterEmail), supervisors[0], supervisors[1], strings.TrimSpace(*reviewerEmail))
+	return sd.runDemo(ctx, strings.TrimSpace(*reporterEmail), supervisors[0], supervisors[1], strings.TrimSpace(*customerEmail))
 }
 
 // demoUser finds an already-invited person and checks the role is the one the
@@ -113,7 +113,7 @@ func (sd *seeder) needAssigned(ctx context.Context, u domain.User, sites map[str
 	return nil
 }
 
-func (sd *seeder) runDemo(ctx context.Context, reporterEmail, supervisorEmail, supervisor2Email, reviewerEmail string) error {
+func (sd *seeder) runDemo(ctx context.Context, reporterEmail, supervisorEmail, supervisor2Email, customerEmail string) error {
 	reporter, err := sd.demoUser(ctx, reporterEmail, domain.RoleReporter)
 	if err != nil {
 		return err
@@ -126,7 +126,7 @@ func (sd *seeder) runDemo(ctx context.Context, reporterEmail, supervisorEmail, s
 	if err != nil {
 		return err
 	}
-	reviewer, err := sd.demoUser(ctx, reviewerEmail, domain.RoleReviewer)
+	customer, err := sd.demoUser(ctx, customerEmail, domain.RoleCustomer)
 	if err != nil {
 		return err
 	}
@@ -144,8 +144,8 @@ func (sd *seeder) runDemo(ctx context.Context, reporterEmail, supervisorEmail, s
 			return err
 		}
 	}
-	if scope, err := sd.userRepo.SiteIDsForUser(ctx, reviewer.ID); err == nil && len(scope) == 0 {
-		sd.log.Warn("the reviewer has no site scope yet, so they will see none of this until one is set", "email", reviewer.Email)
+	if scope, err := sd.userRepo.SiteIDsForUser(ctx, customer.ID); err == nil && len(scope) == 0 {
+		sd.log.Warn("the customer has no site scope yet, so they will see none of this until one is set", "email", customer.Email)
 	}
 	lag1, lag2, lag3 := sites["TEST-LAG-001"], sites["TEST-LAG-002"], sites["TEST-LAG-003"]
 
@@ -230,8 +230,8 @@ func (sd *seeder) runDemo(ctx context.Context, reporterEmail, supervisorEmail, s
 	}
 
 	// Disputes and tickets: one open and one finished of each, so a supervisor
-	// has something to work and the reviewer has something finished to read.
-	coloplusDispute, customerDispute := coloplusDisputeActor(supervisor.ID), customerDisputeActor(reviewer.ID)
+	// has something to work and the customer has something finished to read.
+	coloplusDispute, customerDispute := coloplusDisputeActor(supervisor.ID), customerDisputeActor(customer.ID)
 	disputeSpecs := []struct {
 		siteID, reportID, title string
 		target                  domain.DisputeStatus
@@ -244,7 +244,7 @@ func (sd *seeder) runDemo(ctx context.Context, reporterEmail, supervisorEmail, s
 			return fmt.Errorf("demo dispute %q: %w", spec.title, err)
 		}
 	}
-	coloplusTicket, customerTicket := coloplusTicketActor(supervisor2.ID), customerTicketActor(reviewer.ID)
+	coloplusTicket, customerTicket := coloplusTicketActor(supervisor2.ID), customerTicketActor(customer.ID)
 	ticketSpecs := []struct {
 		siteID, subject string
 		category        domain.TicketCategory
@@ -278,7 +278,7 @@ func (sd *seeder) runDemo(ctx context.Context, reporterEmail, supervisorEmail, s
 	}
 
 	sd.log.Info("demo history is in place",
-		"reporter", reporter.Email, "supervisors", supervisor.Email+", "+supervisor2.Email, "reviewer", reviewer.Email,
+		"reporter", reporter.Email, "supervisors", supervisor.Email+", "+supervisor2.Email, "customer", customer.Email,
 		"sites", "TEST-LAG-001, TEST-LAG-002, TEST-LAG-003", "today", "left empty for the testers")
 	return nil
 }

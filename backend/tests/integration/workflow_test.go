@@ -12,7 +12,7 @@ import (
 )
 
 // workflow is the cast of a typical day: an admin, a site, a field reporter
-// on that site, a supervisor, an Viewer, and an outsider.
+// on that site, a supervisor, a customer, and an outsider.
 type workflow struct {
 	*stack
 	site                                      string
@@ -29,7 +29,7 @@ func newWorkflow(t *testing.T) *workflow {
 
 	repEmail, repID := s.seedUser(domain.RoleReporter, site)
 	supEmail, _ := s.seedUser(domain.RoleSupervisor, site)
-	airEmail, _ := s.seedUser(domain.RoleViewer, site)
+	airEmail, _ := s.seedUser(domain.RoleCustomer, site)
 	outEmail, _ := s.seedUser(domain.RoleReporter) // assigned to nothing
 
 	return &workflow{
@@ -444,10 +444,10 @@ func TestDashboard_UnreportedTimeIsAssumedAvailableAndSaysSo(t *testing.T) {
 		t.Fatalf("the unknown site must not count as available: %v", sp)
 	}
 
-	// An Viewer assigned to the first site only sees that site.
+	// A customer assigned to the first site only sees that site.
 	air := w.expect(w.call("GET", "/api/v1/dashboard/overview?date="+date, nil, w.customer), 200)
 	if len(air.list("sites")) != 1 {
-		t.Fatalf("customer viewer should see only their assigned site: %s", air.Raw)
+		t.Fatalf("customer should see only their assigned site: %s", air.Raw)
 	}
 }
 
@@ -684,7 +684,7 @@ func TestDashboard_KeptAnswersNeverCrossSiteScopes(t *testing.T) {
 	t.Setenv("DASHBOARD_CACHE_TTL", "1m")
 	w := newWorkflow(t)
 	otherSite := w.newSite(w.admin)
-	email, _ := w.seedUser(domain.RoleViewer, otherSite)
+	email, _ := w.seedUser(domain.RoleCustomer, otherSite)
 	other := w.login(email)
 	date, _ := w.reportDay(1)
 	url := "/api/v1/dashboard/overview?date=" + date

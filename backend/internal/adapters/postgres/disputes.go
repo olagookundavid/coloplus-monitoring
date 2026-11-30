@@ -21,15 +21,24 @@ const disputeColumns = `id::text, number, site_id::text, COALESCE(report_id::tex
 	metric, period_from, period_to, category, title, description, status, raised_by::text,
 	COALESCE(owner_id::text, ''), outcome, resolution, COALESCE(resolution_report_id::text, ''),
 	resolved_at, COALESCE(resolved_by::text, ''), acknowledged_at, COALESCE(acknowledged_by::text, ''),
-	reopen_count, created_at, updated_at`
+	reopen_count, created_at, updated_at,
+	COALESCE(about_incident_id::text, ''),
+	(SELECT n.number FROM incidents n WHERE n.id = disputes.about_incident_id) AS about_number,
+	(SELECT n.started_at FROM incidents n WHERE n.id = disputes.about_incident_id) AS about_started_at,
+	(SELECT n.restored_at FROM incidents n WHERE n.id = disputes.about_incident_id) AS about_restored_at`
 
 func scanDispute(row pgx.Row) (domain.Dispute, error) {
 	var d domain.Dispute
 	var metric, category, status, outcome string
+	var number *int64
+	var startedAt, restoredAt *time.Time
 	err := row.Scan(&d.ID, &d.Number, &d.SiteID, &d.ReportID, &d.IntervalID, &metric, &d.PeriodFrom, &d.PeriodTo,
 		&category, &d.Title, &d.Description, &status, &d.RaisedBy, &d.OwnerID, &outcome, &d.Resolution,
 		&d.ResolutionReportID, &d.ResolvedAt, &d.ResolvedBy, &d.AcknowledgedAt, &d.AcknowledgedBy,
-		&d.ReopenCount, &d.CreatedAt, &d.UpdatedAt)
+		&d.ReopenCount, &d.CreatedAt, &d.UpdatedAt, &d.AboutIncidentID, &number, &startedAt, &restoredAt)
+	if err == nil && d.AboutIncidentID != "" && number != nil && startedAt != nil {
+		d.Outage = &domain.OutageRef{IncidentID: d.AboutIncidentID, Number: *number, StartedAt: *startedAt, RestoredAt: restoredAt}
+	}
 	d.Metric, d.Category = domain.DisputeMetric(metric), domain.DisputeCategory(category)
 	d.Status, d.Outcome = domain.DisputeStatus(status), domain.DisputeOutcome(outcome)
 	return d, err
@@ -37,11 +46,11 @@ func scanDispute(row pgx.Row) (domain.Dispute, error) {
 
 func (r *DisputeRepository) Create(ctx context.Context, d domain.Dispute) (domain.Dispute, error) {
 	row := r.db.q(ctx).QueryRow(ctx,
-		`INSERT INTO disputes (site_id, report_id, interval_id, metric, period_from, period_to, category, title,
-		                       description, raised_by, created_at, updated_at)
-		 VALUES ($1, NULLIF($2, '')::uuid, NULLIF($3, '')::uuid, $4, $5, $6, $7, $8, $9, $10, $11, $11)
+		`INSERT INTO disputes (site_id, report_id, interval_id, about_incident_id, metric, period_from, period_to,
+		                       category, title, description, raised_by, created_at, updated_at)
+		 VALUES ($1, NULLIF($2, '')::uuid, NULLIF($3, '')::uuid, NULLIF($4, '')::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $12)
 		 RETURNING `+disputeColumns,
-		d.SiteID, d.ReportID, d.IntervalID, string(d.Metric), d.PeriodFrom, d.PeriodTo, string(d.Category),
+		d.SiteID, d.ReportID, d.IntervalID, d.AboutIncidentID, string(d.Metric), d.PeriodFrom, d.PeriodTo, string(d.Category),
 		d.Title, d.Description, d.RaisedBy, d.CreatedAt.UTC())
 	created, err := scanDispute(row)
 	return created, mapErr(err, "this is already being disputed; add to that dispute instead")

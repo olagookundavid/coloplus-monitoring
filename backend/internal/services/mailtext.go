@@ -105,17 +105,6 @@ func disputeEventEmail(d domain.Dispute, site domain.Site, e domain.DisputeEvent
 			what, disputeRef(d.Number), siteLabel(site), orDash(e.Body), link)
 }
 
-func reportOverdueEmail(site domain.Site, asOf *time.Time, loc *time.Location, link string) (subject, body string) {
-	last := "No approved report has been received for this site yet."
-	if asOf != nil {
-		last = "The last observation on record ended " + asOf.In(loc).Format(timeLayout) + "."
-	}
-	return "Daily report overdue: " + siteLabel(site),
-		fmt.Sprintf("The daily report for %s is overdue. %s\n\n"+
-			"The site now shows as \"Awaiting update\" to the customer. That means the data is stale or missing; "+
-			"it does not mean the power is out.\n\nOpen the site: %s\n", siteLabel(site), last, link)
-}
-
 func stageWord(s domain.AcceptanceStage) string { return strings.ReplaceAll(string(s), "_", " ") }
 
 // acceptanceEventEmail tells the other party that the site's acceptance moved.

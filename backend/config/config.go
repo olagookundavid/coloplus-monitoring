@@ -211,7 +211,6 @@ func (s Storage) Enabled() bool {
 type Jobs struct {
 	DispatchEmailsCron   string
 	IncidentAlertsCron   string
-	ReportAlertsCron     string
 	AcceptanceAlertsCron string
 	AttachmentGCCron     string
 	FuelAlertsCron       string
@@ -328,7 +327,6 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		Jobs: Jobs{
 			DispatchEmailsCron:   r.str("JOB_DISPATCH_EMAILS_CRON", "* * * * *"),
 			IncidentAlertsCron:   r.str("JOB_INCIDENT_ALERTS_CRON", "*/10 * * * *"),
-			ReportAlertsCron:     r.str("JOB_REPORT_ALERTS_CRON", "*/30 * * * *"),
 			AcceptanceAlertsCron: r.str("JOB_ACCEPTANCE_ALERTS_CRON", "*/30 * * * *"),
 			AttachmentGCCron:     r.str("JOB_ATTACHMENT_GC_CRON", "17 3 * * *"),
 			FuelAlertsCron:       r.str("JOB_FUEL_ALERTS_CRON", "*/10 * * * *"),

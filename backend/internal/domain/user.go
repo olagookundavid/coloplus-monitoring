@@ -15,11 +15,10 @@ const (
 	RoleAdmin      Role = "admin"
 	RoleReporter   Role = "reporter"
 	RoleSupervisor Role = "supervisor"
-	// RoleViewer reads what has been approved or published for the customer.
-	RoleViewer Role = "viewer"
-	// RoleReviewer is a viewer who may also raise and acknowledge disputes and
-	// tickets and decide site acceptance.
-	RoleReviewer Role = "reviewer"
+	// RoleCustomer is a person at the customer: reads what has been approved
+	// or published, raises and acknowledges disputes and tickets, and decides
+	// site acceptance (DECISIONS 080).
+	RoleCustomer Role = "customer"
 	// RoleAuditor is Coloplus management: reads reports and the audit log in
 	// its assigned scope and can change nothing.
 	RoleAuditor Role = "auditor"
@@ -28,7 +27,7 @@ const (
 // ValidRole reports whether r is a role the system knows.
 func ValidRole(r Role) bool {
 	switch r {
-	case RoleAdmin, RoleReporter, RoleSupervisor, RoleViewer, RoleReviewer, RoleAuditor:
+	case RoleAdmin, RoleReporter, RoleSupervisor, RoleCustomer, RoleAuditor:
 		return true
 	}
 	return false

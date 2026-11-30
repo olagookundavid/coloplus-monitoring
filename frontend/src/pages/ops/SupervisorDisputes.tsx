@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ScaleIcon } from '@heroicons/react/24/outline'
 
-import { DashboardPageHeader, StatCard } from '../../components/dashboard'
+import { DashboardPageHeader, RequestAbout, StatCard } from '../../components/dashboard'
 import {
   SkeletonDetailPane,
   SkeletonListItems,
@@ -87,7 +87,9 @@ function DisputeDetailPane({ dispute, siteLabel, canManage, onRequestAction }: D
   const { label: statusLabelText, tone: statusTone } = disputeStatusLabel(dispute.status)
 
   function eventBody(event: DisputeEvent): string {
-    return event.body || `${event.party === 'customer' ? 'the customer' : 'Coloplus'} updated the status`
+    return (
+      event.body || `${event.party === 'customer' ? 'the customer' : 'Coloplus'} updated the status`
+    )
   }
 
   async function handleComment() {
@@ -119,6 +121,13 @@ function DisputeDetailPane({ dispute, siteLabel, canManage, onRequestAction }: D
         </h2>
         <p className="mt-1 text-sm text-text-muted">{dispute.description}</p>
       </div>
+
+      <RequestAbout
+        siteId={dispute.siteId}
+        periodFrom={dispute.periodFrom}
+        periodTo={dispute.periodTo}
+        outage={dispute.aboutOutage}
+      />
 
       <dl className="divide-y divide-border rounded-lg border border-border">
         {dispute.raisedBy && (

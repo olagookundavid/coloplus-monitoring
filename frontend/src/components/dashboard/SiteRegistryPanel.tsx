@@ -1,16 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowPathIcon, LockClosedIcon } from '@heroicons/react/24/outline'
 
 import { ROUTES } from '../../constants'
 import {
+  useDisputes,
   useDraftReportFromRegistryMutation,
   useNow,
   usePermissions,
+  useRegistryOutages,
   useSiteRegistry,
+  useTickets,
 } from '../../hooks'
 import { AuthApiError } from '../../services'
-import type { RegistryBoardSite, RegistryDay } from '../../types'
+import type { RegistryBoardSite, RegistryDay, RegistryOutage } from '../../types'
 import {
   componentLabel,
   formatDayHeading,
@@ -25,6 +28,7 @@ import { SkeletonListItems } from '../skeletons'
 import { AlertBanner, BasisBadge, Button, SidePanel, StatusBadge, Tabs } from '../ui'
 import { AlertRecipientsCard } from './AlertRecipientsCard'
 import { RegistryChangeList } from './RegistryChangeList'
+import { DayRequests, type RequestHandler } from './RequestActions'
 import type { RegistryEventKind } from './RegistryEventPanel'
 import { RegistryHourStrip } from './RegistryHourStrip'
 import { RegistryStatusBadge } from './RegistryStatusBadge'
@@ -40,11 +44,15 @@ export interface SiteRegistryPanelProps {
   onClose: () => void
   onRecord: (kind: RegistryEventKind) => void
   onOpenFuel: () => void
+  /** A customer chooses to dispute or ask about a day or an outage. */
+  onRequest?: RequestHandler
 }
 
 type PanelTab = 'days' | 'changes' | 'outage' | 'fuel' | 'settings'
 
 const DAYS_PER_PAGE = 7
+// The registry answers for at most 62 days at a time.
+const MAX_DAYS = 62
 
 interface DayCardProps {
   day: RegistryDay
@@ -55,9 +63,25 @@ interface DayCardProps {
   filling?: boolean
   /** Reporters may ask for a correction when an approved day has since changed. */
   onRequestCorrection?: (day: RegistryDay) => void
+  /** A customer's dispute and question controls for this day. */
+  requests?: ReactNode
+  /** The day a link pointed at: scrolled to and outlined. */
+  highlight?: boolean
 }
 
-function DayCard({ day, customerView, nowMs, onFill, filling, onRequestCorrection }: DayCardProps) {
+function DayCard({
+  day,
+  customerView,
+  nowMs,
+  onFill,
+  filling,
+  onRequestCorrection,
+  requests,
+  highlight = false,
+}: DayCardProps) {
+  useEffect(() => {
+    if (highlight) document.getElementById(`day-${day.date}`)?.scrollIntoView({ block: 'center' })
+  }, [highlight, day.date])
   const hasGenerator = day.segments.some((segment) => segment.track === 'generator')
   const hasGrid = day.segments.some((segment) => segment.track === 'grid')
   // Every staff hour is marked simulated, so a customer's null readings never
@@ -66,7 +90,10 @@ function DayCard({ day, customerView, nowMs, onFill, filling, onRequestCorrectio
   const totals = day.totals
 
   return (
-    <li className="rounded-lg border border-border bg-surface p-3">
+    <li
+      id={`day-${day.date}`}
+      className={`rounded-lg border bg-surface p-3 ${highlight ? 'border-primary ring-2 ring-primary' : 'border-border'}`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-sm font-semibold text-text">{formatDayHeading(day.date)}</h4>
         <div className="flex flex-wrap items-center gap-2">
@@ -210,8 +237,18 @@ function DayCard({ day, customerView, nowMs, onFill, filling, onRequestCorrectio
           </div>
         </>
       )}
+      {requests}
     </li>
   )
+}
+
+// The outages that touched one day, as the customer's outage list gives them.
+function outagesOnDay(outages: RegistryOutage[], date: string, today: string): RegistryOutage[] {
+  return outages.filter((outage) => {
+    const first = watToday(new Date(outage.startedAt))
+    const last = outage.restoredAt ? watToday(new Date(outage.restoredAt)) : today
+    return first <= date && date <= last
+  })
 }
 
 // The site's own registry: where it stands now, the record of every day as
@@ -223,12 +260,25 @@ export function SiteRegistryPanel({
   onClose,
   onRecord,
   onOpenFuel,
+  onRequest,
 }: SiteRegistryPanelProps) {
   const permissions = usePermissions()
   // "?tab=outage" opens the outage tab straight away (the Approvals inbox links here).
+  // "?day=2026-11-20" opens the days tab on that day (a dispute or ticket links here).
   const [searchParams] = useSearchParams()
+  const linkedDay = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.get('day') ?? '')
+    ? (searchParams.get('day') as string)
+    : null
   const [tab, setTab] = useState<PanelTab>(searchParams.get('tab') === 'outage' ? 'outage' : 'days')
-  const [dayCount, setDayCount] = useState(DAYS_PER_PAGE)
+  const [dayCount, setDayCount] = useState(() => {
+    if (!linkedDay) return DAYS_PER_PAGE
+    const back = Math.round(
+      (new Date(`${watToday()}T12:00:00Z`).getTime() -
+        new Date(`${linkedDay}T12:00:00Z`).getTime()) /
+        86_400_000
+    )
+    return Math.min(MAX_DAYS, Math.max(DAYS_PER_PAGE, back + 1))
+  })
   const navigate = useNavigate()
   const fillMutation = useDraftReportFromRegistryMutation()
   const [correctionDay, setCorrectionDay] = useState<RegistryDay | null>(null)
@@ -237,6 +287,18 @@ export function SiteRegistryPanel({
   const today = watToday(new Date(nowMs))
   const from = shiftDate(today, -(dayCount - 1))
   const registryQuery = useSiteRegistry(open && site ? site.siteId : undefined, from, today)
+
+  // A customer's own requests, so each day and outage shows what is already open.
+  const customerRequests =
+    permissions.can('published.read') &&
+    (permissions.can('disputes.raise') || permissions.can('tickets.raise'))
+  const requestsEnabled = open && Boolean(site) && customerRequests
+  const disputesQuery = useDisputes({ siteId: site?.siteId }, { enabled: requestsEnabled })
+  const ticketsQuery = useTickets({ siteId: site?.siteId }, { enabled: requestsEnabled })
+  const outagesQuery = useRegistryOutages(
+    { from, to: today, siteId: site?.siteId, limit: 200 },
+    requestsEnabled
+  )
 
   const days = useMemo(
     () => [...(registryQuery.data?.days ?? [])].sort((a, b) => (a.date < b.date ? 1 : -1)),
@@ -402,6 +464,29 @@ export function SiteRegistryPanel({
                           : undefined
                       }
                       onRequestCorrection={canReport && day.report ? setCorrectionDay : undefined}
+                      highlight={day.date === linkedDay}
+                      requests={
+                        customerRequests && onRequest ? (
+                          <DayRequests
+                            siteId={site.siteId}
+                            siteName={site.siteName}
+                            date={day.date}
+                            basis={day.basis}
+                            reportId={day.report?.id}
+                            today={today}
+                            outages={outagesOnDay(
+                              outagesQuery.data?.outages ?? [],
+                              day.date,
+                              today
+                            )}
+                            disputes={disputesQuery.data ?? []}
+                            tickets={ticketsQuery.data ?? []}
+                            canDispute={permissions.can('disputes.raise')}
+                            canAsk={permissions.can('tickets.raise')}
+                            onRequest={onRequest}
+                          />
+                        ) : undefined
+                      }
                     />
                   ))}
                 </ul>

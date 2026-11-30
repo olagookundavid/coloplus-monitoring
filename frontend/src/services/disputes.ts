@@ -1,6 +1,7 @@
 import { getApi } from './api'
 import { mapAxiosError } from './auth'
 import type {
+  AboutOutage,
   Dispute,
   DisputeCategory,
   DisputeDetail,
@@ -14,6 +15,24 @@ import type {
   RaiseDisputeInput,
 } from '../types'
 
+export interface AboutOutageDTO {
+  incident_id: string
+  ref: string
+  started_at: string
+  restored_at?: string
+}
+
+export function mapAboutOutage(dto?: AboutOutageDTO | null): AboutOutage | undefined {
+  return dto
+    ? {
+        incidentId: dto.incident_id,
+        ref: dto.ref,
+        startedAt: dto.started_at,
+        restoredAt: dto.restored_at,
+      }
+    : undefined
+}
+
 interface DisputeDTO {
   id: string
   ref: string
@@ -22,6 +41,7 @@ interface DisputeDTO {
   report_id?: string
   report_label?: string
   interval_id?: string
+  about_outage?: AboutOutageDTO | null
   metric?: DisputeMetric
   period_from?: string
   period_to?: string
@@ -80,6 +100,7 @@ export function mapDispute(dto: DisputeDTO): Dispute {
     reportId: dto.report_id,
     reportLabel: dto.report_label,
     intervalId: dto.interval_id,
+    aboutOutage: mapAboutOutage(dto.about_outage),
     metric: dto.metric,
     periodFrom: dto.period_from,
     periodTo: dto.period_to,
@@ -168,6 +189,7 @@ export async function raiseDispute(input: RaiseDisputeInput): Promise<Dispute> {
     const { data } = await getApi().post<DisputeDTO>(`/sites/${input.siteId}/disputes`, {
       report_id: input.reportId,
       interval_id: input.intervalId,
+      about_incident_id: input.aboutIncidentId,
       metric: input.metric,
       period_from: input.periodFrom,
       period_to: input.periodTo,

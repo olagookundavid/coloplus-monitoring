@@ -1,7 +1,14 @@
 import { useMemo, useState } from 'react'
 import { ScaleIcon } from '@heroicons/react/24/outline'
 
-import { DashboardPageHeader, RaiseDisputeModal, StatCard } from '../../components/dashboard'
+import { Link, useSearchParams } from 'react-router-dom'
+
+import {
+  DashboardPageHeader,
+  RaiseDisputeModal,
+  RequestAbout,
+  StatCard,
+} from '../../components/dashboard'
 import {
   SkeletonDetailPane,
   SkeletonListItems,
@@ -28,6 +35,7 @@ import {
   useTransitionDisputeMutation,
 } from '../../hooks'
 import type { Dispute, DisputeStatus } from '../../types'
+import { ROUTES } from '../../constants'
 import { disputeStatusLabel, formatDateTimeWAT, nameOrId, toast } from '../../utils'
 
 const NO_DISPUTES: Dispute[] = []
@@ -104,6 +112,13 @@ function DisputeDetailPane({
         </h2>
         <p className="mt-1 text-sm text-text-muted">{dispute.description}</p>
       </div>
+
+      <RequestAbout
+        siteId={dispute.siteId}
+        periodFrom={dispute.periodFrom}
+        periodTo={dispute.periodTo}
+        outage={dispute.aboutOutage}
+      />
 
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Timeline</p>
@@ -243,6 +258,9 @@ export function Disputes() {
   const disputes = disputesQuery.data ?? NO_DISPUTES
   const summaryQuery = useDisputeSummary()
 
+  // "?dispute=<id>" opens that dispute (a new one, or a link from the registry).
+  const [searchParams] = useSearchParams()
+  const linkedId = searchParams.get('dispute')
   const [tab, setTab] = useState<TabValue>('open')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [raiseOpen, setRaiseOpen] = useState(false)
@@ -253,13 +271,18 @@ export function Disputes() {
     return result
   }, [disputes])
 
+  // A linked dispute that is not in the chosen tab shows under All, so the
+  // link never lands on somebody else's dispute or on an empty list.
+  const linked = disputes.find((d) => d.id === linkedId)
+  const showAll =
+    tab === 'all' || (linked && selectedId === null && bucketFor(linked.status) !== tab)
   const visibleDisputes = useMemo(
-    () => (tab === 'all' ? disputes : disputes.filter((d) => bucketFor(d.status) === tab)),
-    [disputes, tab]
+    () => (showAll ? disputes : disputes.filter((d) => bucketFor(d.status) === tab)),
+    [disputes, tab, showAll]
   )
 
   const selectedDispute =
-    visibleDisputes.find((d) => d.id === selectedId) ?? visibleDisputes[0] ?? null
+    visibleDisputes.find((d) => d.id === (selectedId ?? linkedId)) ?? visibleDisputes[0] ?? null
 
   const tabItems: TabItem<TabValue>[] = [
     { value: 'open', label: `Open ${counts.open}` },
@@ -273,7 +296,7 @@ export function Disputes() {
       <DashboardPageHeader
         eyebrow="Review and reconciliation"
         title="Disputes"
-        subtitle="Question a published figure. Coloplus reviews it; a correction only lands once agreed."
+        subtitle="Question a day or an outage from the Uptime Registry. Coloplus reviews it; a correction only lands once agreed."
         actions={
           canReview && (
             <Button icon={ScaleIcon} onClick={() => setRaiseOpen(true)}>
@@ -301,7 +324,15 @@ export function Disputes() {
         </div>
       )}
 
-      <Tabs aria-label="Filter by status" items={tabItems} value={tab} onChange={setTab} />
+      <Tabs
+        aria-label="Filter by status"
+        items={tabItems}
+        value={showAll ? 'all' : tab}
+        onChange={(next) => {
+          setTab(next)
+          setSelectedId(null)
+        }}
+      />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <div className="flex min-w-0 flex-col gap-3 lg:col-span-2">
@@ -310,7 +341,20 @@ export function Disputes() {
               <SkeletonListItems count={5} />
             ) : visibleDisputes.length === 0 ? (
               <li className="rounded-lg border border-border bg-surface p-4 text-sm text-text-muted">
-                Nothing here.
+                {disputes.length === 0 ? (
+                  <>
+                    You have not raised a dispute. Open the{' '}
+                    <Link
+                      to={ROUTES.UPTIME_REGISTRY}
+                      className="font-medium text-primary-700 underline"
+                    >
+                      Uptime Registry
+                    </Link>
+                    , choose a day or an outage, and select Dispute.
+                  </>
+                ) : (
+                  'No disputes in this tab. Try another one above.'
+                )}
               </li>
             ) : (
               visibleDisputes.map((dispute) => {

@@ -102,7 +102,8 @@ func (a *api) downtimeReasons(c *gin.Context) {
 //	@Success		200		{object}	dto.RegistryBoardResponse
 //	@Router			/api/v1/registry/board [get]
 func (a *api) registryBoard(c *gin.Context) {
-	b, err := a.registry.Board(c.Request.Context(), actorFrom(c), c.Query("region"))
+	actor := actorFrom(c)
+	b, err := a.registry.Board(c.Request.Context(), actor, c.Query("region"))
 	if err != nil {
 		a.fail(c, err)
 		return
@@ -122,8 +123,13 @@ func (a *api) registryBoard(c *gin.Context) {
 		}
 		row := dto.RegistryBoardSiteDTO{
 			SiteID: r.Site.ID, SiteName: r.Site.Name, CustomerSiteCode: r.Site.CustomerSiteCode, State: r.Site.State,
-			Status: r.Status, StatusBasis: basis, Reason: boardReasonDTO(r.Reason), Incident: registryIncidentRef(r.IncidentID),
+			Status: r.Status, StatusBasis: basis, Reason: boardReasonDTO(r.Reason),
 			Today: figuresDTO(r.Today), Live: true, PendingEntries: r.Pending, CanChange: r.CanChange,
+		}
+		if actor.Can(domain.PermPublishedRead) {
+			row.IncidentID = r.IncidentID
+		} else {
+			row.Incident = registryIncidentRef(r.IncidentID)
 		}
 		if r.StatusSince != nil {
 			since := r.StatusSince.In(a.loc)
@@ -410,11 +416,12 @@ func (a *api) registryOutages(c *gin.Context) {
 			status = "restored"
 		}
 		row := dto.RegistryOutageDTO{
-			IncidentID: r.IncidentID, Incident: registryIncidentRef(r.IncidentID), SiteID: r.SiteID, Category: string(r.Category),
+			IncidentID: r.IncidentID, SiteID: r.SiteID, Category: string(r.Category),
 			Status: status, StartedAt: r.StartedAt.In(a.loc), RestoredAt: restored,
 			DurationMinutes: int(end.Sub(r.StartedAt) / time.Minute), Reason: boardReasonDTO(r.Reason),
 		}
 		if staff {
+			row.Incident = registryIncidentRef(r.IncidentID)
 			row.Severity, row.Status, row.OwnerID = string(r.Severity), string(r.Status), r.OwnerID
 		}
 		out.Outages[i] = row

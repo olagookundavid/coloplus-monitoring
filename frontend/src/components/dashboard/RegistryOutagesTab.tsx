@@ -2,8 +2,14 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { ROUTES } from '../../constants'
-import { usePermissions, useRegistryOutages } from '../../hooks'
-import type { IncidentWorkflowStatus, RegistryBoardSite, RegistryOutage } from '../../types'
+import { useDisputes, usePermissions, useRegistryOutages, useTickets } from '../../hooks'
+import type {
+  Dispute,
+  IncidentWorkflowStatus,
+  RegistryBoardSite,
+  RegistryOutage,
+  Ticket,
+} from '../../types'
 import {
   componentLabel,
   describeIncidentStatus,
@@ -13,12 +19,17 @@ import {
   watToday,
 } from '../../utils'
 import { AlertBanner, DataTable, Field, Input, Select, StatusBadge, type Column } from '../ui'
+import { OutageRequestActions, type RequestHandler } from './RequestActions'
 
 export interface RegistryOutagesTabProps {
   sites: RegistryBoardSite[]
+  /** A customer chooses to dispute or ask about an outage. */
+  onRequest?: RequestHandler
 }
 
 const NO_OUTAGES: RegistryOutage[] = []
+const NO_DISPUTES: Dispute[] = []
+const NO_TICKETS: Ticket[] = []
 
 // The backend filters on whether the outage is restored; the incident's own
 // workflow status (reported, assigned, verified and so on) is shown on the row
@@ -42,8 +53,13 @@ const WORKFLOW_STATUSES = new Set<string>([
 // Every outage the registry has opened as an incident, browsable by day or
 // period. The same list is what a customer sees, limited server-side to the
 // fields that are safe for them, so this renders only what arrives.
-export function RegistryOutagesTab({ sites }: RegistryOutagesTabProps) {
+export function RegistryOutagesTab({ sites, onRequest }: RegistryOutagesTabProps) {
   const permissions = usePermissions()
+  const canDispute = permissions.can('disputes.raise')
+  const canAsk = permissions.can('tickets.raise')
+  const customerRequests = Boolean(onRequest) && (canDispute || canAsk)
+  const disputesQuery = useDisputes({ openOnly: true }, { enabled: customerRequests })
+  const ticketsQuery = useTickets({}, { enabled: customerRequests })
   // Staff can open the incident pages; a customer cannot open an incident that
   // has not been published to them, so the reference is plain text for them.
   const incidentsRoute = permissions.can('incidents.manage')
@@ -127,8 +143,35 @@ export function RegistryOutagesTab({ sites }: RegistryOutagesTabProps) {
           return <StatusBadge label={label} tone={tone} />
         },
       },
+      ...(customerRequests && onRequest
+        ? [
+            {
+              header: 'Your requests',
+              accessor: () => '',
+              cell: (outage: RegistryOutage) => (
+                <OutageRequestActions
+                  outage={outage}
+                  siteName={outage.siteName ?? 'Site'}
+                  disputes={disputesQuery.data ?? NO_DISPUTES}
+                  tickets={ticketsQuery.data ?? NO_TICKETS}
+                  canDispute={canDispute}
+                  canAsk={canAsk}
+                  onRequest={onRequest}
+                />
+              ),
+            },
+          ]
+        : []),
     ],
-    [incidentsRoute]
+    [
+      incidentsRoute,
+      customerRequests,
+      onRequest,
+      disputesQuery.data,
+      ticketsQuery.data,
+      canDispute,
+      canAsk,
+    ]
   )
 
   return (
@@ -194,7 +237,7 @@ export function RegistryOutagesTab({ sites }: RegistryOutagesTabProps) {
         getRowId={(outage) => outage.id}
         loading={query.isLoading && rangeOk}
         searchPlaceholder="Search site or incident number..."
-        emptyMessage="No outages in this period. Every site stayed up, or nothing has been recorded yet."
+        emptyMessage="No outages in this period. Every site stayed up, or nothing has been recorded yet. Pick other dates above to look further back."
       />
     </div>
   )

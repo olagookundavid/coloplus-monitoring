@@ -145,7 +145,11 @@ export function SupportTickets() {
           loading={ticketsQuery.isLoading}
           getRowHref={(ticket) => ticketDetailPath(ticket.id)}
           searchable={false}
-          emptyMessage="No tickets match this filter."
+          emptyMessage={
+            tickets.length === 0
+              ? 'You have not asked anything yet. Select Create ticket, or open a day or an outage in the Uptime Registry and choose Ask.'
+              : 'No tickets match this filter.'
+          }
           headerActions={
             <Select
               value={statusFilter}

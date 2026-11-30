@@ -12,8 +12,8 @@ import (
 
 // raiseDispute godoc
 //
-//	@Summary		Raise a dispute (reviewer)
-//	@Description	Disputes a site, a period, a published report, or one interval of it. Only an approved report can be disputed. The same thing cannot be disputed twice while the first dispute is open; that answers 409.
+//	@Summary		Raise a dispute (customer)
+//	@Description	Disputes a site, a finished day or period, a published report, one interval of it, or one outage from the uptime registry (about_incident_id). Only an approved report can be disputed, and today cannot be disputed until it has finished. A report can be called missing only once it is two days late. The same thing cannot be disputed twice while the first dispute is open; that answers 409.
 //	@Tags			disputes
 //	@Accept			json
 //	@Produce		json
@@ -40,7 +40,7 @@ func (a *api) raiseDispute(c *gin.Context) {
 		return
 	}
 	d, err := a.disputes.Raise(c.Request.Context(), actorFrom(c), services.DisputeInput{
-		SiteID: c.Param("id"), ReportID: req.ReportID, IntervalID: req.IntervalID,
+		SiteID: c.Param("id"), ReportID: req.ReportID, IntervalID: req.IntervalID, AboutIncidentID: req.AboutIncidentID,
 		Metric: domain.DisputeMetric(req.Metric), PeriodFrom: from, PeriodTo: to,
 		Category: domain.DisputeCategory(req.Category), Title: req.Title, Description: req.Description,
 	})

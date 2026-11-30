@@ -297,11 +297,11 @@ func (s *AcceptanceService) AlertOverdue(ctx context.Context) (int, error) {
 			return queued, err
 		}
 		if a.Responsible == domain.PartyCustomer {
-			reviewers, err := s.users.UsersWithPermission(ctx, domain.PermAcceptanceReview, a.SiteID)
+			holders, err := s.users.UsersWithPermission(ctx, domain.PermAcceptanceReview, a.SiteID)
 			if err != nil {
 				return queued, err
 			}
-			for _, u := range reviewers {
+			for _, u := range holders {
 				recipients = appendUnique(recipients, u)
 			}
 		}

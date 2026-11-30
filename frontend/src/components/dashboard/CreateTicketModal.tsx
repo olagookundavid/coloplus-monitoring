@@ -1,16 +1,24 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { TicketIcon } from '@heroicons/react/24/outline'
 
+import { ticketDetailPath } from '../../constants'
 import { useAdminSites, useCreateTicketMutation } from '../../hooks'
-import type { TicketCategory, TicketPriority } from '../../types'
+import type { RequestTarget, TicketCategory, TicketPriority } from '../../types'
 import { createTicketSchema, getFieldErrors, toast, type CreateTicketFormValues } from '../../utils'
 import { Button, Field, Input, Select, SidePanel, Textarea } from '../ui'
+import { RequestTargetSummary } from './RequestTargetSummary'
 
 export interface CreateTicketModalProps {
   open: boolean
   onClose: () => void
   /** Pre-selects the site when opened from that site's own detail panel. */
   initialSiteId?: string
+  /**
+   * What the question is about, picked from the registry: a day or an outage.
+   * The site is then fixed and the day or outage travels with the ticket.
+   */
+  target?: RequestTarget
 }
 
 const TICKET_CATEGORIES: { value: TicketCategory; label: string }[] = [
@@ -38,8 +46,35 @@ const INITIAL_VALUES: CreateTicketFormValues = {
   description: '',
 }
 
-export function CreateTicketModal({ open, onClose, initialSiteId }: CreateTicketModalProps) {
-  const [values, setValues] = useState<CreateTicketFormValues>(INITIAL_VALUES)
+function valuesFor(
+  target: RequestTarget | undefined,
+  initialSiteId?: string
+): CreateTicketFormValues {
+  const values: CreateTicketFormValues = {
+    ...INITIAL_VALUES,
+    siteId: target?.siteId ?? initialSiteId ?? '',
+  }
+  if (target?.outage) values.subject = `Question about outage ${target.outage.ref}`
+  else if (target?.date) {
+    values.category = 'other'
+    values.subject = `Question about ${target.date} at ${target.siteName}`
+  }
+  return values
+}
+
+export function CreateTicketModal({
+  open,
+  onClose,
+  initialSiteId,
+  target,
+}: CreateTicketModalProps) {
+  const navigate = useNavigate()
+  // One key per attempt: a double click or a retry after a dropped connection
+  // lands on the same ticket instead of making a second one.
+  const clientKeyRef = useRef<string | null>(null)
+  const [values, setValues] = useState<CreateTicketFormValues>(() =>
+    valuesFor(target, initialSiteId)
+  )
   const [touched, setTouched] = useState<Partial<Record<keyof CreateTicketFormValues, boolean>>>({})
   const [submitted, setSubmitted] = useState(false)
 
@@ -55,7 +90,7 @@ export function CreateTicketModal({ open, onClose, initialSiteId }: CreateTicket
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open) setValues({ ...INITIAL_VALUES, siteId: initialSiteId ?? '' })
+    if (open) setValues(valuesFor(target, initialSiteId))
   }
 
   const fieldErrors = getFieldErrors(createTicketSchema, values)
@@ -76,6 +111,7 @@ export function CreateTicketModal({ open, onClose, initialSiteId }: CreateTicket
   }
 
   function resetForm() {
+    clientKeyRef.current = null
     setValues(INITIAL_VALUES)
     setTouched({})
     setSubmitted(false)
@@ -91,17 +127,24 @@ export function CreateTicketModal({ open, onClose, initialSiteId }: CreateTicket
     setSubmitted(true)
     if (Object.keys(fieldErrors).length > 0) return
 
+    clientKeyRef.current ??=
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : null
     try {
-      await mutation.mutateAsync({
+      const created = await mutation.mutateAsync({
         siteId: values.siteId,
         category: values.category,
         priority: values.priority,
         subject: values.subject,
         description: values.description,
         contactEmail: values.contactEmail || undefined,
+        aboutDate: target?.date,
+        aboutIncidentId: target?.outage?.incidentId,
+        clientKey: clientKeyRef.current ?? undefined,
       })
-      toast.success('Ticket created.')
+      toast.success('Ticket created. Coloplus has been told.')
       handleClose()
+      // From the registry, land on the ticket so its status is in front of them.
+      if (target) navigate(ticketDetailPath(created.id))
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Something went wrong. Try again.')
     }
@@ -136,12 +179,14 @@ export function CreateTicketModal({ open, onClose, initialSiteId }: CreateTicket
         onSubmit={handleSubmit}
         className="flex flex-col gap-4"
       >
+        {target && <RequestTargetSummary target={target} />}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Affected site" htmlFor="ticket-site" error={showError('siteId')}>
             <Select
               id="ticket-site"
               value={values.siteId}
               invalid={Boolean(showError('siteId'))}
+              disabled={Boolean(target)}
               onChange={(event) => handleChange('siteId', event.target.value)}
               onBlur={() => handleBlur('siteId')}
             >

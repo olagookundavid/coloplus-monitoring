@@ -31,10 +31,9 @@ func TestAcceptance_OnlyCustomerAcceptsAndThatBringsTheSiteIntoService(t *testin
 		"power_sources": []string{"grid"}, "status": "pending_acceptance",
 	}, w.admin), 201).str("id")
 	supEmail, _ := w.seedUser(domain.RoleSupervisor, site)
-	revEmail, _ := w.seedUser(domain.RoleReviewer, site)
-	viewEmail, _ := w.seedUser(domain.RoleViewer, site)
+	revEmail, _ := w.seedUser(domain.RoleCustomer, site)
 	repEmail, _ := w.seedUser(domain.RoleReporter, site)
-	sup, reviewer, viewer, rep := w.login(supEmail), w.login(revEmail), w.login(viewEmail), w.login(repEmail)
+	sup, reviewer, rep := w.login(supEmail), w.login(revEmail), w.login(repEmail)
 
 	api := "/api/v1/sites/" + site + "/acceptance"
 	step := func(tok string, body map[string]any) reply { return w.call("POST", api+"/transition", body, tok) }
@@ -57,8 +56,8 @@ func TestAcceptance_OnlyCustomerAcceptsAndThatBringsTheSiteIntoService(t *testin
 	w.expect(step(sup, map[string]any{"stage": "ready_for_inspection", "note": "Built, tested, photos in the folder."}), 200) // a retry changes nothing
 	w.expect(step(sup, map[string]any{"stage": "inspected"}), 409)
 	w.expect(step(sup, map[string]any{"stage": "accepted"}), 409)
-	w.expect(step(viewer, map[string]any{"stage": "inspected"}), 403)
-	if r := w.expect(w.call("GET", api, nil, viewer), 200); r.str("acceptance", "waiting_on") != "customer" {
+	w.expect(step(rep, map[string]any{"stage": "inspected"}), 403)
+	if r := w.expect(w.call("GET", api, nil, reviewer), 200); r.str("acceptance", "waiting_on") != "customer" {
 		t.Fatalf("after the dossier it should wait on the customer: %s", r.Raw)
 	}
 

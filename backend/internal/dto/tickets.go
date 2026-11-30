@@ -14,6 +14,11 @@ type RaiseTicketRequest struct {
 	// ContactEmail is where Coloplus can reach the requester; it defaults to
 	// your own address. Coloplus replies by email to your account, not to this.
 	ContactEmail string `json:"contact_email,omitempty"`
+	// AboutDate (2026-11-20) and AboutIncidentID say what in the uptime registry
+	// the question is about: a finished or current day, or one outage (its
+	// incident_id in the outage list). Both are optional.
+	AboutDate       string `json:"about_date,omitempty" example:"2026-11-20"`
+	AboutIncidentID string `json:"about_incident_id,omitempty"`
 	// ClientKey is optional. Send the same value when retrying a request that
 	// may have gone through, and you get the same ticket back, not a second one.
 	ClientKey string `json:"client_key,omitempty"`
@@ -54,19 +59,22 @@ type TicketDTO struct {
 	// Status is open, in_progress or resolved.
 	Status string `json:"status"`
 	// Resolution is how Coloplus resolved it.
-	Resolution     string     `json:"resolution,omitempty"`
-	ResolvedAt     *time.Time `json:"resolved_at,omitempty"`
-	ReopenCount    int        `json:"reopen_count"`
-	IncidentID     string     `json:"incident_id,omitempty"`
-	IncidentRef    string     `json:"incident_ref,omitempty"`
-	RaisedBy       string     `json:"raised_by,omitempty"`
-	RaisedByName   string     `json:"raised_by_name,omitempty" names:"RaisedBy:user"`
-	AssigneeID     string     `json:"assignee_id,omitempty"`
-	AssigneeName   string     `json:"assignee_name,omitempty" names:"AssigneeID:user"`
-	ResolvedBy     string     `json:"resolved_by,omitempty"`
-	ResolvedByName string     `json:"resolved_by_name,omitempty" names:"ResolvedBy:user"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	Resolution  string     `json:"resolution,omitempty"`
+	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
+	ReopenCount int        `json:"reopen_count"`
+	// AboutDate and AboutOutage are what in the registry the customer asked about.
+	AboutDate      string          `json:"about_date,omitempty"`
+	AboutOutage    *AboutOutageDTO `json:"about_outage,omitempty"`
+	IncidentID     string          `json:"incident_id,omitempty"`
+	IncidentRef    string          `json:"incident_ref,omitempty"`
+	RaisedBy       string          `json:"raised_by,omitempty"`
+	RaisedByName   string          `json:"raised_by_name,omitempty" names:"RaisedBy:user"`
+	AssigneeID     string          `json:"assignee_id,omitempty"`
+	AssigneeName   string          `json:"assignee_name,omitempty" names:"AssigneeID:user"`
+	ResolvedBy     string          `json:"resolved_by,omitempty"`
+	ResolvedByName string          `json:"resolved_by_name,omitempty" names:"ResolvedBy:user"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
 }
 
 type TicketEventDTO struct {

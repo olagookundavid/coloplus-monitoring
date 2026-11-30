@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { TicketIcon } from '@heroicons/react/24/outline'
 
-import { DashboardPageHeader, StatCard } from '../../components/dashboard'
+import { DashboardPageHeader, RequestAbout, StatCard } from '../../components/dashboard'
 import {
   SkeletonDetailPane,
   SkeletonListItems,
@@ -99,7 +99,9 @@ function TicketDetailBody({
   const { label: priorityLabelText, tone: priorityTone } = ticketPriorityLabel(ticket.priority)
 
   function eventBody(event: TicketEvent): string {
-    return event.body || `${event.party === 'customer' ? 'the customer' : 'Coloplus'} updated the status`
+    return (
+      event.body || `${event.party === 'customer' ? 'the customer' : 'Coloplus'} updated the status`
+    )
   }
 
   async function handleComment() {
@@ -129,6 +131,12 @@ function TicketDetailBody({
         </h2>
         <p className="mt-1 text-sm text-text-muted">{ticket.description}</p>
       </div>
+
+      <RequestAbout
+        siteId={ticket.siteId}
+        aboutDate={ticket.aboutDate}
+        outage={ticket.aboutOutage}
+      />
 
       <dl className="divide-y divide-border rounded-lg border border-border">
         {ticket.raisedBy && (

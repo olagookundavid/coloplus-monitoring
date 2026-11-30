@@ -47,7 +47,7 @@ func TestPerf_DashboardAt1000SitesAnd50Users(t *testing.T) {
 	w.exec(`ANALYZE`)
 	t.Logf("built in %s", time.Since(start).Round(time.Second))
 
-	email, uid := w.seedUser(domain.RoleViewer)
+	email, uid := w.seedUser(domain.RoleCustomer)
 	w.exec(`INSERT INTO user_sites (user_id, site_id) SELECT $1, id FROM sites WHERE name LIKE 'Perf %'`, uid)
 	customer := w.login(email)
 

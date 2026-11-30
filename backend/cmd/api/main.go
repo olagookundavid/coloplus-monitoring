@@ -215,10 +215,11 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).WithFuel(fuelRepo, cfg.Fuel.LowHours)
 	fuelService.WithRegistry(registryRepo, registryService)
 	dashboard.WithRegistry(registryRepo)
+	disputes.WithRegistry(registryRepo)
+	tickets.WithRegistry(registryRepo, loc)
 	exportService := services.NewExportService(siteRepo, reportRepo, disputeRepo, incidentRepo, txManager, audit, clock, loc).WithAcceptances(acceptanceRepo).WithSnapshots(postgres.NewIssuedExportRepository(db), objectStore).WithRuns(postgres.NewCalculationRunRepository(db)).WithSLA(sla).WithAdjustments(adjustments)
 	periods := services.NewPeriodService(periodRepo, exportService, txManager, audit, clock, loc, cfg.Periods.CloseGraceDays)
 	anomalies := services.NewAnomalyService(siteRepo, reportRepo, incidentRepo, userRepo, notifications, clock, loc, cfg.Mail.BaseURL)
-	reportAlerts := services.NewReportAlertService(siteRepo, reportRepo, userRepo, notifications, clock, loc, cfg.Mail.BaseURL)
 	reportService := services.NewReportService(reportRepo, siteRepo, txManager, audit, clock, loc).WithPeriods(periodRepo).WithAdjustments(adjustments).WithRegistry(registryRepo, userRepo)
 	registryService.WithReportService(reportService)
 	authService, err := services.NewAuthService(userRepo, hasher, security.NewPasetoIssuer(tokenMaker),
@@ -227,7 +228,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		return err
 	}
 	digest := services.NewDigestService(userRepo, postgres.NewDigestPreferenceRepository(db), authService, dashboard, incidentRepo,
-		notifications, clock, loc, cfg.Mail.BaseURL)
+		notifications, clock, loc, cfg.Mail.BaseURL).WithRegistry(registryService, reportRepo)
 
 	// Scheduled jobs register here; a bad cron spec fails the boot.
 	scheduler := jobs.NewScheduler(log)
@@ -244,15 +245,6 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		n, err := incidents.AlertOverdue(ctx)
 		if n > 0 {
 			log.Info("overdue incident alerts queued", "emails", n)
-		}
-		return err
-	}); err != nil {
-		return err
-	}
-	if err := scheduler.Add("report-alerts", cfg.Jobs.ReportAlertsCron, func(ctx context.Context) error {
-		n, err := reportAlerts.AlertOverdue(ctx)
-		if n > 0 {
-			log.Info("overdue report alerts queued", "emails", n)
 		}
 		return err
 	}); err != nil {

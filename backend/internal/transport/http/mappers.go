@@ -309,6 +309,14 @@ func dateString(t *time.Time) string {
 
 // toDisputeDTO builds the view for the caller's side. The customer never gets
 // Coloplus staff ids: who owns or resolved a dispute is Coloplus's own detail.
+// aboutOutageDTO is what the customer is shown of an outage a request is about.
+func aboutOutageDTO(o *domain.OutageRef) *dto.AboutOutageDTO {
+	if o == nil {
+		return nil
+	}
+	return &dto.AboutOutageDTO{IncidentID: o.IncidentID, Ref: incidentRef(o.Number), StartedAt: o.StartedAt, RestoredAt: o.RestoredAt}
+}
+
 func toDisputeDTO(d domain.Dispute, staff bool) dto.DisputeDTO {
 	out := dto.DisputeDTO{
 		ID: d.ID, Ref: disputeRef(d.Number), SiteID: d.SiteID, ReportID: d.ReportID, IntervalID: d.IntervalID,
@@ -317,6 +325,7 @@ func toDisputeDTO(d domain.Dispute, staff bool) dto.DisputeDTO {
 		WaitingOn: string(d.WaitingOn()), Outcome: string(d.Outcome), Resolution: d.Resolution,
 		ResolutionReportID: d.ResolutionReportID, ResolvedAt: d.ResolvedAt, AcknowledgedAt: d.AcknowledgedAt,
 		ReopenCount: d.ReopenCount, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		AboutOutage: aboutOutageDTO(d.Outage),
 	}
 	if staff {
 		out.RaisedBy, out.OwnerID, out.ResolvedBy = d.RaisedBy, d.OwnerID, d.ResolvedBy
@@ -341,6 +350,7 @@ func toTicketDTO(t domain.Ticket, staff bool) dto.TicketDTO {
 		Subject: t.Subject, Description: t.Description, ContactEmail: t.ContactEmail, Status: string(t.Status),
 		Resolution: t.Resolution, ResolvedAt: t.ResolvedAt, ReopenCount: t.ReopenCount,
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		AboutDate: dateString(t.AboutDate), AboutOutage: aboutOutageDTO(t.Outage),
 	}
 	// The customer is told about a linked incident only once it has been published to them.
 	if t.IncidentID != "" && (staff || t.IncidentPublished) {

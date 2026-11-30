@@ -333,6 +333,28 @@ func (r *RegistryRepository) Outages(ctx context.Context, f ports.OutageFilter) 
 	return out, total, rows.Err()
 }
 
+func (r *RegistryRepository) OutageByIncident(ctx context.Context, incidentID string) (ports.OutageRow, bool, error) {
+	var o ports.OutageRow
+	var cat, sev, status string
+	err := r.db.q(ctx).QueryRow(ctx,
+		`SELECT i.id::text, i.number, i.site_id::text, i.category, i.severity, i.status, i.title, i.started_at, i.restored_at,
+		        coalesce(i.owner_id::text, ''), e.reason_code
+		   FROM incidents i JOIN LATERAL (
+		        SELECT coalesce(reason_code, '') AS reason_code FROM registry_events
+		         WHERE incident_id = i.id AND track = 'status' AND value = 'down' AND state = 'active'
+		         ORDER BY seq LIMIT 1) e ON TRUE
+		  WHERE i.id = $1`, incidentID).
+		Scan(&o.IncidentID, &o.Number, &o.SiteID, &cat, &sev, &status, &o.Title, &o.StartedAt, &o.RestoredAt, &o.OwnerID, &o.ReasonCode)
+	if err == pgx.ErrNoRows {
+		return ports.OutageRow{}, false, nil
+	}
+	if err != nil {
+		return ports.OutageRow{}, false, mapErr(err, "")
+	}
+	o.Category, o.Severity, o.Status = domain.IncidentCategory(cat), domain.Severity(sev), domain.IncidentStatus(status)
+	return o, true, nil
+}
+
 func (r *RegistryRepository) OpenIncidentFor(ctx context.Context, siteID string) (string, error) {
 	var id string
 	err := r.db.q(ctx).QueryRow(ctx,

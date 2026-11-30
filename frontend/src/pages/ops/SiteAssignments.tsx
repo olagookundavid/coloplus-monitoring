@@ -188,7 +188,7 @@ export function SiteAssignments() {
     <div className="flex flex-col gap-6">
       <DashboardPageHeader
         title="Site assignments"
-        subtitle="Decide who reports on each site and who supervises it. A site can have several of each. Reporters and supervisors only see sites assigned to them; reviewers, viewers and auditors get their sites from the Users page."
+        subtitle="Decide who reports on each site and who supervises it. A site can have several of each. Reporters and supervisors only see sites assigned to them; customers and auditors get their sites from the Users page."
       />
 
       {sitesQuery.isLoading || usersQuery.isLoading ? (

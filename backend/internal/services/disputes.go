@@ -12,13 +12,15 @@ import (
 	"coloplus-backend/internal/ports"
 )
 
-// DisputeService runs the dispute workflow between the customer's reviewers and
+// DisputeService runs the dispute workflow between the customer's people and
 // Coloplus: raise, review, ask for evidence, agree a correction, resolve,
 // acknowledge. Coloplus's approval and the customer's agreement are separate acts,
 // and neither changes the original operational record.
 type DisputeService struct {
 	disputes ports.DisputeRepository
 	reports  ports.ReportRepository
+	// registry names the outages a dispute can be about; nil leaves them out.
+	registry ports.RegistryRepository
 	sites    ports.SiteRepository
 	users    ports.UserRepository
 	tx       ports.TxManager
@@ -41,6 +43,12 @@ func NewDisputeService(
 		disputes: disputes, reports: reports, sites: sites, users: users, tx: tx, audit: audit,
 		clock: clock, notifier: notifier, loc: loc, baseURL: strings.TrimRight(baseURL, "/"),
 	}
+}
+
+// WithRegistry lets a dispute be about one of the registry's outages (DECISIONS 082).
+func (s *DisputeService) WithRegistry(r ports.RegistryRepository) *DisputeService {
+	s.registry = r
+	return s
 }
 
 // WithResponseTime sets how long Coloplus has to respond once a dispute is
@@ -101,15 +109,17 @@ type DisputeView struct {
 }
 
 type DisputeInput struct {
-	SiteID      string
-	ReportID    string
-	IntervalID  string
-	Metric      domain.DisputeMetric
-	PeriodFrom  *time.Time
-	PeriodTo    *time.Time
-	Category    domain.DisputeCategory
-	Title       string
-	Description string
+	SiteID     string
+	ReportID   string
+	IntervalID string
+	// AboutIncidentID is the registry outage being disputed, instead of a report.
+	AboutIncidentID string
+	Metric          domain.DisputeMetric
+	PeriodFrom      *time.Time
+	PeriodTo        *time.Time
+	Category        domain.DisputeCategory
+	Title           string
+	Description     string
 }
 
 type ListDisputesInput struct {
@@ -165,7 +175,7 @@ func (s *DisputeService) Raise(ctx context.Context, actor domain.Actor, in Dispu
 	}
 	now := s.clock.Now()
 	d := domain.Dispute{
-		SiteID: in.SiteID, ReportID: in.ReportID, IntervalID: in.IntervalID, Metric: in.Metric,
+		SiteID: in.SiteID, ReportID: in.ReportID, IntervalID: in.IntervalID, AboutIncidentID: in.AboutIncidentID, Metric: in.Metric,
 		PeriodFrom: in.PeriodFrom, PeriodTo: in.PeriodTo, Category: in.Category,
 		Title: strings.TrimSpace(in.Title), Description: strings.TrimSpace(in.Description),
 		RaisedBy: actor.UserID, CreatedAt: now,
@@ -182,6 +192,18 @@ func (s *DisputeService) Raise(ctx context.Context, actor domain.Actor, in Dispu
 		}
 		if err := s.checkTarget(ctx, d); err != nil {
 			return err
+		}
+		if d.AboutIncidentID != "" {
+			outage, err := outageFor(ctx, s.registry, d.SiteID, d.AboutIncidentID)
+			if err != nil {
+				return err
+			}
+			// Name the days the outage covers, so the days it touched show it
+			// and staff can find it by date. Left alone when the customer gave a period.
+			if d.PeriodFrom == nil {
+				from, to := s.outageDays(outage, now)
+				d.PeriodFrom, d.PeriodTo = &from, &to
+			}
 		}
 		var err error
 		if created, err = s.disputes.Create(ctx, d); err != nil {
@@ -200,6 +222,24 @@ func (s *DisputeService) Raise(ctx context.Context, actor domain.Actor, in Dispu
 		return s.notifyOtherParty(ctx, created, e)
 	})
 	return created, err
+}
+
+// outageDays is the first and last local day an outage touched, as dates, the
+// last being today while it is still down.
+func (s *DisputeService) outageDays(o domain.OutageRef, now time.Time) (time.Time, time.Time) {
+	day := func(t time.Time) time.Time {
+		y, m, d := t.In(s.loc).Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	end := now
+	if o.RestoredAt != nil {
+		end = *o.RestoredAt
+	}
+	from, to := day(o.StartedAt), day(end)
+	if to.Before(from) {
+		to = from
+	}
+	return from, to
 }
 
 // checkTarget makes sure what is disputed is a published report of this site

@@ -26,7 +26,7 @@ export function Requests() {
     <TabbedPage
       eyebrow="Your requests"
       title="Requests"
-      subtitle="Disputes, support tickets and site acceptance, each with its own history."
+      subtitle="What you have asked Coloplus about: disputes and questions raised from a day or an outage in the Uptime Registry, and site acceptance. Each keeps its own history."
       ariaLabel="Requests"
       basePath={ROUTES.CUSTOMER_REQUESTS}
       forcedTab={tabForPath(pathname, OLD_PATHS)}

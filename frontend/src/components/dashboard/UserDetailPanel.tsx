@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { EnvelopeIcon } from '@heroicons/react/24/outline'
 
-import { useResendInviteMutation, useResetUserMfaMutation, useUpdateUserMutation } from '../../hooks'
+import {
+  useResendInviteMutation,
+  useResetUserMfaMutation,
+  useUpdateUserMutation,
+} from '../../hooks'
 import { AuthApiError } from '../../services'
 import {
   STAFF_ROLES,
@@ -22,7 +26,7 @@ export interface UserDetailPanelProps {
 }
 
 function organisationFor(role: StaffRole): string {
-  return role === 'viewer' || role === 'reviewer' ? 'Customer' : 'Coloplus'
+  return role === 'customer' ? 'Customer' : 'Coloplus'
 }
 
 function describeSiteScope(user: ManagedUser, sites: AdminSite[]): string {
@@ -77,7 +81,9 @@ export function UserDetailPanel({
       await resendInviteMutation.mutateAsync(user.id)
       toast.success(`Invitation resent to ${user.name}.`)
     } catch (error) {
-      toast.error(error instanceof AuthApiError ? error.message : 'Could not resend that invitation.')
+      toast.error(
+        error instanceof AuthApiError ? error.message : 'Could not resend that invitation.'
+      )
     }
   }
 

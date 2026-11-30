@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"coloplus-backend/internal/domain"
 )
@@ -69,5 +70,58 @@ func TestDigest_OncePerWeekScopedAndOptOut(t *testing.T) {
 	}
 	if strings.Contains(customer[0], "critical") || strings.Contains(customer[0], "Fuel") {
 		t.Fatalf("the customer's digest shows staff-only information:\n%s", customer[0])
+	}
+}
+
+// The weekly email lists last week's outages from the registry with the cause
+// and the incident reference. The customer's copy names only the component and
+// never mentions fuel or the generator; unreported time is called assumed.
+func TestDigest_ListsRegistryOutagesAndKeepsStaffDetailFromTheCustomer(t *testing.T) {
+	w := newWorkflow(t)
+	clear := func() { w.exec(`DELETE FROM notifications WHERE kind = 'digest.weekly'`) }
+	clear()
+	t.Cleanup(clear)
+	w.exec(`UPDATE sites SET consumption_lph = 1, tank_capacity_litres = 2000 WHERE id = $1`, w.site)
+
+	lagos, _ := time.LoadLocation("Africa/Lagos")
+	today := time.Now().In(lagos)
+	monday := time.Date(today.Year(), today.Month(), today.Day()-((int(today.Weekday())+6)%7), 0, 0, 0, 0, lagos)
+	wed := monday.AddDate(0, 0, -7+2)
+	at := func(h int) string {
+		return time.Date(wed.Year(), wed.Month(), wed.Day(), h, 0, 0, 0, lagos).UTC().Format(time.RFC3339)
+	}
+
+	// Entered long after the fact, so a supervisor who did not enter it approves it.
+	events := "/api/v1/sites/" + w.site + "/registry/events"
+	down := w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "down", "occurred_at": at(10), "reason_code": "rect_tripped"}, w.reporter), 201)
+	w.expect(w.call("POST", "/api/v1/registry/events/"+down.str("event", "id")+"/approve", nil, w.supervisor), 200)
+	up := w.expect(w.call("POST", events, map[string]any{"track": "status", "value": "up", "occurred_at": at(12)}, w.reporter), 201)
+	w.expect(w.call("POST", "/api/v1/registry/events/"+up.str("event", "id")+"/approve", nil, w.supervisor), 200)
+
+	if _, err := w.digest.SendWeekly(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	mail := func(addr string) string {
+		t.Helper()
+		var m string
+		if err := w.pool.QueryRow(context.Background(), `SELECT subject || E'\n' || body FROM notifications WHERE recipient = $1 AND kind = 'digest.weekly'`, addr).Scan(&m); err != nil {
+			t.Fatalf("no digest for %s: %v", addr, err)
+		}
+		return m
+	}
+	staff, customer := mail(w.supEmail), mail(w.airEmail)
+	if !strings.Contains(staff, "INC-") || !strings.Contains(staff, "Rectifier tripped") || !strings.Contains(staff, "2.0 hours") {
+		t.Fatalf("the staff email should list the outage with its cause, reference and length:\n%s", staff)
+	}
+	if !strings.Contains(customer, "INC-") || !strings.Contains(customer, "Rectifier") || strings.Contains(customer, "tripped") {
+		t.Fatalf("the customer email should name only the component:\n%s", customer)
+	}
+	for _, leak := range []string{"enerator", "Fuel", "critical"} {
+		if strings.Contains(customer, leak) {
+			t.Fatalf("the customer email mentions %q:\n%s", leak, customer)
+		}
+	}
+	if !strings.Contains(customer, "assumed") {
+		t.Fatalf("unreported time must be called assumed:\n%s", customer)
 	}
 }

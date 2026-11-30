@@ -15,8 +15,8 @@ export interface EditUserSitesModalProps {
 }
 
 // Which sites one person can see: a checklist against the full site list,
-// for any role that is limited to sites (supervisor, reporter, reviewer,
-// viewer, auditor). Saved with the same useUpdateUserSitesMutation that
+// for any role that is limited to sites (supervisor, reporter, customer,
+// auditor). Saved with the same useUpdateUserSitesMutation that
 // Site assignments uses.
 export function EditUserSitesModal({ user, sites, open, onClose }: EditUserSitesModalProps) {
   const mutation = useUpdateUserSitesMutation()

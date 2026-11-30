@@ -11,22 +11,31 @@ import { useNavigate, useParams } from 'react-router-dom'
 
 import {
   buildRegistryBoardColumns,
+  CreateTicketModal,
   DashboardPageHeader,
   FuelPanel,
   LogIncidentModal,
+  RaiseDisputeModal,
   RegistryEventPanel,
   RegistryOutagesTab,
   RequestMaintenanceModal,
   SiteRegistryPanel,
   StatCard,
   type RegistryEventKind,
+  type RequestChoice,
 } from '../../components/dashboard'
 import { SkeletonStatCards } from '../../components/skeletons'
 import { AlertBanner, Button, DataTable, StatusBadge, Tabs, type Column } from '../../components/ui'
 import { ROUTES } from '../../constants'
 import { useNow, usePermissions, useRegistryBoard, useReportsOnDate } from '../../hooks'
 import type { AcceptanceStage, AwaitingAcceptanceSite, RegistryBoardSite } from '../../types'
-import { acceptanceStageLabel, formatMinutesTotal, formatTimeWAT, shiftDate, watToday } from '../../utils'
+import {
+  acceptanceStageLabel,
+  formatMinutesTotal,
+  formatTimeWAT,
+  shiftDate,
+  watToday,
+} from '../../utils'
 
 const NO_SITES: RegistryBoardSite[] = []
 const NO_AWAITING: AwaitingAcceptanceSite[] = []
@@ -113,6 +122,8 @@ export function UptimeRegistry() {
   const [fuelSiteId, setFuelSiteId] = useState<string | null>(null)
   const [faultOpen, setFaultOpen] = useState(false)
   const [maintenanceOpen, setMaintenanceOpen] = useState(false)
+  // A customer's dispute or question, picked from a day or an outage.
+  const [request, setRequest] = useState<RequestChoice | null>(null)
 
   // DOWN sites first, the longest-down at the top; then UP sites by name.
   const ordered = useMemo(
@@ -330,7 +341,7 @@ export function UptimeRegistry() {
         </>
       )}
 
-      {tab === 'outages' && <RegistryOutagesTab sites={ordered} />}
+      {tab === 'outages' && <RegistryOutagesTab sites={ordered} onRequest={setRequest} />}
 
       {tab === 'acceptance' && (
         <DataTable
@@ -349,6 +360,7 @@ export function UptimeRegistry() {
         onClose={() => navigate(ROUTES.UPTIME_REGISTRY)}
         onRecord={(kind) => selectedSite && openEventForm(kind, selectedSite.siteId)}
         onOpenFuel={() => selectedSite && setFuelSiteId(selectedSite.siteId)}
+        onRequest={setRequest}
       />
 
       {eventForm && formSite && (
@@ -369,6 +381,12 @@ export function UptimeRegistry() {
         />
       )}
 
+      {request?.kind === 'dispute' && (
+        <RaiseDisputeModal open onClose={() => setRequest(null)} target={request.target} />
+      )}
+      {request?.kind === 'ticket' && (
+        <CreateTicketModal open onClose={() => setRequest(null)} target={request.target} />
+      )}
       <LogIncidentModal open={faultOpen} onClose={() => setFaultOpen(false)} />
       <RequestMaintenanceModal open={maintenanceOpen} onClose={() => setMaintenanceOpen(false)} />
     </div>

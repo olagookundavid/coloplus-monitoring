@@ -90,6 +90,9 @@ interface BoardSiteDTO {
   status_basis: RegistryStatusBasis
   reason?: ReasonDTO | null
   incident?: IncidentRefDTO | null
+  /** A customer gets the outage's id and reference instead of `incident`. */
+  incident_id?: string
+  incident_ref?: string
   generator?: GeneratorState | null
   generator_since?: string
   grid?: GridState | null
@@ -169,7 +172,9 @@ function mapBoardSite(dto: BoardSiteDTO): RegistryBoardSite {
     statusSince: dto.status_since,
     statusBasis: dto.status_basis,
     reason: mapReason(dto.reason),
-    incident: mapIncident(dto.incident),
+    incident: dto.incident_ref
+      ? { id: dto.incident_id ?? '', label: dto.incident_ref }
+      : mapIncident(dto.incident),
     generator: dto.generator,
     generatorSince: dto.generator_since,
     grid: dto.grid,
@@ -365,6 +370,7 @@ export async function fetchSiteRegistry(
 interface OutageDTO {
   incident_id: string
   incident?: IncidentRefDTO | null
+  incident_ref?: string
   site_id?: string
   site_name?: string
   category?: string
@@ -380,7 +386,8 @@ interface OutageDTO {
 function mapOutage(dto: OutageDTO): RegistryOutage {
   return {
     id: dto.incident_id,
-    label: dto.incident?.label || dto.incident?.id || dto.incident_id,
+    label: dto.incident?.label || dto.incident_ref || dto.incident_id,
+    ref: dto.incident_ref,
     siteId: dto.site_id,
     siteName: dto.site_name,
     category: dto.category,

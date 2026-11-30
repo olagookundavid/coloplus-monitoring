@@ -40,6 +40,34 @@ export interface DisputeEvent {
   createdAt: string
 }
 
+/**
+ * The registry outage a dispute or ticket is about, as the customer sees it in
+ * the outage list: the reference and the times, nothing about the cause.
+ */
+export interface AboutOutage {
+  incidentId: string
+  /** "INC-000123". */
+  ref: string
+  startedAt: string
+  restoredAt?: string
+}
+
+/**
+ * What a customer is raising a dispute or a question about, picked from the
+ * registry: one finished or current day, or one outage. It fills the form in so
+ * the customer does not retype the site, the date or the outage.
+ */
+export interface RequestTarget {
+  siteId: string
+  siteName: string
+  /** One day, YYYY-MM-DD, Lagos time. */
+  date?: string
+  /** The approved report for that day. Disputing it can end in a corrected report. */
+  reportId?: string
+  /** The outage (its incident id) with the facts the customer is shown. */
+  outage?: AboutOutage
+}
+
 export interface Dispute {
   id: string
   /** Server-formatted, e.g. "DSP-000123". */
@@ -49,6 +77,8 @@ export interface Dispute {
   reportId?: string
   reportLabel?: string
   intervalId?: string
+  /** Set when the dispute is about one outage from the registry. */
+  aboutOutage?: AboutOutage
   metric?: DisputeMetric
   periodFrom?: string
   periodTo?: string
@@ -93,6 +123,8 @@ export interface RaiseDisputeInput {
   siteId: string
   reportId?: string
   intervalId?: string
+  /** An outage from the registry (its incident id), instead of a report. */
+  aboutIncidentId?: string
   metric?: DisputeMetric
   periodFrom?: string
   periodTo?: string

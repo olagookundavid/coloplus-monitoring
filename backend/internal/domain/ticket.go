@@ -107,6 +107,14 @@ type Ticket struct {
 	IncidentNumber    int64
 	IncidentPublished bool
 
+	// AboutDate and AboutIncidentID say what in the registry the customer is
+	// asking about: a day, or one outage (DECISIONS 082). They are the
+	// customer's pointer and have nothing to do with IncidentID above, which
+	// Coloplus sets. Outage is filled when a ticket is read.
+	AboutDate       *time.Time
+	AboutIncidentID string
+	Outage          *OutageRef
+
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

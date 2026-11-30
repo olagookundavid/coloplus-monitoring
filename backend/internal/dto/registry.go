@@ -32,6 +32,16 @@ type IncidentRefDTO struct {
 	Label string `json:"label,omitempty" names:"ID:incident"`
 }
 
+// AboutOutageDTO is the registry outage a dispute or ticket is about, as the
+// customer sees it in the outage list: the reference and the times, nothing
+// about the cause beyond that list.
+type AboutOutageDTO struct {
+	IncidentID string     `json:"incident_id"`
+	Ref        string     `json:"ref" example:"INC-000123"`
+	StartedAt  time.Time  `json:"started_at"`
+	RestoredAt *time.Time `json:"restored_at,omitempty"`
+}
+
 // RegistryEventRequest records one change on a site.
 type RegistryEventRequest struct {
 	// Track is status, generator or grid; Value is up or down, running or
@@ -115,11 +125,15 @@ type RegistryBoardSiteDTO struct {
 	State            string `json:"state"`
 	// Status is up or down. StatusBasis is entered when someone entered a
 	// status today, otherwise assumed.
-	Status         string              `json:"status" example:"down"`
-	StatusSince    *time.Time          `json:"status_since"`
-	StatusBasis    string              `json:"status_basis" example:"entered"`
-	Reason         *RegistryReasonDTO  `json:"reason"`
+	Status      string             `json:"status" example:"down"`
+	StatusSince *time.Time         `json:"status_since"`
+	StatusBasis string             `json:"status_basis" example:"entered"`
+	Reason      *RegistryReasonDTO `json:"reason"`
+	// Incident (with its title) is for Coloplus staff. A customer gets only the
+	// outage's reference: the title can name the fault, which the customer is not shown.
 	Incident       *IncidentRefDTO     `json:"incident"`
+	IncidentID     string              `json:"incident_id,omitempty"`
+	IncidentRef    string              `json:"incident_ref,omitempty" names:"IncidentID:incident_ref"`
 	Generator      *string             `json:"generator"`
 	GeneratorSince *time.Time          `json:"generator_since"`
 	Grid           *string             `json:"grid"`
@@ -219,11 +233,13 @@ type SiteRegistryResponse struct {
 
 // RegistryOutageDTO is an outage incident that a DOWN entry opened.
 type RegistryOutageDTO struct {
-	IncidentID string          `json:"incident_id"`
-	Incident   *IncidentRefDTO `json:"incident"`
-	SiteID     string          `json:"site_id"`
-	SiteName   string          `json:"site_name,omitempty" names:"SiteID:site"`
-	Category   string          `json:"category"`
+	IncidentID string `json:"incident_id"`
+	// Incident (with its title) is for Coloplus staff; everyone gets the reference.
+	Incident    *IncidentRefDTO `json:"incident"`
+	IncidentRef string          `json:"incident_ref,omitempty" names:"IncidentID:incident_ref"`
+	SiteID      string          `json:"site_id"`
+	SiteName    string          `json:"site_name,omitempty" names:"SiteID:site"`
+	Category    string          `json:"category"`
 	// Severity, the full workflow status and the owner are Coloplus-only; the
 	// customer gets status open or restored.
 	Severity        string             `json:"severity,omitempty"`

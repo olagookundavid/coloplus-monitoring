@@ -5,7 +5,7 @@ Who can do what in Coloplus, and who has to hand over to whom. Written from the 
 ## The short version
 
 - **Coloplus side:** reporter (field), supervisor (decides), admin (runs the system, decides nothing about the work), auditor (reads).
-- **Customer side:** reviewer (raises and decides), viewer (looks, and raises tickets).
+- **Customer side:** one role, customer (looks, raises disputes and tickets, decides site acceptance).
 - **Nobody approves their own work.** Reports, report corrections, incident corrections, incident restoration (verified by someone other than who recorded it) and maintenance windows all need a second person.
 - **The administrator cannot approve anything.** That is deliberate: an admin who could also approve could approve what they submitted.
 - **A person only ever sees the sites they were given.** Customer roles also see only what Coloplus has approved or published.
@@ -18,8 +18,7 @@ Who can do what in Coloplus, and who has to hand over to whom. Written from the 
 | Supervisor | Coloplus operations lead | Required | Internal records on their sites |
 | Reporter | Coloplus field officer | Optional | Internal records on their sites |
 | Auditor | Coloplus management or auditor | Required | Reports, maintenance, alerts and the audit log, read-only, on their sites |
-| Reviewer | Customer staff who decide | Required | Approved and published records on their sites |
-| Viewer | Customer staff who look | Required | Approved and published records on their sites |
+| Customer | A person at the customer | Required | Approved and published records on their sites |
 
 Five wrong passwords lock an account for 15 minutes.
 
@@ -81,30 +80,20 @@ Five wrong passwords lock an account for 15 minutes.
 
 Read-only. Reads reports, maintenance, alerts and the audit log on the sites chosen for them. Cannot change anything.
 
-### Reviewer (customer)
+### Customer
 
 **Does**
-- Reads approved reports and published incidents. Time nobody reported is shown as **assumed**, never confirmed.
+- Reads the Uptime Registry for their sites (up or down, and which component) and approved reports and published incidents. Time nobody reported is shown as **assumed**, never confirmed.
 - Raises disputes about a figure, and comments on them. Supplies evidence when asked, withdraws a dispute, acknowledges a resolution and closes it, or reopens it.
 - Raises support tickets, comments, and reopens a ticket that was resolved.
 - **Inspects, accepts or rejects a site** during acceptance.
 - Downloads CSV exports.
 
 **Cannot**
-- See drafts, rejected reports, internal notes, staff names, fuel, or any site outside their list.
+- See drafts, rejected reports, internal notes, staff names, generator, grid, fuel, voltage, or any site outside their list.
 - Approve reports or work disputes and tickets from Coloplus's side.
 
 **Hands over to:** a supervisor.
-
-### Viewer (customer)
-
-**Does**
-- Reads what the reviewer reads: approved reports and published incidents.
-- Reads disputes and acceptance, and downloads CSV exports.
-- Raises support tickets and comments on them.
-
-**Cannot**
-- Raise or comment on disputes, or inspect, accept or reject a site. Those are reviewer-only.
 
 ## The chain of command, workflow by workflow
 
@@ -130,23 +119,23 @@ Each row is one handover. "Needs a different person" means the same person canno
 
 ### Dispute
 
-1. **Reviewer** raises it: what is wrong, which figure, the period.
+1. **Customer** raises it: what is wrong, which figure, the period.
 2. **Supervisor** takes it into review. It is theirs from then on.
-3. **Supervisor** may ask for evidence, and the dispute then waits on the **reviewer**, who answers with a comment and moves it back to review.
+3. **Supervisor** may ask for evidence, and the dispute then waits on the **customer**, who answers with a comment and moves it back to review.
 4. **Supervisor** settles it one of two ways:
    - **Not upheld:** resolve with an explanation.
    - **Upheld:** first agree the correction, make it through the normal correction path, then resolve naming the corrected report.
-5. **Reviewer** acknowledges and closes it, or reopens it with the reason they do not accept it.
-6. **Reviewer** can withdraw it while it is open, under review or awaiting evidence. Closed is final.
+5. **Customer** acknowledges and closes it, or reopens it with the reason they do not accept it.
+6. **Customer** can withdraw it while it is open, under review or awaiting evidence. Closed is final.
 
 Whose move it is is recorded: Coloplus while it is open, under review or an agreed correction; the customer while it awaits evidence or waits to be acknowledged.
 
 ### Support ticket
 
-1. **Reviewer or viewer** raises it with a category and a priority.
+1. **Customer** raises it with a category and a priority.
 2. **Supervisor** starts it, replies publicly, adds internal notes (never shown to the customer), links an incident if there is one.
 3. **Supervisor** resolves it with a note saying how.
-4. **Reviewer or viewer** can reopen a resolved ticket and must say why. A supervisor can also take it back into work.
+4. **Customer** can reopen a resolved ticket and must say why. A supervisor can also take it back into work.
 
 ### Planned maintenance
 
@@ -161,7 +150,7 @@ The notice period, longest window and monthly cap are proposals until the custom
 
 1. **Supervisor** starts it and builds.
 2. **Supervisor** marks built, then declares the site ready for inspection with a dossier.
-3. **Reviewer** records the inspection, then accepts or rejects. Rejecting needs a reason. A rejected site goes back to Coloplus to fix.
+3. **Customer** records the inspection, then accepts or rejects. Rejecting needs a reason. A rejected site goes back to Coloplus to fix.
 4. Either side can put it on hold and resume it. **Accepted is final** and the site becomes active.
 
 Acceptance is kept apart from reporting. Reporting well never counts as acceptance.
@@ -207,8 +196,8 @@ Power outage, low fuel, generator fault, equipment fault, access restriction or 
 | If the customer wants… | Use | Raised by | Handled by |
 |---|---|---|---|
 | Coloplus to know about a fault at a site | **Incident** | Reporter or supervisor (Coloplus side only) | Supervisor |
-| A figure Coloplus published to be changed | **Dispute** | Reviewer | Supervisor |
-| Help, information or a fix, with no claim that a figure is wrong | **Ticket** | Reviewer or viewer | Supervisor |
+| A figure Coloplus published to be changed | **Dispute** | Customer | Supervisor |
+| Help, information or a fix, with no claim that a figure is wrong | **Ticket** | Customer | Supervisor |
 
 A ticket can be linked to an incident. The customer is only told about the incident once it has been published.
 
@@ -216,4 +205,4 @@ A ticket can be linked to an incident. The customer is only told about the incid
 
 - **No ranking between supervisors.** Two supervisors are equals; the control is that a second person must decide.
 - **No automatic escalation up a ladder.** Overdue incident updates alert the supervisors who manage that site, nothing further.
-- **No customer manager above the reviewer.** The reviewer is the customer's decision-maker.
+- **No customer manager above the customer role.** Whoever holds it is the customer's decision-maker.

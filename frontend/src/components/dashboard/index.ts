@@ -100,6 +100,17 @@ export { RequestMaintenanceModal } from './RequestMaintenanceModal'
 export type { RequestMaintenanceModalProps } from './RequestMaintenanceModal'
 export { CreateCalculationRunModal } from './CreateCalculationRunModal'
 export type { CreateCalculationRunModalProps } from './CreateCalculationRunModal'
+export { RequestTargetSummary } from './RequestTargetSummary'
+export type { RequestTargetSummaryProps } from './RequestTargetSummary'
+export { RequestAbout } from './RequestAbout'
+export { DayRequests, OutageRequestActions } from './RequestActions'
+export type {
+  DayRequestsProps,
+  OutageRequestActionsProps,
+  RequestChoice,
+  RequestHandler,
+} from './RequestActions'
+export type { RequestAboutProps } from './RequestAbout'
 export { RegistryStatusBadge } from './RegistryStatusBadge'
 export type { RegistryStatusBadgeProps } from './RegistryStatusBadge'
 export { RegistryHourStrip } from './RegistryHourStrip'

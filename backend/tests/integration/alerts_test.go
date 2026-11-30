@@ -50,6 +50,6 @@ func TestAlertCentre_OwnAlertsOnlyAndAcknowledgement(t *testing.T) {
 	}
 
 	// Account emails are not alerts, and an unfinished two-step setup holds no access.
-	email, _ := w.seedUserWithoutMFA(domain.RoleViewer, w.site)
+	email, _ := w.seedUserWithoutMFA(domain.RoleCustomer, w.site)
 	w.expect(w.call("GET", "/api/v1/alerts", nil, w.login(email)), 403)
 }

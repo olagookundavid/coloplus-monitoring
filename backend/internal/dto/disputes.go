@@ -8,6 +8,10 @@ type RaiseDisputeRequest struct {
 	ReportID string `json:"report_id,omitempty"`
 	// IntervalID narrows it to one interval of that report.
 	IntervalID string `json:"interval_id,omitempty"`
+	// AboutIncidentID is an outage from the uptime registry (its incident_id in
+	// the outage list), to dispute that outage instead of a report. The period
+	// is filled in from the outage when you leave it out.
+	AboutIncidentID string `json:"about_incident_id,omitempty"`
 	// Metric is availability, coverage, outage_minutes, served_minutes or other.
 	Metric string `json:"metric,omitempty" example:"availability"`
 	// PeriodFrom and PeriodTo are dates (2026-12-01); give both or neither.
@@ -52,11 +56,13 @@ type DisputeDTO struct {
 	ReportID    string `json:"report_id,omitempty"`
 	ReportLabel string `json:"report_label,omitempty" names:"ReportID:daily_report"`
 	IntervalID  string `json:"interval_id,omitempty"`
-	Metric      string `json:"metric,omitempty"`
-	PeriodFrom  string `json:"period_from,omitempty"`
-	PeriodTo    string `json:"period_to,omitempty"`
-	Category    string `json:"category"`
-	Title       string `json:"title"`
+	// AboutOutage is the registry outage this dispute is about, when it is about one.
+	AboutOutage *AboutOutageDTO `json:"about_outage,omitempty"`
+	Metric      string          `json:"metric,omitempty"`
+	PeriodFrom  string          `json:"period_from,omitempty"`
+	PeriodTo    string          `json:"period_to,omitempty"`
+	Category    string          `json:"category"`
+	Title       string          `json:"title"`
 	// Description is what the customer wrote when raising it.
 	Description string `json:"description"`
 	Status      string `json:"status"`

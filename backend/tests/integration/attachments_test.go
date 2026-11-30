@@ -21,7 +21,7 @@ func sha(s string) string {
 // site can reach any of it, and every download link is accounted for.
 func TestAttachments_OnlyTheRightPeopleSeeTheRightFiles(t *testing.T) {
 	w := newWorkflow(t)
-	elseEmail, _ := w.seedUser(domain.RoleReviewer, w.newSite(w.admin))
+	elseEmail, _ := w.seedUser(domain.RoleCustomer, w.newSite(w.admin))
 	elsewhere := w.login(elseEmail)
 
 	ticket := w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/tickets", map[string]any{

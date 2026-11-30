@@ -69,7 +69,7 @@ func TestEscalation_AcceptanceDeadlinesAndOverdueDisputes(t *testing.T) {
 	}
 
 	// A dispute waiting on Coloplus for four days is alerted once; a fresh one is not.
-	revEmail, _ := w.seedUser(domain.RoleReviewer, w.site)
+	revEmail, _ := w.seedUser(domain.RoleCustomer, w.site)
 	reviewer := w.login(revEmail)
 	id := w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/disputes", map[string]any{
 		"category": "missing_report", "title": "No report for the 3rd", "period_from": "2026-01-03", "period_to": "2026-01-03",

@@ -743,6 +743,10 @@ type RegistryRepository interface {
 	SaveAlertRule(ctx context.Context, rule domain.AlertRule, by string, at time.Time) error
 
 	Outages(ctx context.Context, f OutageFilter) ([]OutageRow, int, error)
+	// OutageByIncident returns the registry outage an incident stands for. It
+	// reports false when the incident is not one, or when the DOWN entry that
+	// opened it has been voided.
+	OutageByIncident(ctx context.Context, incidentID string) (OutageRow, bool, error)
 	// SaveVoltage stores simulated readings; an hour that already has one keeps it.
 	SaveVoltage(ctx context.Context, readings []domain.VoltageReading) (int, error)
 	// Voltage returns readings whose hour starts in [from, to), for the sites.

@@ -1,5 +1,6 @@
 // Mirrors dto.TicketDTO (backend/internal/dto/tickets.go) -- real-backend-
 // shaped, replacing the old mock Ticket/localStorage pipeline.
+import type { AboutOutage } from './dispute'
 
 // Mirrors domain.TicketCategory.
 export type TicketCategory =
@@ -49,6 +50,10 @@ export interface Ticket {
   resolution?: string
   resolvedAt?: string
   reopenCount: number
+  /** The registry day the customer asked about (YYYY-MM-DD), if they named one. */
+  aboutDate?: string
+  /** The registry outage the customer asked about, if they named one. */
+  aboutOutage?: AboutOutage
   /** Absent until the linked incident has been published to the customer. */
   incidentId?: string
   incidentRef?: string
@@ -82,4 +87,9 @@ export interface RaiseTicketInput {
   subject: string
   description: string
   contactEmail?: string
+  /** A day in the registry (YYYY-MM-DD) and/or one of its outages (incident id). */
+  aboutDate?: string
+  aboutIncidentId?: string
+  /** Sent again on a retry so a double click makes one ticket, not two. */
+  clientKey?: string
 }

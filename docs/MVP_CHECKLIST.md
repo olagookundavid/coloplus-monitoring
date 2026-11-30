@@ -25,7 +25,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [x] Config read once, validated at boot, production guards (Swagger off, CORS list, rate limit, real mailer, https base URL)
 - [x] One pgxpool, one HTTP client per provider, bounded worker pool, graceful shutdown order
 - [x] Forward-only goose migrations (7), `api migrate` as a separate step
-- [x] Cron scheduler with four jobs (email dispatch, incident alerts, report alerts, acceptance alerts)
+- [x] Cron scheduler with its jobs (email dispatch, incident alerts, acceptance alerts and the later ones listed in `backend/CLAUDE.md`)
 - [x] Append-only audit log (database trigger), batched for low-risk events, written in the same transaction for approvals, corrections, publications, disputes
 - [x] Rate limiting (tighter on sign-in and recovery), CORS allow-list, security headers, JSON-only writes (CSRF guard)
 - [x] Swagger generated at build (`make swag`); `make openapi` writes the committed contract `docs/api/swagger.json` for the front end (Swagger 2.0)
@@ -39,12 +39,12 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 ## 2. People and access (PRD 4)
 
 - [x] Email and password sign-in, lockout after 5 failures, session in an HttpOnly cookie, deactivation takes effect on the next request
-- [x] Roles map to permissions in the database: administrator, field reporter, supervisor, viewer, **reviewer** (the two customer roles, DECISIONS 071)
+- [x] Roles map to permissions in the database: administrator, field reporter, supervisor, **customer** (one customer role, DECISIONS 071 and 080)
 - [x] Site scope on every endpoint; out-of-scope ids answer 404 so ids cannot be probed
 - [x] User administration and site assignments
 - [x] Invitation and password-reset links by email (single use, expiring, a password change ends older sessions)
 - [x] Authenticator-app (TOTP) setup and use, secrets encrypted at rest
-- [x] **Enforced** two-step sign-in for administrators, supervisors and all customer users (viewer, reviewer): until enrolled they hold no permissions (DECISIONS 038). Confirm the role list with the customer
+- [x] **Enforced** two-step sign-in for administrators, supervisors and all customer users: until enrolled they hold no permissions (DECISIONS 038). Confirm the role list with the customer
 - [x] Recovery codes for a lost phone (one-time, hashed, emailed on use), regenerate, administrator or console reset of a lost second step
 - [ ] Model administrator role (drafts formulas; separate approver). Arrives with the formula engine
 - [x] Management / auditor role (`auditor`: sites, reports and audit log within assigned sites, nothing editable, two-step sign-in required; DECISIONS 045)
@@ -116,7 +116,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 
 ## 8. Disputes (PRD 9)
 
-- [x] A reviewer raises a dispute about a site, a period, a published report or one interval, with a category and metric
+- [x] A customer raises a dispute about a site, a period, a published report or one interval, with a category and metric
 - [x] Open, under review, awaiting evidence, agreed correction, resolved, closed
 - [x] Coloplus's resolution and the customer's acknowledgement are separate acts; withdrawal is not an agreement
 - [x] An upheld dispute needs a real, later approved revision of that day (AT09)
@@ -124,6 +124,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [x] Reports show `open_disputes`, so a disputed figure says so
 - [x] Evidence attachments on disputes (DECISIONS 047)
 - [x] Dispute state carried into exports (open and total disputes per site-day, corrections do not hide them)
+- [x] A customer disputes or asks from the registry: one finished day or one outage, with the site, day and outage filled in, one open dispute per outage, today not disputable, a report called missing only once two days late, and a link back from the dispute or ticket to the day (DECISIONS 082)
 - [~] Overdue-dispute alerts: Coloplus gets 72 hours (`DISPUTE_RESPONSE_HOURS`) once a dispute waits on it; one alert per wait (DECISIONS 067). The time is a proposal
 
 ## 9. Commissioning and acceptance (PRD 9)
@@ -144,8 +145,8 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [x] Resend adapter (plain HTTP, paced); log-only mailer for development
 - [ ] Verified sending domain and live Resend key. **needs input** (domain)
 - [x] In-app alert centre with acknowledgement: `GET /alerts`, `POST /alerts/:id/acknowledge`, `POST /alerts/acknowledge-all` (DECISIONS 056)
-- [x] Overdue-report alert to the site's reporters and supervisors, once a day while late; says "stale or missing", never "outage"
-- [x] Weekly digest email with a per-user opt-out (DECISIONS 060). Daily digests, repeat reminders and approved recipient lists not built
+- [x] ~~Overdue-report alert~~ removed (DECISIONS 081): the registry drafts the day's report at midnight, so a late report is an approval to chase, not something to email about
+- [x] Weekly digest email with a per-user opt-out (DECISIONS 060), reworked for the registry (081): outages with cause and incident reference, reports waiting for approval (staff), assumed time and days without a report named, customer copy limited to the component. Daily digests, repeat reminders and approved recipient lists not built
 - [x] Low-fuel alert by email (once per episode, to those who record fuel; DECISIONS 052)
 - [~] Report anomaly alerts: generator hours at a site with no generator, more generator hours than the service window, an outage with no incident opened. Emailed once per report to the people who review it, as "worth a look" (DECISIONS 066). The rules are proposals; no statistical or per-site baselines
 - [x] Bounce handling: Resend webhook `POST /webhooks/resend` (signature-checked), a bounced or spam-reported email is marked not delivered in the admin list (DECISIONS 057). Needs the webhook created in Resend and `RESEND_WEBHOOK_SECRET` set

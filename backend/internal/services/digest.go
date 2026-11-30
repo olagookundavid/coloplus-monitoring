@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -33,6 +32,11 @@ type DigestService struct {
 	clock     ports.Clock
 	loc       *time.Location
 	baseURL   string
+
+	// registry and reports, when set, list the week's outages from the uptime
+	// registry and count the daily reports still waiting for approval.
+	registry *RegistryService
+	reports  ports.ReportRepository
 }
 
 func NewDigestService(
@@ -43,6 +47,14 @@ func NewDigestService(
 		users: users, prefs: prefs, actors: actors, dashboard: dashboard, incidents: incidents,
 		notifier: notifier, clock: clock, loc: loc, baseURL: strings.TrimRight(baseURL, "/"),
 	}
+}
+
+// WithRegistry makes the digest list the week's outages from the uptime
+// registry (cause and incident reference) and count the reports still waiting
+// for approval (DECISIONS 081).
+func (s *DigestService) WithRegistry(r *RegistryService, reports ports.ReportRepository) *DigestService {
+	s.registry, s.reports = r, reports
+	return s
 }
 
 // Preference says whether the caller gets the weekly digest.
@@ -130,7 +142,29 @@ func (s *DigestService) digestFor(ctx context.Context, u domain.User, week strin
 		}
 		open = &c
 	}
-	subject, body := weeklyDigestEmail(ov, open, actor.Can(domain.PermPublishedRead), s.baseURL)
+	in := digestInput{Overview: ov, Open: open, Customer: actor.Can(domain.PermPublishedRead), BaseURL: s.baseURL, Loc: s.loc}
+	if s.registry != nil && actor.Can(domain.PermRegistryRead) {
+		// The week in the portal's own zone: Monday 00:00 to the next Monday 00:00.
+		start := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, s.loc)
+		end := time.Date(to.Year(), to.Month(), to.Day()+1, 0, 0, 0, 0, s.loc)
+		list, total, err := s.registry.Outages(ctx, actor, OutageFilterInput{From: start, To: end, Limit: digestOutageLimit})
+		if err != nil {
+			return false, err
+		}
+		in.Outages, in.OutageTotal, in.WeekStart, in.WeekEnd = list, total, start, end
+	}
+	if s.reports != nil && actor.Can(domain.PermReportsReview) {
+		f, t := from, to
+		_, pending, err := s.reports.List(ctx, ports.ReportFilter{
+			AllSites: actor.AllSites, SiteIDs: actor.SiteIDList(), From: &f, To: &t,
+			Statuses: []domain.ReportStatus{domain.ReportSubmitted}, Limit: 1,
+		})
+		if err != nil {
+			return false, err
+		}
+		in.PendingReports = pending
+	}
+	subject, body := weeklyDigestEmail(in)
 	return s.notifier.Enqueue(ctx, domain.Notification{
 		Kind: "digest.weekly", Recipient: u.Email, Subject: subject, Body: body,
 		DedupeKey: "weekly-digest:" + week + ":" + u.ID,
@@ -144,9 +178,33 @@ func digestPct(v *float64) string {
 	return fmt.Sprintf("%.2f%%", *v)
 }
 
+// digestOutageLimit is how many outages the email lists; the rest are counted.
+const digestOutageLimit = 10
+
+// digestInput is everything one person's weekly email is written from.
+type digestInput struct {
+	Overview Overview
+	Open     *ports.IncidentCounts
+	Customer bool
+	BaseURL  string
+	Loc      *time.Location
+	// Outages are the registry outages that touched the week, newest first,
+	// OutageTotal how many there were in all. WeekStart and WeekEnd bound the
+	// week in the portal's zone so time inside it can be worked out.
+	Outages            []RegistryOutage
+	OutageTotal        int
+	WeekStart, WeekEnd time.Time
+	// PendingReports are the week's daily reports waiting for a second person
+	// (Coloplus approvers only; their figures are not in the totals yet).
+	PendingReports int
+}
+
 // weeklyDigestEmail words the week. Availability is always stated with how
-// much of it rests on reports and how much is assumed, as everywhere else.
-func weeklyDigestEmail(ov Overview, open *ports.IncidentCounts, customer bool, baseURL string) (subject, body string) {
+// much of it rests on approved reports and how much is assumed, as everywhere
+// else; the outages come from the uptime registry. A customer reads only the
+// component of each cause, never fuel, generator or names.
+func weeklyDigestEmail(in digestInput) (subject, body string) {
+	ov := in.Overview
 	from, to := ov.Period.From.Format("2 Jan"), ov.Period.To.Format("2 Jan 2006")
 	subject = fmt.Sprintf("Coloplus weekly summary, %s to %s", from, to)
 
@@ -158,67 +216,88 @@ func weeklyDigestEmail(ov Overview, open *ports.IncidentCounts, customer bool, b
 	if p.AssumedMinutes > 0 {
 		fmt.Fprintf(&b, "Assumed available because nobody reported: %.1f hours. This is an assumption, not a confirmation.\n", float64(p.AssumedMinutes)/60)
 	}
-	fmt.Fprintf(&b, "Days without an approved report: %d site-days.\n", ov.SiteDaysWithoutReport)
+	fmt.Fprintf(&b, "Days without an approved report: %d site-days. Their time is counted as assumed, never confirmed.\n", ov.SiteDaysWithoutReport)
+	if p.OutageMinutes > 0 {
+		fmt.Fprintf(&b, "Downtime in approved reports: %.1f hours.\n", float64(p.OutageMinutes)/60)
+	}
+	if in.PendingReports > 0 {
+		fmt.Fprintf(&b, "Waiting for approval: %d daily report(s). They are not in the figures above until a second person approves them.\n", in.PendingReports)
+	}
 	fmt.Fprintf(&b, "Data quality: %s.\n", ov.Quality.Level)
 
-	type row struct {
-		label string
-		mins  int
-	}
-	var outages []row
-	for _, r := range ov.Sites {
-		if r.Summary != nil && r.Summary.OutageMinutes > 0 {
-			outages = append(outages, row{siteLabel(r.Site), r.Summary.OutageMinutes})
-		}
-	}
-	sort.Slice(outages, func(i, j int) bool { return outages[i].mins > outages[j].mins })
 	b.WriteString("\nOutages\n")
-	if len(outages) == 0 {
-		b.WriteString("No outage was reported this week.\n")
+	if in.OutageTotal == 0 {
+		b.WriteString("No outage was recorded this week.\n")
 	} else {
-		fmt.Fprintf(&b, "%d site(s) reported an outage. The longest:\n", len(outages))
-		for i, o := range outages {
-			if i == 5 {
-				break
+		sites := map[string]string{}
+		for _, r := range ov.Sites {
+			sites[r.Site.ID] = siteLabel(r.Site)
+		}
+		fmt.Fprintf(&b, "%d outage(s) were recorded. Each is an incident you can open:\n", in.OutageTotal)
+		for _, o := range in.Outages {
+			label := sites[o.SiteID]
+			if label == "" {
+				label = "a site"
 			}
-			fmt.Fprintf(&b, "  - %s: %.1f hours\n", o.label, float64(o.mins)/60)
+			cause := "cause not given"
+			if o.Reason != nil && o.Reason.Label != "" {
+				cause = o.Reason.Label
+			}
+			fmt.Fprintf(&b, "  - %s, %s: %s, %s\n", incidentRef(o.Number), label, cause, digestOutageSpan(o, in))
 		}
+		if more := in.OutageTotal - len(in.Outages); more > 0 {
+			fmt.Fprintf(&b, "  ... and %d more\n", more)
+		}
+		b.WriteString("Outages are listed as they were recorded; the figures above count approved reports only.\n")
 	}
 
-	if open != nil {
+	if in.Open != nil {
 		b.WriteString("\nIncidents\n")
-		if customer {
-			fmt.Fprintf(&b, "%d open incident(s) shared with you.\n", open.Open)
+		if in.Customer {
+			fmt.Fprintf(&b, "%d open incident(s) shared with you.\n", in.Open.Open)
 		} else {
-			fmt.Fprintf(&b, "%d open, %d critical, %d overdue for an update.\n", open.Open, open.Critical, open.Overdue)
+			fmt.Fprintf(&b, "%d open, %d critical, %d overdue for an update.\n", in.Open.Open, in.Open.Critical, in.Open.Overdue)
 		}
 	}
 
-	var waiting, fuel []string
+	var fuel []string
 	for _, r := range ov.Sites {
-		if r.Condition == domain.ConditionAwaitingUpdate {
-			waiting = append(waiting, siteLabel(r.Site))
-		}
 		if r.Fuel != nil && (r.Fuel.Low || r.Fuel.Empty) {
 			fuel = append(fuel, siteLabel(r.Site))
 		}
 	}
-	list := func(title string, items []string, note string) {
-		if len(items) == 0 {
-			return
-		}
-		fmt.Fprintf(&b, "\n%s (%d)%s\n", title, len(items), note)
-		for i, it := range items {
+	if len(fuel) > 0 {
+		fmt.Fprintf(&b, "\nFuel low or probably empty (%d) (estimates)\n", len(fuel))
+		for i, it := range fuel {
 			if i == 10 {
-				fmt.Fprintf(&b, "  ... and %d more\n", len(items)-10)
+				fmt.Fprintf(&b, "  ... and %d more\n", len(fuel)-10)
 				break
 			}
 			fmt.Fprintf(&b, "  - %s\n", it)
 		}
 	}
-	list("Waiting for a report update", waiting, " (late data, not an outage)")
-	list("Fuel low or probably empty", fuel, " (estimates)")
 
-	fmt.Fprintf(&b, "\nOpen the dashboard: %s\n\nYou can turn this email off in your notification settings.\n", baseURL)
+	fmt.Fprintf(&b, "\nOpen the app: %s\n\nYou can turn this email off in your notification settings.\n", in.BaseURL)
 	return subject, b.String()
+}
+
+// digestOutageSpan words how long one outage lasted inside the week and when
+// it started; an outage still open says so.
+func digestOutageSpan(o RegistryOutage, in digestInput) string {
+	start, end := o.StartedAt, in.WeekEnd
+	if o.RestoredAt != nil && o.RestoredAt.Before(end) {
+		end = *o.RestoredAt
+	}
+	if start.Before(in.WeekStart) {
+		start = in.WeekStart
+	}
+	mins := int(end.Sub(start).Minutes())
+	if mins < 0 {
+		mins = 0
+	}
+	span := fmt.Sprintf("%.1f hours this week, from %s", float64(mins)/60, o.StartedAt.In(in.Loc).Format(timeLayout))
+	if o.RestoredAt == nil {
+		return span + ", still down"
+	}
+	return span + ", restored " + o.RestoredAt.In(in.Loc).Format(timeLayout)
 }

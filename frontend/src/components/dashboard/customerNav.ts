@@ -1,18 +1,13 @@
-import {
-  ChartBarIcon,
-  ChatBubbleLeftRightIcon,
-  SignalIcon,
-} from '@heroicons/react/24/outline'
+import { ChartBarIcon, ChatBubbleLeftRightIcon, SignalIcon } from '@heroicons/react/24/outline'
 
 import { ROUTES } from '../../constants'
 import type { NavGroup } from './navTypes'
 
 // Permission strings are the real backend constants (from `permissions[]` on
 // GET /auth/me) -- usePermissions().can() checks against that real array.
-// viewer and reviewer share every permission gating these items, so there is no
-// viewer/reviewer difference at the nav level -- only inside Disputes/Acceptance,
-// where reviewer-only actions (raise, comment, inspect, accept, reject) are gated
-// per button.
+// There is one customer role (DECISIONS 080), so every customer sees every item
+// here; each button inside Disputes, Tickets and Acceptance is still gated on its
+// own permission.
 //
 // Three items: the Uptime Registry, Performance and Requests. Performance holds
 // the overview, sites, reports and the published incident register as tabs;

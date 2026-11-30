@@ -195,7 +195,7 @@ func TestIncident_AlertsReachTheRightPeopleOnce(t *testing.T) {
 	w := newWorkflow(t)
 	api := "/api/v1/incidents/"
 	strangerEmail, _ := w.seedUser(domain.RoleSupervisor) // supervises no site
-	otherCustomer, _ := w.seedUser(domain.RoleViewer)     // sees no site
+	otherCustomer, _ := w.seedUser(domain.RoleCustomer)   // sees no site
 
 	id := w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/incidents", map[string]any{
 		"category": "generator_failure", "severity": "critical", "impact": "outage", "title": "Generator down",
