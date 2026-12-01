@@ -33,13 +33,14 @@ var dailySummaryHeader = []string{
 //	@Param			from	query		string	true	"First day, 2026-12-01"
 //	@Param			to		query		string	true	"Last day (not in the future); at most 92 days"
 //	@Param			site_id	query		string	false	"One site; default every site in scope"
+//	@Param			site_ids	query		string	false	"Several sites, separated by commas"
 //	@Param			region	query		string	false	"Only sites in this region"
 //	@Success		200		{file}		file
 //	@Failure		400		{object}	dto.ErrorResponse
 //	@Failure		403		{object}	dto.ErrorResponse
 //	@Router			/api/v1/exports/daily-summaries.csv [get]
 func (a *api) exportDailySummaries(c *gin.Context) {
-	in := services.ExportDailySummariesInput{SiteID: c.Query("site_id"), Region: strings.TrimSpace(c.Query("region"))}
+	in := services.ExportDailySummariesInput{SiteIDs: siteIDsFromQuery(c), Region: strings.TrimSpace(c.Query("region"))}
 	var err error
 	if in.From, err = services.ParseDate(c.Query("from")); err != nil {
 		a.fail(c, err)
@@ -91,7 +92,7 @@ func (a *api) exportDailySummaries(c *gin.Context) {
 		})
 	}
 	a.issueCSV(c, "daily_summaries", name, map[string]any{
-		"from": exp.From.Format("2006-01-02"), "to": exp.To.Format("2006-01-02"), "site_id": in.SiteID, "region": in.Region,
+		"from": exp.From.Format("2006-01-02"), "to": exp.To.Format("2006-01-02"), "site_id": strings.Join(in.SiteIDs, ","), "region": in.Region,
 	}, dailySummaryHeader, w.rows)
 }
 

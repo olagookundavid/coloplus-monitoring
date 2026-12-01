@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"sort"
+	"strings"
 	"time"
 
 	"coloplus-backend/internal/domain"
@@ -22,6 +23,7 @@ const summaryChunk = 200
 const (
 	defaultSummarySites = 10
 	maxSummarySites     = 50
+	maxSummaryPicked    = 50
 )
 
 // SummaryInput selects the range, scope and the length of the site list.
@@ -29,7 +31,9 @@ type SummaryInput struct {
 	// From and To are the first and last day asked for, as local days.
 	From, To time.Time
 	Region   string
-	SiteID   string
+	// SiteIDs narrows the answer to the sites picked (at most maxSummaryPicked);
+	// empty means every site the person can see.
+	SiteIDs []string
 	// Sites is how many sites with the most downtime to list; the default is 10.
 	Sites int
 }
@@ -139,16 +143,21 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 	}
 
 	var sites []domain.Site
-	if in.SiteID != "" {
-		if !actor.CanAccessSite(in.SiteID) {
-			return RegistrySummary{}, apperrors.ErrNotFound
+	if picked := uniqueStrings(in.SiteIDs); len(picked) > 0 {
+		if len(picked) > maxSummaryPicked {
+			return RegistrySummary{}, invalid("pick at most %d sites", maxSummaryPicked)
 		}
-		site, err := s.sites.GetByID(ctx, in.SiteID)
-		if err != nil {
-			return RegistrySummary{}, err
-		}
-		if in.Region == "" || site.Region == in.Region {
-			sites = []domain.Site{site}
+		for _, id := range picked {
+			if !actor.CanAccessSite(id) {
+				return RegistrySummary{}, apperrors.ErrNotFound
+			}
+			site, err := s.sites.GetByID(ctx, id)
+			if err != nil {
+				return RegistrySummary{}, err
+			}
+			if in.Region == "" || site.Region == in.Region {
+				sites = append(sites, site)
+			}
 		}
 	} else {
 		var err error
@@ -329,4 +338,22 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 		out.TopSites = append(out.TopSites, row)
 	}
 	return out, nil
+}
+
+// uniqueStrings drops blanks and repeats, keeping the first of each in order.
+func uniqueStrings(in []string) []string {
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, v := range in {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		if _, ok := seen[v]; ok {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	return out
 }

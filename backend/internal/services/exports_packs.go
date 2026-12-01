@@ -79,7 +79,7 @@ func (s *ExportService) performance(ctx context.Context, actor domain.Actor, mon
 	}
 	days := int(to.Sub(from).Hours()/24) + 1
 
-	sites, err := s.scopedSites(ctx, actor, "", region)
+	sites, err := s.scopedSites(ctx, actor, nil, region)
 	if err != nil {
 		return PerformancePack{}, err
 	}
@@ -205,7 +205,7 @@ func (s *ExportService) WeeklyExceptions(ctx context.Context, actor domain.Actor
 	}
 	days := int(to.Sub(from).Hours()/24) + 1
 
-	sites, err := s.scopedSites(ctx, actor, "", region)
+	sites, err := s.scopedSites(ctx, actor, nil, region)
 	if err != nil {
 		return ExceptionReport{}, err
 	}
@@ -313,7 +313,7 @@ func (s *ExportService) CommissioningBacklog(ctx context.Context, actor domain.A
 	if !actor.Can(domain.PermAcceptanceRead) || s.acceptances == nil {
 		return CommissioningBacklog{}, apperrors.ErrForbidden
 	}
-	sites, err := s.scopedSites(ctx, actor, "", region)
+	sites, err := s.scopedSites(ctx, actor, nil, region)
 	if err != nil {
 		return CommissioningBacklog{}, err
 	}

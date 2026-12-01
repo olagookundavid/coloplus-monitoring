@@ -7,6 +7,8 @@ export interface ExportDateRange {
   to: string
   region?: string
   siteId?: string
+  /** Several sites at once; sent only to the daily summaries export. */
+  siteIds?: string[]
 }
 
 async function downloadExport(
@@ -28,6 +30,7 @@ export function downloadDailySummariesCsv(range: ExportDateRange): Promise<void>
     to: range.to,
     region: range.region,
     site_id: range.siteId,
+    site_ids: range.siteIds?.length ? range.siteIds.join(',') : undefined,
   })
 }
 

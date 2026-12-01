@@ -1821,6 +1821,12 @@
                     },
                     {
                         "type": "string",
+                        "description": "Several sites, separated by commas",
+                        "name": "site_ids",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Only sites in this region",
                         "name": "region",
                         "in": "query"
@@ -3317,6 +3323,12 @@
                         "type": "string",
                         "description": "One site",
                         "name": "site_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Several sites, separated by commas (at most 50); with site_id, both count",
+                        "name": "site_ids",
                         "in": "query"
                     },
                     {

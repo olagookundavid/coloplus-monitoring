@@ -452,13 +452,14 @@ func (a *api) registryOutages(c *gin.Context) {
 //	@Param			to		query		string	true	"Last day, 2026-11-30 (today at the latest)"
 //	@Param			region	query		string	false	"One region"
 //	@Param			site_id	query		string	false	"One site"
+//	@Param			site_ids	query		string	false	"Several sites, separated by commas (at most 50); with site_id, both count"
 //	@Param			limit	query		int		false	"Sites to list by most downtime (default 10, max 50)"
 //	@Success		200		{object}	dto.RegistryRangeSummaryResponse
 //	@Failure		400		{object}	dto.ErrorResponse
 //	@Failure		404		{object}	dto.ErrorResponse
 //	@Router			/api/v1/registry/summary [get]
 func (a *api) registrySummary(c *gin.Context) {
-	in := services.SummaryInput{Region: strings.TrimSpace(c.Query("region")), SiteID: c.Query("site_id")}
+	in := services.SummaryInput{Region: strings.TrimSpace(c.Query("region")), SiteIDs: siteIDsFromQuery(c)}
 	for _, p := range []struct {
 		key string
 		dst *time.Time
@@ -753,4 +754,16 @@ func (a *api) updateDowntimeReason(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, a.reasonDTO(r))
+}
+
+// siteIDsFromQuery reads site_id and site_ids (comma separated) into one list.
+func siteIDsFromQuery(c *gin.Context) []string {
+	var ids []string
+	if v := strings.TrimSpace(c.Query("site_id")); v != "" {
+		ids = append(ids, v)
+	}
+	if v := c.Query("site_ids"); v != "" {
+		ids = append(ids, strings.Split(v, ",")...)
+	}
+	return ids
 }

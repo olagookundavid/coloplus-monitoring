@@ -83,7 +83,8 @@ type DailySummaryExport struct {
 }
 
 type ExportDailySummariesInput struct {
-	SiteID   string
+	// SiteIDs narrows the export to the sites picked; empty means every site in scope.
+	SiteIDs  []string
 	Region   string
 	From, To time.Time
 }
@@ -107,10 +108,14 @@ func (s *ExportService) checkRange(from, to time.Time) (days int, err error) {
 	return days, nil
 }
 
-// scopedSites are the caller's sites, narrowed to one site and/or region.
-func (s *ExportService) scopedSites(ctx context.Context, actor domain.Actor, siteID, region string) ([]domain.Site, error) {
-	if siteID != "" && !actor.CanAccessSite(siteID) {
-		return nil, apperrors.ErrNotFound
+// scopedSites are the caller's sites, narrowed to the sites picked and/or a region.
+func (s *ExportService) scopedSites(ctx context.Context, actor domain.Actor, siteIDs []string, region string) ([]domain.Site, error) {
+	picked := make(map[string]struct{}, len(siteIDs))
+	for _, id := range uniqueStrings(siteIDs) {
+		if !actor.CanAccessSite(id) {
+			return nil, apperrors.ErrNotFound
+		}
+		picked[id] = struct{}{}
 	}
 	all, _, err := s.sites.List(ctx, ports.SiteFilter{
 		AllSites: actor.AllSites, SiteIDs: actor.SiteIDList(), Limit: overviewSiteLimit,
@@ -120,7 +125,8 @@ func (s *ExportService) scopedSites(ctx context.Context, actor domain.Actor, sit
 	}
 	kept := all[:0]
 	for _, site := range all {
-		if (siteID == "" || site.ID == siteID) && (region == "" || strings.EqualFold(site.Region, region)) {
+		_, isPicked := picked[site.ID]
+		if (len(picked) == 0 || isPicked) && (region == "" || strings.EqualFold(site.Region, region)) {
 			kept = append(kept, site)
 		}
 	}
@@ -138,7 +144,7 @@ func (s *ExportService) DailySummaries(ctx context.Context, actor domain.Actor, 
 		return DailySummaryExport{}, err
 	}
 	now := s.clock.Now()
-	sites, err := s.scopedSites(ctx, actor, in.SiteID, in.Region)
+	sites, err := s.scopedSites(ctx, actor, in.SiteIDs, in.Region)
 	if err != nil {
 		return DailySummaryExport{}, err
 	}
@@ -194,8 +200,10 @@ func (s *ExportService) DailySummaries(ctx context.Context, actor domain.Actor, 
 			"export": "daily_summaries", "from": dateString(in.From), "to": dateString(in.To),
 			"sites": len(sites), "rows": len(out.Rows),
 		}
-		if in.SiteID != "" {
-			meta["site_id"] = in.SiteID
+		if ids := uniqueStrings(in.SiteIDs); len(ids) == 1 {
+			meta["site_id"] = ids[0]
+		} else if len(ids) > 1 {
+			meta["site_ids"] = ids
 		}
 		if in.Region != "" {
 			meta["region"] = in.Region
@@ -252,7 +260,7 @@ func (s *ExportService) IncidentRegister(ctx context.Context, actor domain.Actor
 	if _, err := s.checkRange(in.From, in.To); err != nil {
 		return IncidentRegisterExport{}, err
 	}
-	sites, err := s.scopedSites(ctx, actor, in.SiteID, in.Region)
+	sites, err := s.scopedSites(ctx, actor, []string{in.SiteID}, in.Region)
 	if err != nil {
 		return IncidentRegisterExport{}, err
 	}

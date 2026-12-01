@@ -66,6 +66,7 @@ import {
 import { PastReportsCharts, type PastDayPoint } from './PastReportsCharts'
 import { RegistryDayBadges } from './RegistryDayBadges'
 import { RegistryHeatGrid } from './RegistryHeatGrid'
+import { SitePicker } from './SitePicker'
 import { VoltageChart } from './VoltageChart'
 import type { RequestHandler } from './RequestActions'
 import { StatCard } from './StatCard'
@@ -94,6 +95,9 @@ const NO_TOP_SITES: RegistryTopSite[] = []
 // How many of the sites with the most downtime the all-sites view asks for.
 const TOP_SITES_LIMIT = 50
 const TOP_SITES_SHOWN = 10
+// The most sites one question can name (the server's limit).
+const MAX_PICKED_SITES = 50
+const NO_SITES_PICKED: string[] = []
 // Finished days do not change, so an answer already loaded is reused this long.
 const REUSE_MS = 60_000
 
@@ -232,7 +236,7 @@ export function PastReports({
   const today = watToday(new Date(nowMs))
   const [preset, setPreset] = useState<RangePreset>('last7')
   const [custom, setCustom] = useState({ from: shiftDate(today, -6), to: today })
-  const [pickedSite, setPickedSite] = useState('')
+  const [pickedSites, setPickedSites] = useState<string[]>(NO_SITES_PICKED)
   const [region, setRegion] = useState('')
 
   const { range, notice, error } = useMemo(
@@ -246,7 +250,9 @@ export function PastReports({
   const includesToday = hasRange && to >= today
   const refreshMs = includesToday ? REUSE_MS : undefined
 
-  const activeSiteId = siteId ?? (pickedSite || undefined)
+  // One ticked site is the single-site view; two or more are added up together.
+  const activeSiteId = siteId ?? (pickedSites.length === 1 ? pickedSites[0] : undefined)
+  const multi = !siteId && pickedSites.length > 1
   const activeSite = sites.find((site) => site.siteId === activeSiteId)
   const activeSiteName = siteName ?? activeSite?.siteName ?? 'this site'
   const single = Boolean(activeSiteId)
@@ -261,13 +267,17 @@ export function PastReports({
   const portfolioOn = hasRange && !single
   const summaryAllQuery = useRegistrySummary(
     { from, to, limit: TOP_SITES_LIMIT },
-    { enabled: portfolioOn, staleTime: REUSE_MS, refreshMs }
+    { enabled: portfolioOn && !multi, staleTime: REUSE_MS, refreshMs }
+  )
+  const summaryPickedQuery = useRegistrySummary(
+    { from, to, siteIds: pickedSites, limit: TOP_SITES_LIMIT },
+    { enabled: portfolioOn && multi, staleTime: REUSE_MS, refreshMs }
   )
   const summaryRegionQuery = useRegistrySummary(
     { from, to, region, limit: TOP_SITES_LIMIT },
     { enabled: portfolioOn && Boolean(region), staleTime: REUSE_MS, refreshMs }
   )
-  const summaryQuery = region ? summaryRegionQuery : summaryAllQuery
+  const summaryQuery = multi ? summaryPickedQuery : region ? summaryRegionQuery : summaryAllQuery
   const summary = summaryQuery.data
   // One site: its own outages, for the count, the mean time to restore and the causes.
   const outagesQuery = useRegistryOutages(
@@ -402,7 +412,8 @@ export function PastReports({
         from: range.from,
         to: range.to,
         siteId: activeSiteId,
-        region: single ? undefined : region || undefined,
+        siteIds: multi ? pickedSites : undefined,
+        region: single || multi ? undefined : region || undefined,
       })
       toast.success('Daily summaries downloaded.')
     } catch (err) {
@@ -517,7 +528,13 @@ export function PastReports({
 
   // Inside one site's panel the box is narrow, so everything stacks.
   const compact = Boolean(siteId)
-  const subjectLabel = single ? activeSiteName : region ? `${region} sites` : 'all your sites'
+  const subjectLabel = single
+    ? activeSiteName
+    : multi
+      ? `${pickedSites.length} chosen sites`
+      : region
+        ? `${region} sites`
+        : 'all your sites'
 
   return (
     <div className="flex flex-col gap-5">
@@ -563,23 +580,16 @@ export function PastReports({
           )}
           {!siteId && (
             <Field label="Site" htmlFor="past-site">
-              <Select
+              <SitePicker
                 id="past-site"
-                value={pickedSite}
-                onChange={(event) => setPickedSite(event.target.value)}
-              >
-                <option value="">All sites</option>
-                {[...sites]
-                  .sort((a, b) => a.siteName.localeCompare(b.siteName))
-                  .map((site) => (
-                    <option key={site.siteId} value={site.siteId}>
-                      {site.siteName}
-                    </option>
-                  ))}
-              </Select>
+                sites={sites}
+                value={pickedSites}
+                onChange={setPickedSites}
+                max={MAX_PICKED_SITES}
+              />
             </Field>
           )}
-          {!single && regions.length > 1 && (
+          {!single && !multi && regions.length > 1 && (
             <Field label="Region" htmlFor="past-region">
               <Select
                 id="past-region"

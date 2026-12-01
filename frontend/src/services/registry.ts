@@ -501,6 +501,7 @@ export async function fetchRegistrySummary(
         to: filter.to,
         region: filter.region || undefined,
         site_id: filter.siteId || undefined,
+        site_ids: filter.siteIds?.length ? filter.siteIds.join(',') : undefined,
         limit: filter.limit || undefined,
       },
     })

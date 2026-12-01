@@ -106,6 +106,13 @@ func TestRegistrySummary_StaffCustomerScopeAndFilters(t *testing.T) {
 	// Scope and dates are checked.
 	other := w.newSite(w.admin)
 	summary(w.customer, "site_id="+other+"&from="+dayOf(before)+"&to="+dayOf(yesterday), 404)
+	// Several sites at once: a repeated id counts once, and one site outside the
+	// person's scope refuses the whole question.
+	picked := "site_ids=" + w.site + "," + w.site + "&from=" + dayOf(before) + "&to=" + dayOf(yesterday)
+	if r := summary(w.customer, picked, 200); r.Body["totals"].(map[string]any)["sites"] != 1.0 {
+		t.Fatalf("a repeated site should count once: %s", r.Raw)
+	}
+	summary(w.customer, "site_ids="+w.site+","+other+"&from="+dayOf(before)+"&to="+dayOf(yesterday), 404)
 	summary(w.supervisor, "from="+dayOf(before), 400)
 	summary(w.supervisor, "from="+dayOf(before)+"&to="+time.Now().In(w.loc).AddDate(0, 0, 1).Format("2006-01-02"), 400) // tomorrow has not happened
 	summary(w.supervisor, "from="+dayOf(yesterday.AddDate(0, 0, -92))+"&to="+dayOf(yesterday), 400)                     // 93 days

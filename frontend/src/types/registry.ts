@@ -296,6 +296,8 @@ export interface RegistrySummaryFilter {
   to: string
   region?: string
   siteId?: string
+  /** Several sites at once (at most 50); with none, every site the person sees. */
+  siteIds?: string[]
   /** How many top sites to return. */
   limit?: number
 }
