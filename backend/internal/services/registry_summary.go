@@ -24,6 +24,9 @@ const (
 	defaultSummarySites = 10
 	maxSummarySites     = 50
 	maxSummaryPicked    = 50
+	// maxHourlyDays is the longest range that also gets an hour-by-hour series,
+	// for the charts of a short range.
+	maxHourlyDays = 2
 )
 
 // SummaryInput selects the range, scope and the length of the site list.
@@ -99,12 +102,25 @@ type SummarySite struct {
 
 // RegistrySummary is the range summary.
 type RegistrySummary struct {
-	From, To       time.Time
-	SitesInScope   int
-	Days           []SummaryDay
+	From, To     time.Time
+	SitesInScope int
+	Days         []SummaryDay
+	// Hours is one entry for every hour that has begun in a range of at most
+	// maxHourlyDays days; empty for a longer range.
+	Hours          []SummaryHour
 	Totals         SummaryTotals
 	TopSites       []SummarySite
 	TopSitesCapped bool
+}
+
+// SummaryHour is one local hour across the sites on the registry. The current
+// hour counts only the minutes gone by.
+type SummaryHour struct {
+	At                  time.Time
+	Sites               int
+	DowntimeMinutes     int
+	AvailabilityPercent *float64
+	Partial             bool
 }
 
 type siteAcc struct {
@@ -186,6 +202,12 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 		windowEnd = now
 	}
 
+	type hourAcc struct{ sites, window, down int }
+	var hourly []hourAcc
+	if dayCount <= maxHourlyDays {
+		hourly = make([]hourAcc, dayCount*24)
+	}
+
 	accs := make([]*siteAcc, 0, len(sites))
 	var totalDown, totalWindow, totalAssumed, totalSiteDays, sitesOnRegistry int
 	for from := 0; from < len(sites); from += summaryChunk {
@@ -250,6 +272,22 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 				if detail {
 					d.gen += domain.GeneratorMinutes(evs, ds, we) / 60
 				}
+				if hourly != nil {
+					for h, cell := range domain.RegistryHours(evs, ds, we) {
+						if cell.Status == "" {
+							continue
+						}
+						hs := ds.Add(time.Duration(h) * time.Hour)
+						he := hs.Add(time.Hour)
+						if he.After(we) {
+							he = we
+						}
+						slot := &hourly[i*24+h]
+						slot.sites++
+						slot.window += int(he.Sub(hs) / time.Minute)
+						slot.down += cell.DownMinutes
+					}
+				}
 				d.FiguredSites++
 				d.window += f.WindowMinutes
 				d.DowntimeMinutes += f.DowntimeMinutes
@@ -289,6 +327,18 @@ func (s *RegistryService) Summary(ctx context.Context, actor domain.Actor, in Su
 		d.Live = dayStarts[i].Equal(today)
 		d.Partial = d.Live
 		out.Days[i] = d.SummaryDay
+	}
+	for i, slot := range hourly {
+		if slot.sites == 0 {
+			continue
+		}
+		at := dayStarts[i/24].Add(time.Duration(i%24) * time.Hour)
+		h := SummaryHour{At: at, Sites: slot.sites, DowntimeMinutes: slot.down, Partial: at.Add(time.Hour).After(now)}
+		if slot.window > 0 {
+			a := 100 * float64(slot.window-slot.down) / float64(slot.window)
+			h.AvailabilityPercent = &a
+		}
+		out.Hours = append(out.Hours, h)
 	}
 	out.Totals = SummaryTotals{
 		DowntimeMinutes: totalDown, AssumedMinutes: totalAssumed,

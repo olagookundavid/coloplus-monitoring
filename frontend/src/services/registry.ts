@@ -479,6 +479,13 @@ interface SummaryDTO {
     restored_outages?: number
     open_outages?: number
   }
+  hours?: {
+    at: string
+    sites: number
+    downtime_minutes: number
+    availability_percent: number | null
+    partial: boolean
+  }[]
   top_sites?: {
     site_id: string
     site_name: string
@@ -523,6 +530,13 @@ export async function fetchRegistrySummary(
         partial: day.partial,
         restoredOutages: day.restored_outages,
         openOutages: day.open_outages,
+      })),
+      hours: (data.hours ?? []).map((hour) => ({
+        at: hour.at,
+        sites: hour.sites,
+        downtimeMinutes: hour.downtime_minutes,
+        availabilityPercent: hour.availability_percent ?? null,
+        partial: hour.partial,
       })),
       totals: {
         availabilityPercent: data.totals.availability_percent ?? null,

@@ -411,6 +411,17 @@ type RegistryRangeDayDTO struct {
 	GeneratorHours *float64 `json:"generator_hours,omitempty"`
 }
 
+// RegistryRangeHourDTO is one hour across the sites on the registry, sent for a
+// range of at most two days so a short range can be drawn hour by hour. The
+// current hour covers only the minutes gone by (partial).
+type RegistryRangeHourDTO struct {
+	At                  time.Time `json:"at"`
+	Sites               int       `json:"sites"`
+	DowntimeMinutes     int       `json:"downtime_minutes"`
+	AvailabilityPercent *float64  `json:"availability_percent"`
+	Partial             bool      `json:"partial"`
+}
+
 // RegistryRangeTotalsDTO covers the whole range.
 type RegistryRangeTotalsDTO struct {
 	AvailabilityPercent *float64 `json:"availability_percent"`
@@ -450,9 +461,12 @@ type RegistryRangeSummaryResponse struct {
 	To   string `json:"to" example:"2026-11-29"`
 	// SitesInScope are the active sites the person can see in the filter; only
 	// those on the registry are counted.
-	SitesInScope int                    `json:"sites_in_scope"`
-	Days         []RegistryRangeDayDTO  `json:"days"`
-	Totals       RegistryRangeTotalsDTO `json:"totals"`
+	SitesInScope int                   `json:"sites_in_scope"`
+	Days         []RegistryRangeDayDTO `json:"days"`
+	// Hours is the same figures hour by hour for a range of one or two days, empty
+	// for a longer one.
+	Hours  []RegistryRangeHourDTO `json:"hours"`
+	Totals RegistryRangeTotalsDTO `json:"totals"`
 	// TopSites are the sites with the most downtime, most first.
 	TopSites []RegistryRangeSiteDTO `json:"top_sites"`
 	// TopSitesCapped is set when more sites were counted than listed.

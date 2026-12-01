@@ -247,3 +247,85 @@ export function voltageStats(day: RegistryDay): { min: number; avg: number; max:
     max: Math.max(...values),
   }
 }
+
+/** A range this short is drawn hour by hour, not day by day. */
+export const MAX_HOURLY_DAYS = 2
+
+/** One hour on the charts of a short range. Null values are a gap, never zero. */
+export interface HourPoint {
+  /** Start of the hour, in milliseconds. */
+  at: number
+  /** Share of the hour the sites were UP; null when it has not begun or has no figure. */
+  availabilityPct: number | null
+  downMinutes: number | null
+  /** The hour now going: only the minutes gone by count. */
+  inProgress?: boolean
+}
+
+/** Every hour of one site's days, oldest first, from the hours its days carry. */
+export function hourPoints(days: RegistryDay[], nowMs: number): HourPoint[] {
+  const points: HourPoint[] = []
+  for (const day of [...days].sort((a, b) => (a.date < b.date ? -1 : 1))) {
+    for (let hour = 0; hour < 24; hour += 1) {
+      const at = new Date(
+        `${day.date}T${String(hour).padStart(2, '0')}:00:00${WAT_OFFSET}`
+      ).getTime()
+      const entry = day.hours.find((h) => h.hour === hour)
+      const window = Math.min(60, Math.floor((nowMs - at) / 60_000))
+      if (!entry || !entry.status || window <= 0) {
+        points.push({ at, availabilityPct: null, downMinutes: null })
+        continue
+      }
+      points.push({
+        at,
+        availabilityPct: (100 * (window - entry.downMinutes)) / window,
+        downMinutes: entry.downMinutes,
+        inProgress: window < 60,
+      })
+    }
+  }
+  return points
+}
+
+const HOUR_MS = 3_600_000
+const DAY_MS = 24 * HOUR_MS
+// Lagos is UTC+1 all year, so its midnights are whole days after the epoch, less an hour.
+const LAGOS_OFFSET_MS = HOUR_MS
+
+export function isLagosMidnight(at: number): boolean {
+  return (at + LAGOS_OFFSET_MS) % DAY_MS === 0
+}
+
+/** Axis ticks on whole Lagos hours (up to two days) or on midnights (longer), so
+    each label is a different moment and a date is never repeated. */
+export function timeAxisTicks(first: number, last: number): number[] {
+  const span = last - first
+  const step =
+    span <= DAY_MS
+      ? 3 * HOUR_MS
+      : span <= 2 * DAY_MS
+        ? 6 * HOUR_MS
+        : Math.max(1, Math.ceil(span / DAY_MS / 8)) * DAY_MS
+  const base = step >= DAY_MS ? DAY_MS : step
+  const start = Math.ceil((first + LAGOS_OFFSET_MS) / base) * base - LAGOS_OFFSET_MS
+  const ticks: number[] = []
+  for (let t = start; t <= last; t += step) ticks.push(t)
+  return ticks
+}
+
+/** "06:00" for an hour, the date for midnight. */
+export function timeAxisLabel(at: number): string {
+  if (isLagosMidnight(at)) {
+    return new Date(at).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'Africa/Lagos',
+    })
+  }
+  return new Date(at).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Africa/Lagos',
+  })
+}

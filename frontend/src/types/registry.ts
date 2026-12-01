@@ -279,11 +279,24 @@ export interface RegistryTopSite {
   siteDays: number
 }
 
+/** One hour across the sites, for a range of one or two days. */
+export interface RegistrySummaryHour {
+  /** Start of the hour, ISO. */
+  at: string
+  sites: number
+  downtimeMinutes: number
+  availabilityPercent: number | null
+  /** The hour now going: only the minutes gone by are counted. */
+  partial: boolean
+}
+
 export interface RegistrySummary {
   from: string
   to: string
   sitesInScope: number
   days: RegistrySummaryDay[]
+  /** Empty for a range longer than two days. */
+  hours: RegistrySummaryHour[]
   totals: RegistrySummaryTotals
   /** The sites with the most downtime first. */
   topSites: RegistryTopSite[]

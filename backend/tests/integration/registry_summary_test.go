@@ -68,6 +68,21 @@ func TestRegistrySummary_StaffCustomerScopeAndFilters(t *testing.T) {
 		t.Fatalf("staff day = %v", sd)
 	}
 
+	// A range of one or two days also comes hour by hour, and the hours add up to
+	// the day: 24 hours, 180 minutes down, none counted twice. A longer range has none.
+	oneDay := summary(w.supervisor, "site_id="+w.site+"&from="+dayOf(yesterday)+"&to="+dayOf(yesterday), 200)
+	hoursDown := 0.0
+	for _, raw := range oneDay.list("hours") {
+		hoursDown += raw.(map[string]any)["downtime_minutes"].(float64)
+	}
+	if n := len(oneDay.list("hours")); n != 24 || hoursDown != 180.0 {
+		t.Fatalf("the day came as %d hours with %v minutes down, want 24 and 180: %s", n, hoursDown, oneDay.Raw)
+	}
+	threeDays := summary(w.supervisor, "site_id="+w.site+"&from="+dayOf(yesterday.AddDate(0, 0, -2))+"&to="+dayOf(yesterday), 200)
+	if n := len(threeDays.list("hours")); n != 0 {
+		t.Fatalf("a range of more than two days should have no hours, got %d", n)
+	}
+
 	// Staff totals match the site's own day view.
 	view := w.expect(w.call("GET", "/api/v1/sites/"+w.site+"/registry?from="+dayOf(yesterday)+"&to="+dayOf(yesterday), nil, w.supervisor), 200)
 	vt := view.list("days")[0].(map[string]any)["totals"].(map[string]any)

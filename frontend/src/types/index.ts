@@ -186,6 +186,7 @@ export type {
   RegistryOutagesPage,
   RegistrySummary,
   RegistrySummaryDay,
+  RegistrySummaryHour,
   RegistrySummaryFilter,
   RegistrySummaryTotals,
   RegistryTopSite,

@@ -31,6 +31,7 @@ import type {
   Ticket,
 } from '../../types'
 import {
+  MAX_HOURLY_DAYS,
   MAX_RANGE_DAYS,
   RANGE_PRESETS,
   RANGE_PRESET_LABELS,
@@ -42,6 +43,7 @@ import {
   formatMinutesTotal,
   formatPercent,
   generatorMinutesOnDay,
+  hourPoints,
   isInProgress,
   resolveRange,
   restoreFigures,
@@ -50,6 +52,7 @@ import {
   shiftDate,
   toast,
   watToday,
+  type HourPoint,
   type RangePreset,
 } from '../../utils'
 import { SkeletonChartRow, SkeletonStatCards } from '../skeletons'
@@ -64,6 +67,7 @@ import {
   type Column,
 } from '../ui'
 import { PastReportsCharts, type PastDayPoint } from './PastReportsCharts'
+import { PastReportsHourCharts } from './PastReportsHourCharts'
 import { RegistryDayBadges } from './RegistryDayBadges'
 import { RegistryHeatGrid } from './RegistryHeatGrid'
 import { SitePicker } from './SitePicker'
@@ -234,7 +238,7 @@ export function PastReports({
 }: PastReportsProps) {
   const permissions = usePermissions()
   const today = watToday(new Date(nowMs))
-  const [preset, setPreset] = useState<RangePreset>('last7')
+  const [preset, setPreset] = useState<RangePreset>('today')
   const [custom, setCustom] = useState({ from: shiftDate(today, -6), to: today })
   const [pickedSites, setPickedSites] = useState<string[]>(NO_SITES_PICKED)
   const [region, setRegion] = useState('')
@@ -339,6 +343,21 @@ export function PastReports({
       inProgress: day.partial === true || isInProgress(day.date, today),
     }))
   }, [single, rows, summary, today])
+
+  // One or two days are drawn hour by hour: a daily chart of a single day is
+  // one point and says nothing.
+  const hourly = hasRange && datesInRange(range).length <= MAX_HOURLY_DAYS
+  const hours = useMemo<HourPoint[]>(() => {
+    if (!hourly) return []
+    if (single) return hourPoints(closedDays, nowMs)
+    return (summary?.hours ?? []).map((hour) => ({
+      at: new Date(hour.at).getTime(),
+      availabilityPct: hour.availabilityPercent,
+      downMinutes: hour.availabilityPercent === null ? null : hour.downtimeMinutes,
+      inProgress: hour.partial,
+    }))
+  }, [hourly, single, closedDays, summary, nowMs])
+  const hasHourFigures = hours.some((p) => p.availabilityPct !== null)
 
   const loading = single ? registryQuery.isLoading : summaryQuery.isLoading
   const failed = single ? registryQuery.isError : summaryQuery.isError
@@ -708,7 +727,9 @@ export function PastReports({
             restored, so it is not the same as the minutes DOWN unless one outage has been restored.
           </p>
 
-          {points.length > 0 && points.some((p) => p.availabilityPct !== null) ? (
+          {hourly && hasHourFigures ? (
+            <PastReportsHourCharts points={hours} stacked={compact} />
+          ) : !hourly && points.length > 0 && points.some((p) => p.availabilityPct !== null) ? (
             <PastReportsCharts points={points} stacked={compact} />
           ) : (
             <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-6 text-sm text-text-muted">

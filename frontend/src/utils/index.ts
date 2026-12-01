@@ -101,6 +101,7 @@ export { siteOperationsErrors, parseOptionalNumber } from './registryValidation'
 export type { SiteOperationsFormValues } from './registryValidation'
 export { tabForPath } from './hubTabs'
 export {
+  MAX_HOURLY_DAYS,
   MAX_RANGE_DAYS,
   RANGE_PRESETS,
   RANGE_PRESET_LABELS,
@@ -108,10 +109,14 @@ export {
   datesInRange,
   daysInRange,
   generatorMinutesOnDay,
+  hourPoints,
   isInProgress,
+  isLagosMidnight,
   minutesElapsedToday,
   resolveRange,
   restoreFigures,
+  timeAxisLabel,
+  timeAxisTicks,
   voltagePoints,
   voltageStats,
   weightedAvailability,
@@ -119,6 +124,7 @@ export {
 export type {
   CauseRow,
   DateRange,
+  HourPoint,
   RangePreset,
   ResolvedRange,
   RestoreFigures,

@@ -13,7 +13,7 @@ import {
 import { ROUTES } from '../../constants'
 import { useSiteOperations } from '../../hooks'
 import type { RegistryDay } from '../../types'
-import { voltagePoints, type VoltagePoint } from '../../utils'
+import { timeAxisLabel, timeAxisTicks, voltagePoints, type VoltagePoint } from '../../utils'
 
 export interface VoltageChartProps {
   siteId: string
@@ -29,48 +29,6 @@ export interface VoltageChartProps {
 const LINE_COLOR = 'var(--color-primary-600)'
 const BAND_COLOR = 'var(--color-primary-100)'
 const AXIS_TICK = { fontSize: 12, fill: 'var(--color-text-muted)' }
-
-const HOUR_MS = 3_600_000
-const DAY_MS = 24 * HOUR_MS
-// Lagos is UTC+1 all year, so its midnights are whole days after the epoch, less an hour.
-const LAGOS_OFFSET_MS = HOUR_MS
-
-function isMidnight(at: number): boolean {
-  return (at + LAGOS_OFFSET_MS) % DAY_MS === 0
-}
-
-// Ticks on whole hours (up to two days) or on midnights (longer), so each label
-// is a different moment and never the same date twice.
-function axisTicks(first: number, last: number): number[] {
-  const span = last - first
-  const step =
-    span <= DAY_MS
-      ? 3 * HOUR_MS
-      : span <= 2 * DAY_MS
-        ? 6 * HOUR_MS
-        : Math.max(1, Math.ceil(span / DAY_MS / 8)) * DAY_MS
-  const base = step >= DAY_MS ? DAY_MS : step
-  // Align to Lagos hours: shift to local time, round up, shift back.
-  const start = Math.ceil((first + LAGOS_OFFSET_MS) / base) * base - LAGOS_OFFSET_MS
-  const ticks: number[] = []
-  for (let t = start; t <= last; t += step) ticks.push(t)
-  return ticks
-}
-
-function axisLabel(at: number): string {
-  const hour = new Date(at).toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'Africa/Lagos',
-  })
-  const day = new Date(at).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'Africa/Lagos',
-  })
-  return isMidnight(at) ? day : hour
-}
 
 function hourLabel(at: number): string {
   return new Date(at).toLocaleString('en-GB', {
@@ -183,8 +141,8 @@ export function VoltageChart({ siteId, days, canSetRange, onSetRange }: VoltageC
               type="number"
               scale="time"
               domain={[first, last]}
-              ticks={axisTicks(first, last)}
-              tickFormatter={axisLabel}
+              ticks={timeAxisTicks(first, last)}
+              tickFormatter={timeAxisLabel}
               axisLine={false}
               tickLine={false}
               tick={AXIS_TICK}
