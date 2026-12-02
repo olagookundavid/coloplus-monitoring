@@ -17,6 +17,7 @@ import {
   formatElapsed,
   formatMinutesTotal,
   formatPercent,
+  pendingIsStale,
   shiftDate,
   toast,
   watToday,
@@ -27,6 +28,7 @@ import { AlertRecipientsCard } from './AlertRecipientsCard'
 import { RegistryChangeList } from './RegistryChangeList'
 import { DayRequests, type RequestHandler } from './RequestActions'
 import type { RegistryEventKind } from './RegistryEventPanel'
+import type { PendingFlowMode } from './RegistryPendingPanel'
 import { PastReports } from './PastReports'
 import { RegistryDayBadges } from './RegistryDayBadges'
 import { RegistryHourStrip } from './RegistryHourStrip'
@@ -40,12 +42,16 @@ export interface SiteRegistryPanelProps {
   open: boolean
   onClose: () => void
   onRecord: (kind: RegistryEventKind) => void
+  /** Marks the site pending confirmation, or confirms a pending one as DOWN. */
+  onPending: (mode: PendingFlowMode) => void
+  /** Opens "Change power mode" for this site. */
+  onChangePowerMode: () => void
   onOpenFuel: () => void
   /** A customer chooses to dispute or ask about a day or an outage. */
   onRequest?: RequestHandler
 }
 
-type PanelTab = 'days' | 'past' | 'changes' | 'outage' | 'fuel' | 'settings'
+type PanelTab = 'days' | 'past' | 'changes' | 'outage' | 'fuel' | 'emails' | 'settings'
 
 const DAYS_PER_PAGE = 7
 // The registry answers for at most 92 days at a time.
@@ -203,6 +209,8 @@ export function SiteRegistryPanel({
   open,
   onClose,
   onRecord,
+  onPending,
+  onChangePowerMode,
   onOpenFuel,
   onRequest,
 }: SiteRegistryPanelProps) {
@@ -215,7 +223,9 @@ export function SiteRegistryPanel({
     : null
   const [tab, setTab] = useState<PanelTab>(() => {
     const wanted = searchParams.get('tab')
-    return wanted === 'outage' || wanted === 'past' || wanted === 'settings' ? wanted : 'days'
+    return wanted === 'outage' || wanted === 'past' || wanted === 'settings' || wanted === 'emails'
+      ? wanted
+      : 'days'
   })
   const [dayCount, setDayCount] = useState(() => {
     if (!linkedDay) return DAYS_PER_PAGE
@@ -275,7 +285,8 @@ export function SiteRegistryPanel({
   // The outage tab is for Coloplus staff who hold incident access; a customer
   // (published.read, no incidents.read) never gets it.
   const canSeeOutage = permissions.can('incidents.read')
-  const canConfigure = permissions.can('sites.configure') || permissions.can('alerts.configure')
+  const canConfigure = permissions.can('sites.configure')
+  const canConfigureEmails = permissions.can('alerts.configure')
 
   const tabs: { value: PanelTab; label: string }[] = [
     { value: 'days', label: 'Days' },
@@ -283,6 +294,7 @@ export function SiteRegistryPanel({
     { value: 'changes', label: waiting > 0 ? `Changes (${waiting} waiting)` : 'Changes' },
     ...(canSeeOutage ? [{ value: 'outage' as const, label: 'Outage' }] : []),
     ...(canSeeFuel ? [{ value: 'fuel' as const, label: 'Fuel' }] : []),
+    ...(canConfigureEmails ? [{ value: 'emails' as const, label: 'Who is emailed' }] : []),
     ...(canConfigure ? [{ value: 'settings' as const, label: 'Settings' }] : []),
   ]
   const activeTab = tabs.some((item) => item.value === tab) ? tab : 'days'
@@ -318,6 +330,19 @@ export function SiteRegistryPanel({
                 </span>
               )}
             </div>
+            {site.status === 'pending_confirmation' && (
+              <p
+                className={`mt-2 text-sm ${
+                  site.statusSince && pendingIsStale(site.statusSince, nowMs)
+                    ? 'font-semibold text-warning-700'
+                    : 'text-text-muted'
+                }`}
+              >
+                {site.statusSince && pendingIsStale(site.statusSince, nowMs)
+                  ? 'Waiting a long time. Confirm it as DOWN with the cause, or mark the site UP. Until then its time counts as UP.'
+                  : 'A sign of an outage, not confirmed yet. No incident is open and the time counts as UP until it is confirmed as DOWN or the site is marked UP.'}
+              </p>
+            )}
             {site.status === 'down' && site.reason && (
               <p className="mt-2 text-sm text-text">
                 {site.reason.component ? `${componentLabel(site.reason.component)} · ` : ''}
@@ -332,29 +357,38 @@ export function SiteRegistryPanel({
                   ? ` for ${formatElapsed(site.generatorSince, nowMs)}`
                   : ''}
                 {' · '}Grid {site.grid === 'off' ? 'off' : 'on'}
+                {site.powerMode && (
+                  <StatusBadge label={`Power: ${site.powerMode.label}`} tone="info" />
+                )}
                 {site.fuel && <BasisBadge basis="estimate" />}
               </p>
             )}
             {site.canChange && (
               <div className="mt-3 flex flex-wrap gap-2">
-                {site.status === 'up' ? (
-                  <Button variant="danger" onClick={() => onRecord('down')}>
-                    Mark DOWN
+                {site.status === 'up' && (
+                  <>
+                    <Button variant="danger" onClick={() => onRecord('down')}>
+                      Mark DOWN
+                    </Button>
+                    <Button variant="outline" onClick={() => onPending('mark')}>
+                      Mark pending
+                    </Button>
+                  </>
+                )}
+                {site.status === 'pending_confirmation' && (
+                  <Button variant="danger" onClick={() => onPending('confirm')}>
+                    Confirm DOWN
                   </Button>
-                ) : (
+                )}
+                {site.status !== 'up' && (
                   <Button variant="success" onClick={() => onRecord('up')}>
                     Mark UP
                   </Button>
                 )}
                 {canSeeDetail && (
-                  <>
-                    <Button variant="outline" onClick={() => onRecord('generator')}>
-                      Generator on or off
-                    </Button>
-                    <Button variant="outline" onClick={() => onRecord('grid')}>
-                      Grid on or off
-                    </Button>
-                  </>
+                  <Button variant="outline" onClick={onChangePowerMode}>
+                    Change power mode
+                  </Button>
                 )}
               </div>
             )}
@@ -496,32 +530,27 @@ export function SiteRegistryPanel({
             </div>
           )}
 
+          {activeTab === 'emails' && (
+            <div className="flex flex-col gap-3">
+              <h3 className="text-base font-semibold text-text">Who is emailed about this site</h3>
+              <p className="text-sm text-text-muted">
+                Choose who is emailed when this site goes DOWN, comes back UP or runs low on fuel.
+                Set separately for each site and each email. People are chosen from those who have
+                access to this site. Until you choose, the supervisors on the site are emailed.
+              </p>
+              {ALERT_KINDS.map((kind) => (
+                <AlertRecipientsCard key={kind} siteId={site.siteId} kind={kind} />
+              ))}
+            </div>
+          )}
+
           {activeTab === 'settings' && (
-            <div className="flex flex-col gap-6">
-              {permissions.can('sites.configure') && (
-                <div className="flex flex-col gap-3">
-                  <h3 className="text-base font-semibold text-text">Operating values</h3>
-                  <SiteOperationsForm
-                    siteId={site.siteId}
-                    canEditStartDate={permissions.can('sites.configure')}
-                  />
-                </div>
-              )}
-              {permissions.can('alerts.configure') && (
-                <div className="flex flex-col gap-3">
-                  <h3 className="text-base font-semibold text-text">
-                    Who is emailed about this site
-                  </h3>
-                  <p className="text-sm text-text-muted">
-                    Choose who is emailed when this site goes DOWN, comes back UP or runs low on
-                    fuel. Set separately for each site and each email. Until you choose, the
-                    supervisors on the site are emailed.
-                  </p>
-                  {ALERT_KINDS.map((kind) => (
-                    <AlertRecipientsCard key={kind} siteId={site.siteId} kind={kind} />
-                  ))}
-                </div>
-              )}
+            <div className="flex flex-col gap-3">
+              <h3 className="text-base font-semibold text-text">Operating values</h3>
+              <SiteOperationsForm
+                siteId={site.siteId}
+                canEditStartDate={permissions.can('sites.configure')}
+              />
             </div>
           )}
         </div>

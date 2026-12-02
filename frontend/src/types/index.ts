@@ -192,6 +192,9 @@ export type {
   RegistryTopSite,
   DowntimeReason,
   RecordRegistryEventInput,
+  PowerChoice,
+  ChangePowerModeInput,
+  ChangePowerModeResult,
   RecordRegistryEventResult,
   SiteOperations,
   AlertKind,
@@ -207,6 +210,7 @@ export {
   APPROVAL_LIST_LIMIT,
 } from './approval'
 export type { ApprovalItem, ApprovalKind, ApprovalsResult } from './approval'
+export type { ConfirmRegistryEventInput, ConfirmRegistryEventResult } from './registryConfirm'
 export type { PermissionDefinition, RoleAccessChange, RoleAccessRow, RolesAccess } from './roles'
 export { DOWNTIME_COMPONENTS, DOWNTIME_COMPONENT_LABELS } from './downtimeReason'
 export type { DowntimeComponent, NewDowntimeReason, DowntimeReasonChange } from './downtimeReason'

@@ -154,6 +154,8 @@ export {
   fetchAlertRecipients,
   updateAlertRecipients,
 } from './registry'
+export { changePowerMode } from './registryPower'
+export { confirmRegistryEvent } from './registryConfirm'
 export { fetchApprovals } from './approvals'
 export { fetchRolesAccess, saveRoleAccess } from './roles'
 export {

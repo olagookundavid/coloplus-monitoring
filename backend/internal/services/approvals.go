@@ -105,7 +105,7 @@ func (s *ApprovalService) Inbox(ctx context.Context, actor domain.Actor, kind, s
 		for _, e := range list {
 			out = append(out, ApprovalItem{
 				Kind: ApprovalRegistry, ID: e.ID, SiteID: e.SiteID,
-				Title:  fmt.Sprintf("Late entry: %s %s", e.Track, strings.ToUpper(e.Value)),
+				Title:  fmt.Sprintf("Late entry: %s %s", e.Track, entryValueWords(e.Value)),
 				Detail: fmt.Sprintf("happened %s, entered %s", e.OccurredAt.Format(time.RFC3339), e.EnteredAt.Format(time.RFC3339)),
 				By:     e.EnteredBy, At: e.EnteredAt, CanDecide: e.EnteredBy != actor.UserID,
 			})

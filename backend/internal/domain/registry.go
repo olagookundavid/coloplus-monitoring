@@ -25,6 +25,12 @@ const (
 const (
 	StatusUp   = "up"
 	StatusDown = "down"
+	// StatusPendingConfirmation says a sign of an outage was seen but the site is
+	// not yet confirmed DOWN (DECISIONS 088). It is not an outage: it opens no
+	// incident and counts as up for every figure, until it is confirmed with the
+	// real cause (a DOWN entry at the same moment) or cleared (an UP entry). It is
+	// not called "pending" because an entry waiting for a supervisor already is.
+	StatusPendingConfirmation = "pending_confirmation"
 
 	GeneratorRunning = "running"
 	GeneratorStopped = "stopped"
@@ -59,7 +65,7 @@ func (t RegistryTrack) DefaultValue() string {
 func (t RegistryTrack) ValidValue(v string) bool {
 	switch t {
 	case TrackStatus:
-		return v == StatusUp || v == StatusDown
+		return v == StatusUp || v == StatusDown || v == StatusPendingConfirmation
 	case TrackGenerator:
 		return v == GeneratorRunning || v == GeneratorStopped
 	case TrackGrid:
@@ -261,7 +267,11 @@ func RegistrySpans(events []RegistryEvent, track RegistryTrack, from, to time.Ti
 			continue
 		}
 		ev := e
-		out = append(out, RegistrySpan{Value: cur.Value, From: start, To: e.OccurredAt, Event: cur.Event, EndedBy: &ev})
+		// Two entries at one moment (a pending confirmation, then its DOWN) leave
+		// no time between them: the first is history, not a stretch of the track.
+		if e.OccurredAt.After(start) {
+			out = append(out, RegistrySpan{Value: cur.Value, From: start, To: e.OccurredAt, Event: cur.Event, EndedBy: &ev})
+		}
 		start = e.OccurredAt
 		cur = TrackState{Value: e.Value, Since: e.OccurredAt, Event: &ev}
 	}
@@ -359,8 +369,11 @@ func RegistryDayFigures(events []RegistryEvent, from, to time.Time) RegistryFigu
 
 // RegistryHour is one hour of the day in the day view.
 type RegistryHour struct {
-	Hour        int
-	Status      string // "up", "down", "mixed", or "" for an hour that has not happened
+	Hour int
+	// Status is "up", "down", "mixed", "pending_confirmation" (the site was not
+	// down in the hour but part of it was pending confirmation, and counts as up)
+	// or "" for an hour that has not happened.
+	Status      string
 	DownMinutes int
 }
 
@@ -379,9 +392,9 @@ func RegistryHours(events []RegistryEvent, dayStart, windowEnd time.Time) []Regi
 		if he.After(windowEnd) {
 			he = windowEnd
 		}
-		var down time.Duration
+		var down, pending time.Duration
 		for _, s := range spans {
-			if s.Value != StatusDown {
+			if s.Value != StatusDown && s.Value != StatusPendingConfirmation {
 				continue
 			}
 			from, to := s.From, s.To
@@ -392,11 +405,17 @@ func RegistryHours(events []RegistryEvent, dayStart, windowEnd time.Time) []Regi
 				to = he
 			}
 			if to.After(from) {
-				down += to.Sub(from)
+				if s.Value == StatusDown {
+					down += to.Sub(from)
+				} else {
+					pending += to.Sub(from)
+				}
 			}
 		}
 		out[h].DownMinutes = int(down / time.Minute)
 		switch {
+		case down == 0 && pending > 0:
+			out[h].Status = StatusPendingConfirmation
 		case down == 0:
 			out[h].Status = StatusUp
 		case down >= he.Sub(hs):
@@ -424,6 +443,11 @@ func GeneratorMinutes(events []RegistryEvent, from, to time.Time) float64 {
 // entry pointless.
 func ConflictWith(events []RegistryEvent, track RegistryTrack, value string, occurred time.Time, loc *time.Location) string {
 	before := StateAt(events, track, occurred)
+	if track == TrackStatus {
+		if msg := pendingConflict(events, before, value, occurred); msg != "" {
+			return msg
+		}
+	}
 	if before.Value == value {
 		return fmt.Sprintf("it is already %s at that time", strings.ToUpper(value))
 	}
@@ -434,6 +458,39 @@ func ConflictWith(events []RegistryEvent, track RegistryTrack, value string, occ
 					e.OccurredAt.In(loc).Format("2 Jan 15:04"), strings.ToUpper(value))
 			}
 			break
+		}
+	}
+	return ""
+}
+
+// pendingConflict holds a status entry to the rules of the pending confirmation
+// (DECISIONS 088): it is only entered from UP and after every other status entry,
+// it is completed (with a DOWN carrying the cause) or cleared (an UP) before
+// anything else, and a DOWN is never entered while one is waiting.
+func pendingConflict(events []RegistryEvent, before TrackState, value string, occurred time.Time) string {
+	laterPending := false
+	laterAny := false
+	for _, e := range forTrack(events, TrackStatus) {
+		if e.OccurredAt.After(occurred) {
+			laterAny = true
+			if e.Value == StatusPendingConfirmation {
+				laterPending = true
+			}
+		}
+	}
+	switch value {
+	case StatusPendingConfirmation:
+		switch {
+		case before.Value == StatusDown:
+			return "the site is already DOWN at that time; there is nothing to confirm"
+		case before.Value == StatusPendingConfirmation:
+			return "the site is already pending confirmation; confirm it as DOWN with the cause, or mark it UP"
+		case laterAny:
+			return "a later status entry is already on record; a pending confirmation has to come after it"
+		}
+	case StatusDown:
+		if before.Value == StatusPendingConfirmation || laterPending {
+			return "the site is pending confirmation: confirm or clear the pending entry first, and give the cause when you confirm it"
 		}
 	}
 	return ""

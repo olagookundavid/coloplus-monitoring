@@ -116,7 +116,7 @@ func (a *api) registryBoard(c *gin.Context) {
 	out := dto.RegistryBoardResponse{
 		AsOf: b.AsOf.In(a.loc),
 		Summary: dto.RegistrySummaryDTO{
-			Up: b.Summary.Up, Down: b.Summary.Down, GeneratorsRunning: b.Summary.GeneratorsRunning,
+			Up: b.Summary.Up, Down: b.Summary.Down, PendingConfirmation: b.Summary.PendingConfirmation, GeneratorsRunning: b.Summary.GeneratorsRunning,
 			LowFuel: b.Summary.LowFuel, DowntimeMinutesToday: b.Summary.DowntimeMinutesToday,
 		},
 		Sites: make([]dto.RegistryBoardSiteDTO, len(b.Sites)),
@@ -130,6 +130,7 @@ func (a *api) registryBoard(c *gin.Context) {
 			SiteID: r.Site.ID, SiteName: r.Site.Name, CustomerSiteCode: r.Site.CustomerSiteCode, State: r.Site.State,
 			Status: r.Status, StatusBasis: basis, Reason: boardReasonDTO(r.Reason),
 			Today: figuresDTO(r.Today), Live: true, PendingEntries: r.Pending, CanChange: r.CanChange,
+			ConfirmEntryID: r.ConfirmEntryID,
 		}
 		if actor.Can(domain.PermPublishedRead) {
 			row.IncidentID = r.IncidentID
@@ -151,6 +152,9 @@ func (a *api) registryBoard(c *gin.Context) {
 		}
 		row.Generator, row.GeneratorSince = trackString(r.Generator)
 		row.Grid, row.GridSince = trackString(r.Grid)
+		if r.Generator != nil {
+			row.PowerMode, row.PowerSources = powerChoiceDTO(r.PowerMode), powerChoiceDTOs(r.PowerSources)
+		}
 		out.Sites[i] = row
 	}
 	a.respondNamed(c, http.StatusOK, out)
@@ -247,7 +251,7 @@ func (a *api) siteRegistry(c *gin.Context) {
 // recordRegistryEvent godoc
 //
 //	@Summary		Record a change on a site
-//	@Description	Marks a site UP or DOWN, or records the generator or grid changing. A DOWN entry needs a reason from GET /downtime-reasons (and a description when the reason asks for one); it opens the site's incident automatically, tells the people chosen for the site, and can record whether the generator is still running. An UP entry records restoration on that incident. occurred_at defaults to now; further back than the backdating window it is saved as pending_approval and a supervisor has to approve it before it counts. An entry must change the track: marking an UP site UP answers 409. Send a client_key so a retry returns the same entry (200 instead of 201).
+//	@Description	Marks a site UP, DOWN or pending confirmation (value pending_confirmation, no reason: a sign of an outage that is not yet confirmed; it is not down, opens no incident and counts as up until it is confirmed with POST /registry/events/{id}/confirm or cleared with an UP entry; it can only follow UP, and while it is on record a DOWN answers 409), or records the generator or grid changing. A DOWN entry needs a reason from GET /downtime-reasons (and a description when the reason asks for one); it opens the site's incident automatically, tells the people chosen for the site, and can record whether the generator is still running. An UP entry records restoration on that incident. occurred_at defaults to now; further back than the backdating window it is saved as pending_approval and a supervisor has to approve it before it counts. An entry must change the track: marking an UP site UP answers 409. Send a client_key so a retry returns the same entry (200 instead of 201).
 //	@Tags			registry
 //	@Accept			json
 //	@Produce		json

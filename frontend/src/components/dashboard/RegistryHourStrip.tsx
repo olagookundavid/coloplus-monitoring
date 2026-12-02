@@ -24,6 +24,7 @@ function pad(hour: number): string {
 
 function pieceClass(track: RegistryTrack, value: string): string {
   if (track === 'status') {
+    if (value === 'pending_confirmation') return 'bg-warning-soft text-warning-700'
     return value === 'down' ? 'bg-danger-50 text-danger-600' : 'bg-primary-soft text-primary-700'
   }
   if (track === 'generator') {
@@ -80,7 +81,7 @@ export function RegistryHourStrip({
           const label =
             volts !== undefined && volts !== null
               ? `${pad(hour)}:00: ${volts.toFixed(1)} V`
-              : entry && entry.status !== 'up'
+              : entry && entry.status !== 'up' && entry.status !== 'pending_confirmation'
                 ? `${pad(hour)}:00: no supply`
                 : `${pad(hour)}:00: no reading`
           return (

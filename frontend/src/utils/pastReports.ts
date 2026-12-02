@@ -227,7 +227,10 @@ export function voltagePoints(days: RegistryDay[]): VoltagePoint[] {
         points.push({
           at,
           volts: null,
-          missing: entry && entry.status !== 'up' ? 'no supply' : 'no reading',
+          missing:
+            entry && entry.status !== 'up' && entry.status !== 'pending_confirmation'
+              ? 'no supply'
+              : 'no reading',
         })
       }
     }

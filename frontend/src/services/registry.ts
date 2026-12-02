@@ -90,6 +90,7 @@ interface BoardSiteDTO {
   status: RegistryStatus
   status_since: string | null
   status_basis?: RegistryStatusBasis
+  confirm_entry_id?: string
   reason?: ReasonDTO | null
   incident?: IncidentRefDTO | null
   /** A customer gets the outage's id and reference instead of `incident`. */
@@ -98,6 +99,8 @@ interface BoardSiteDTO {
   generator?: GeneratorState | null
   generator_since?: string
   grid?: GridState | null
+  power_mode?: { code: string; label: string } | null
+  power_sources?: { code: string; label: string }[] | null
   fuel?: FuelDTO | null
   voltage?: VoltageDTO | null
   today: TodayDTO
@@ -111,6 +114,7 @@ interface BoardDTO {
   summary: {
     up: number
     down: number
+    pending_confirmation?: number
     generators_running?: number
     low_fuel?: number
     downtime_minutes_today: number
@@ -180,12 +184,15 @@ function mapBoardSite(dto: BoardSiteDTO): RegistryBoardSite {
     generator: dto.generator,
     generatorSince: dto.generator_since,
     grid: dto.grid,
+    powerMode: dto.power_mode ?? null,
+    powerSources: dto.power_sources ?? undefined,
     fuel: mapFuel(dto.fuel),
     voltage: mapVoltage(dto.voltage),
     today: mapToday(dto.today),
     live: dto.live ?? true,
     pendingEntries: dto.pending_entries ?? 0,
     canChange: dto.can_change ?? false,
+    confirmEntryId: dto.confirm_entry_id,
   }
 }
 
@@ -207,6 +214,7 @@ export async function fetchRegistryBoard(region?: string): Promise<RegistryBoard
       summary: {
         up: data.summary.up,
         down: data.summary.down,
+        pendingConfirmation: data.summary.pending_confirmation ?? 0,
         generatorsRunning: data.summary.generators_running,
         lowFuel: data.summary.low_fuel,
         downtimeMinutesToday: data.summary.downtime_minutes_today,
@@ -233,7 +241,7 @@ interface SegmentDTO {
 // and reduced to its WAT hour.
 interface HourDTO {
   hour: number | string
-  status: 'up' | 'down' | 'mixed'
+  status: 'up' | 'down' | 'mixed' | 'pending_confirmation'
   down_minutes: number
   volts?: number | null
   simulated?: boolean

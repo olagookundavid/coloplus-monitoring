@@ -232,6 +232,8 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.PATCH("/downtime-reasons/:code", h.updateDowntimeReason)
 	authed.GET("/sites/:id/registry", h.siteRegistry)
 	authed.POST("/sites/:id/registry/events", h.recordRegistryEvent)
+	authed.POST("/sites/:id/registry/power-mode", h.setPowerMode)
+	authed.POST("/registry/events/:id/confirm", h.confirmRegistryEvent)
 	authed.POST("/registry/events/:id/void", h.voidRegistryEvent)
 	authed.POST("/registry/events/:id/approve", h.approveRegistryEvent)
 	authed.POST("/registry/events/:id/reject", h.rejectRegistryEvent)

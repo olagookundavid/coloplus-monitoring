@@ -129,28 +129,39 @@ type RegistryBoardSiteDTO struct {
 	SiteName         string `json:"site_name"`
 	CustomerSiteCode string `json:"customer_site_code"`
 	State            string `json:"state"`
-	// Status is up or down. StatusBasis is entered when someone entered a
-	// status today, otherwise assumed.
+	// Status is up, down or pending_confirmation (a sign of an outage not yet
+	// confirmed: not down, counted as up, until confirmed with the cause or
+	// cleared). StatusBasis is entered when someone entered a status today,
+	// otherwise assumed.
 	Status      string             `json:"status" example:"down"`
 	StatusSince *time.Time         `json:"status_since"`
 	StatusBasis string             `json:"status_basis" example:"entered"`
 	Reason      *RegistryReasonDTO `json:"reason"`
 	// Incident (with its title) is for Coloplus staff. A customer gets only the
 	// outage's reference: the title can name the fault, which the customer is not shown.
-	Incident       *IncidentRefDTO     `json:"incident"`
-	IncidentID     string              `json:"incident_id,omitempty"`
-	IncidentRef    string              `json:"incident_ref,omitempty" names:"IncidentID:incident_ref"`
-	Generator      *string             `json:"generator"`
-	GeneratorSince *time.Time          `json:"generator_since"`
-	Grid           *string             `json:"grid"`
-	GridSince      *time.Time          `json:"grid_since"`
-	Fuel           *RegistryFuelDTO    `json:"fuel"`
-	Voltage        *RegistryVoltageDTO `json:"voltage"`
-	Today          RegistryFiguresDTO  `json:"today"`
+	Incident       *IncidentRefDTO `json:"incident"`
+	IncidentID     string          `json:"incident_id,omitempty"`
+	IncidentRef    string          `json:"incident_ref,omitempty" names:"IncidentID:incident_ref"`
+	Generator      *string         `json:"generator"`
+	GeneratorSince *time.Time      `json:"generator_since"`
+	Grid           *string         `json:"grid"`
+	GridSince      *time.Time      `json:"grid_since"`
+	// PowerMode is what is running the site now (grid, generator, battery),
+	// read from the generator and grid; null when it cannot be told. PowerSources
+	// are the choices "Change power mode" offers. Both come to whoever holds
+	// registry.detail.
+	PowerMode    *PowerChoiceDTO     `json:"power_mode"`
+	PowerSources []PowerChoiceDTO    `json:"power_sources"`
+	Fuel         *RegistryFuelDTO    `json:"fuel"`
+	Voltage      *RegistryVoltageDTO `json:"voltage"`
+	Today        RegistryFiguresDTO  `json:"today"`
 	// Live is always true on the board: today is live and not yet approved.
 	Live           bool `json:"live"`
 	PendingEntries int  `json:"pending_entries"`
 	CanChange      bool `json:"can_change"`
+	// ConfirmEntryID is the pending entry to confirm while the status is
+	// pending_confirmation (POST /registry/events/{id}/confirm).
+	ConfirmEntryID string `json:"confirm_entry_id,omitempty"`
 }
 
 // RegistryFuelDTO is the site's estimated tank level, Coloplus-only.
@@ -171,8 +182,11 @@ type RegistryVoltageDTO struct {
 
 // RegistrySummaryDTO feeds the tiles above the board.
 type RegistrySummaryDTO struct {
-	Up                   int `json:"up"`
-	Down                 int `json:"down"`
+	Up   int `json:"up"`
+	Down int `json:"down"`
+	// PendingConfirmation counts sites with an unconfirmed sign of an outage;
+	// they are in neither up nor down.
+	PendingConfirmation  int `json:"pending_confirmation"`
 	GeneratorsRunning    int `json:"generators_running"`
 	LowFuel              int `json:"low_fuel"`
 	DowntimeMinutesToday int `json:"downtime_minutes_today"`

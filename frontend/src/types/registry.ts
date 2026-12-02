@@ -5,7 +5,10 @@
 // response, so every role-dependent field is optional here and the UI renders
 // on presence, never on a role name.
 
-export type RegistryStatus = 'up' | 'down'
+/** pending_confirmation: a sign of an outage was seen but the site is not yet
+    confirmed DOWN. It is not down, no incident is open and it counts as UP in
+    every figure until it is confirmed with the cause or cleared (DECISIONS 088). */
+export type RegistryStatus = 'up' | 'down' | 'pending_confirmation'
 /** "assumed" means nobody entered anything for the stretch: it is carried
     forward and is never confirmed. */
 export type RegistryStatusBasis = 'entered' | 'assumed'
@@ -70,17 +73,28 @@ export interface RegistryBoardSite {
   generator?: GeneratorState | null
   generatorSince?: string
   grid?: GridState | null
+  /** What is running the site now, read from the generator and grid. null when
+      the registry cannot tell. Sent with registry.detail. */
+  powerMode?: PowerChoice | null
+  /** The modes this site can run on, from its installed power sources (set when
+      the site is set up): what "Change power mode" offers. */
+  powerSources?: PowerChoice[]
   fuel?: RegistryFuel | null
   voltage?: RegistryVoltage | null
   today: RegistryToday
   live: boolean
   pendingEntries: number
   canChange: boolean
+  /** The pending entry to confirm while the status is pending_confirmation;
+      sent only to someone who can record. */
+  confirmEntryId?: string
 }
 
 export interface RegistryBoardSummary {
   up: number
   down: number
+  /** Sites with an unconfirmed sign of an outage; in neither up nor down. */
+  pendingConfirmation: number
   /** Present for anyone who holds registry.detail. */
   generatorsRunning?: number
   /** Present for anyone who holds registry.detail. */
@@ -117,7 +131,7 @@ export interface RegistrySegment {
 export interface RegistryHour {
   /** 0 to 23, WAT. */
   hour: number
-  status: 'up' | 'down' | 'mixed'
+  status: 'up' | 'down' | 'mixed' | 'pending_confirmation'
   downMinutes: number
   /** undefined when the response carries no voltage (customer view); null
       where there is no supply, such as an hour with downtime. */
@@ -357,6 +371,30 @@ export interface SiteOperations {
   voltageMax: number | null
   /** YYYY-MM-DD; null means the site is not on the registry yet. */
   registryStartedOn: string | null
+}
+
+/** A power mode: the code the API takes and the words people read. */
+export interface PowerChoice {
+  code: string
+  label: string
+}
+
+export interface ChangePowerModeInput {
+  siteId: string
+  mode: string
+  /** ISO time; leave out for now. */
+  occurredAt?: string
+  note?: string
+  clientKey: string
+}
+
+export interface ChangePowerModeResult {
+  /** True when the change is late and waits for a supervisor. */
+  pending: boolean
+  /** The same client_key had already been recorded. */
+  repeated: boolean
+  /** What is running the site now. */
+  mode: PowerChoice | null
 }
 
 export type AlertKind = 'site_down' | 'site_up' | 'fuel_low'

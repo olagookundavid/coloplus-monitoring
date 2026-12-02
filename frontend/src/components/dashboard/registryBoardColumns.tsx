@@ -7,10 +7,12 @@ import {
   formatElapsed,
   formatMinutesTotal,
   formatTimeWAT,
+  pendingIsStale,
   watToday,
 } from '../../utils'
 import { BasisBadge, Button, RowActions, StatusBadge, type Column, type RowAction } from '../ui'
 import type { RegistryEventKind } from './RegistryEventPanel'
+import type { PendingFlowMode } from './RegistryPendingPanel'
 import { RegistryStatusBadge } from './RegistryStatusBadge'
 
 export interface RegistryBoardColumnOptions {
@@ -22,7 +24,13 @@ export interface RegistryBoardColumnOptions {
   isStaff: boolean
   can: (permission: string | string[]) => boolean
   onRecord: (kind: RegistryEventKind, site: RegistryBoardSite) => void
+  /** Marks a site pending confirmation, or confirms a pending one as DOWN. */
+  onPending: (mode: PendingFlowMode, site: RegistryBoardSite) => void
+  /** Opens "Change power mode": which source is running the site now. */
+  onChangePowerMode: (site: RegistryBoardSite) => void
   onOpenFuel: (site: RegistryBoardSite) => void
+  /** Opens the site on its "Who is emailed" tab. */
+  onOpenEmails: (site: RegistryBoardSite) => void
   onReportFault: () => void
   onPlanMaintenance: () => void
   /** The current time, so elapsed times are not worked out while rendering. */
@@ -54,7 +62,10 @@ export function buildRegistryBoardColumns(
     isStaff,
     can,
     onRecord,
+    onPending,
+    onChangePowerMode,
     onOpenFuel,
+    onOpenEmails,
     onReportFault,
     onPlanMaintenance,
     nowMs,
@@ -83,12 +94,34 @@ export function buildRegistryBoardColumns(
       accessor: (site) => site.status,
       cell: (site) => (
         <div className="min-w-48">
-          <RegistryStatusBadge status={site.status} />
+          <RegistryStatusBadge
+            status={site.status}
+            className={
+              site.status === 'pending_confirmation' &&
+              site.statusSince &&
+              pendingIsStale(site.statusSince, nowMs)
+                ? 'ring-2 ring-warning-700'
+                : ''
+            }
+          />
           {!site.statusSince ? (
             isStaff && <p className={SUB}>No change recorded today</p>
           ) : (
             <p className={SUB}>
               since {sinceLabel(site.statusSince)} · {formatElapsed(site.statusSince, nowMs)}
+            </p>
+          )}
+          {site.status === 'pending_confirmation' && (
+            <p
+              className={
+                site.statusSince && pendingIsStale(site.statusSince, nowMs)
+                  ? 'mt-0.5 text-xs font-semibold text-warning-700'
+                  : SUB
+              }
+            >
+              {site.statusSince && pendingIsStale(site.statusSince, nowMs)
+                ? 'Waiting a long time: confirm it as DOWN or mark it UP'
+                : 'Not confirmed yet. Counted as UP until it is'}
             </p>
           )}
           {site.status === 'down' && site.reason && (
@@ -134,6 +167,11 @@ export function buildRegistryBoardColumns(
             <p className={SUB}>
               {site.grid === 'on' ? 'Grid on' : site.grid === 'off' ? 'Grid off' : 'Grid —'}
             </p>
+            {site.powerMode && (
+              <p className="mt-1">
+                <StatusBadge label={`Power: ${site.powerMode.label}`} tone="info" />
+              </p>
+            )}
           </div>
         ),
       },
@@ -208,11 +246,8 @@ export function buildRegistryBoardColumns(
 
   function rowActionsFor(site: RegistryBoardSite): RowAction[] {
     const actions: RowAction[] = []
-    if (site.canChange) {
-      actions.push(
-        { label: 'Generator on or off', onClick: () => onRecord('generator', site) },
-        { label: 'Grid on or off', onClick: () => onRecord('grid', site) }
-      )
+    if (site.canChange && canSeeDetail) {
+      actions.push({ label: 'Change power mode', onClick: () => onChangePowerMode(site) })
     }
     if (can('fuel.record')) {
       actions.push({ label: 'Add fuel or tank reading', onClick: () => onOpenFuel(site) })
@@ -222,6 +257,9 @@ export function buildRegistryBoardColumns(
     }
     if (can('maintenance.request')) {
       actions.push({ label: 'Plan maintenance', onClick: onPlanMaintenance })
+    }
+    if (can('alerts.configure')) {
+      actions.push({ label: 'Who is emailed', onClick: () => onOpenEmails(site) })
     }
     return actions
   }
@@ -233,16 +271,26 @@ export function buildRegistryBoardColumns(
     cell: (site) =>
       needsActions(site) ? (
         <div className="flex items-center justify-end gap-2">
-          {site.canChange &&
-            (site.status === 'up' ? (
+          {site.canChange && site.status === 'up' && (
+            <>
               <Button variant="danger" onClick={() => onRecord('down', site)}>
                 Mark DOWN
               </Button>
-            ) : (
-              <Button variant="success" onClick={() => onRecord('up', site)}>
-                Mark UP
+              <Button variant="outline" onClick={() => onPending('mark', site)}>
+                Mark pending
               </Button>
-            ))}
+            </>
+          )}
+          {site.canChange && site.status === 'pending_confirmation' && (
+            <Button variant="danger" onClick={() => onPending('confirm', site)}>
+              Confirm DOWN
+            </Button>
+          )}
+          {site.canChange && site.status !== 'up' && (
+            <Button variant="success" onClick={() => onRecord('up', site)}>
+              Mark UP
+            </Button>
+          )}
           {rowActionsFor(site).length > 0 && (
             <RowActions actions={rowActionsFor(site)} label={`More actions for ${site.siteName}`} />
           )}

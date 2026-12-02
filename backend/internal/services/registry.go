@@ -136,6 +136,9 @@ type RecordResult struct {
 	Pending bool
 	// Repeated is set when the same request had already been recorded.
 	Repeated bool
+	// confirmedAfter is how long a pending confirmation waited before this DOWN
+	// confirmed it; the alert says so. Zero for any other entry.
+	confirmedAfter time.Duration
 }
 
 // Record adds an entry to a site's record.
@@ -307,8 +310,8 @@ func (s *RegistryService) afterActive(ctx context.Context, byID string, site dom
 		}
 		out.Event.IncidentID, out.IncidentID = inc.ID, inc.ID
 		downBody := func(note string) string {
-			return fmt.Sprintf("%s was marked DOWN at %s.\n\nWhy: %s%s\nIncident: %s\n\nOpen the site: %s\n",
-				siteLabel(site), ev.OccurredAt.In(s.loc).Format("2 Jan 2006 15:04"), reasonText(reason), noteLine(note),
+			return fmt.Sprintf("%s was marked DOWN at %s.\n%s\nWhy: %s%s\nIncident: %s\n\nOpen the site: %s\n",
+				siteLabel(site), ev.OccurredAt.In(s.loc).Format("2 Jan 2006 15:04"), confirmedLine(out.confirmedAfter), reasonText(reason), noteLine(note),
 				fmt.Sprintf("INC-%06d", inc.Number), s.baseURL+"/sites/"+site.ID)
 		}
 		// The note is Coloplus's own account of the fault; a customer is sent the reason.
@@ -319,6 +322,11 @@ func (s *RegistryService) afterActive(ctx context.Context, byID string, site dom
 			return err
 		}
 		if incID == "" {
+			// An UP that clears a pending confirmation ends nothing that was told as
+			// an outage, so nobody is told the site is back.
+			if cleared, err := s.clearsPendingConfirmation(ctx, ev); err != nil || cleared {
+				return err
+			}
 			return s.tellUp(ctx, site, ev, 0)
 		}
 		if err := s.incidents.RestoreFromRegistry(ctx, byID, incID, ev.OccurredAt); err != nil {
@@ -465,7 +473,7 @@ func (s *RegistryService) notifyApprovers(ctx context.Context, site domain.Site,
 		}
 	}
 	body := fmt.Sprintf("A late entry for %s is waiting for you: %s %s, entered %s after it happened.\n\nOpen the site: %s\n",
-		siteLabel(site), ev.Track, strings.ToUpper(ev.Value), durationWords(ev.EnteredAt.Sub(ev.OccurredAt)), s.baseURL+"/sites/"+site.ID)
+		siteLabel(site), ev.Track, entryValueWords(ev.Value), durationWords(ev.EnteredAt.Sub(ev.OccurredAt)), s.baseURL+"/sites/"+site.ID)
 	_, _ = s.notifier.EnqueueFor(ctx, to, "registry.pending", "registry-pending:"+ev.ID, "Late registry entry to approve: "+siteLabel(site), body)
 }
 
@@ -481,7 +489,7 @@ func (s *RegistryService) reviseClosed(ctx context.Context, byID string, ev doma
 
 // entryWords says an entry in a few plain words for a revision's reason.
 func (s *RegistryService) entryWords(ev domain.RegistryEvent) string {
-	return fmt.Sprintf("%s %s at %s", ev.Track, strings.ToUpper(ev.Value), ev.OccurredAt.In(s.loc).Format("2 Jan 15:04"))
+	return fmt.Sprintf("%s %s at %s", ev.Track, entryValueWords(ev.Value), ev.OccurredAt.In(s.loc).Format("2 Jan 15:04"))
 }
 
 // Void takes an entry out of the record, with a reason. The person who made it

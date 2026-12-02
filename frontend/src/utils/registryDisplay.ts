@@ -112,14 +112,35 @@ export function hourPieces(
   return pieces.sort((a, b) => a.fromMs - b.fromMs)
 }
 
+/** UP, DOWN or PENDING CONFIRMATION: a status always in words, never colour alone. */
+export function statusWord(value: string): string {
+  if (value === 'down') return 'DOWN'
+  if (value === 'pending_confirmation') return 'PENDING CONFIRMATION'
+  return 'UP'
+}
+
+/** A pending confirmation counts as UP in every figure, so one left waiting is
+    the only way an outage could go unrecorded. After this many minutes it is
+    highlighted on the board and in the site panel. */
+export const PENDING_STALE_MINUTES = 30
+
+export function pendingIsStale(sinceIso: string, nowMs: number): boolean {
+  return nowMs - new Date(sinceIso).getTime() > PENDING_STALE_MINUTES * 60_000
+}
+
 export function trackWord(track: RegistryTrack, value: string): string {
-  if (track === 'status') return value === 'down' ? 'DOWN' : 'UP'
+  // A cell on the hour strip is narrow, so the short word.
+  if (track === 'status') return value === 'pending_confirmation' ? 'PENDING' : statusWord(value)
   if (track === 'generator') return value === 'running' ? 'ON' : 'OFF'
   return value === 'on' ? 'ON' : 'OFF'
 }
 
 export function trackSentence(track: RegistryTrack, value: string): string {
-  if (track === 'status') return value === 'down' ? 'Site DOWN' : 'Site UP'
+  if (track === 'status') {
+    return value === 'pending_confirmation'
+      ? 'Site pending confirmation'
+      : `Site ${statusWord(value)}`
+  }
   if (track === 'generator') return value === 'running' ? 'Generator running' : 'Generator stopped'
   return value === 'on' ? 'Grid on' : 'Grid off'
 }

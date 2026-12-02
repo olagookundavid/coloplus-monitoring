@@ -15,7 +15,7 @@ import {
 } from '../../types'
 import { toast } from '../../utils'
 import { SkeletonListItems } from '../skeletons'
-import { Button, Checkbox, Select } from '../ui'
+import { Button, MultiSelectDropdown, Select } from '../ui'
 
 export interface AlertRecipientsCardProps {
   siteId: string
@@ -40,22 +40,16 @@ function personLabel(person: AlertRecipientPerson): string {
 interface BodyProps extends AlertRecipientsCardProps {
   saved: AlertRecipients
   options: AlertRecipientPerson[]
+  /** People already chosen who no longer have access to the site. */
+  staleIds: Set<string>
 }
 
-function RecipientsBody({ siteId, kind, saved, options }: BodyProps) {
+function RecipientsBody({ siteId, kind, saved, options, staleIds }: BodyProps) {
   const mutation = useUpdateAlertRecipientsMutation()
   const [mode, setMode] = useState<AlertRecipientMode>(saved.mode)
   const [userIds, setUserIds] = useState<string[]>(saved.userIds)
   const [roleIds, setRoleIds] = useState<string[]>(saved.roleIds)
   const [formError, setFormError] = useState<string | null>(null)
-
-  function toggle(id: string, checked: boolean) {
-    setUserIds((current) => (checked ? [...current, id] : current.filter((x) => x !== id)))
-  }
-
-  function toggleRole(id: string, checked: boolean) {
-    setRoleIds((current) => (checked ? [...current, id] : current.filter((x) => x !== id)))
-  }
 
   async function save() {
     setFormError(null)
@@ -111,40 +105,41 @@ function RecipientsBody({ siteId, kind, saved, options }: BodyProps) {
       </Select>
 
       {mode === 'roles' && (
-        <div className="flex flex-col gap-1 rounded-lg border border-border p-2">
-          {saved.roleChoices.length === 0 ? (
-            <p className="p-2 text-sm text-text-muted">No roles can be chosen yet.</p>
-          ) : (
-            saved.roleChoices.map((role) => (
-              <Checkbox
-                key={role.id}
-                label={role.name}
-                hint="Everyone in this role who can see the site."
-                checked={roleIds.includes(role.id)}
-                onChange={(event) => toggleRole(role.id, event.target.checked)}
-              />
-            ))
-          )}
+        <div className="flex flex-col gap-1.5">
+          <MultiSelectDropdown
+            id={`alert-roles-${kind}`}
+            options={saved.roleChoices.map((role) => ({
+              id: role.id,
+              label: role.name,
+              hint: 'Everyone in this role who can see the site.',
+            }))}
+            value={roleIds}
+            onChange={setRoleIds}
+            emptyLabel="Choose roles"
+            emptyHelp="No role chosen yet"
+            noun={{ one: 'role', many: 'roles' }}
+            searchLabel="Find a role"
+            noOptionsText="No roles can be chosen yet."
+          />
         </div>
       )}
 
       {mode === 'selected' && (
-        <div className="flex flex-col gap-1 rounded-lg border border-border p-2">
-          {options.length === 0 ? (
-            <p className="p-2 text-sm text-text-muted">
-              No staff to choose from yet. Ask an administrator to assign people to this site.
-            </p>
-          ) : (
-            options.map((person) => (
-              <Checkbox
-                key={person.id}
-                label={personLabel(person)}
-                checked={userIds.includes(person.id)}
-                onChange={(event) => toggle(person.id, event.target.checked)}
-              />
-            ))
-          )}
-        </div>
+        <MultiSelectDropdown
+          id={`alert-people-${kind}`}
+          options={options.map((person) => ({
+            id: person.id,
+            label: personLabel(person),
+            hint: staleIds.has(person.id) ? 'No longer has access to this site' : undefined,
+          }))}
+          value={userIds}
+          onChange={setUserIds}
+          emptyLabel="Choose people"
+          emptyHelp="Nobody chosen yet. Only people with access to this site are listed."
+          noun={{ one: 'person', many: 'people' }}
+          searchLabel="Find a person"
+          noOptionsText="Nobody has access to this site yet. Ask an administrator to assign people to it."
+        />
       )}
 
       <p className="text-sm text-text-muted">
@@ -155,8 +150,9 @@ function RecipientsBody({ siteId, kind, saved, options }: BodyProps) {
             : `Will email: ${reaches.join(', ')}`}
       </p>
       <p className="text-xs text-text-muted">
-        To email the customer's people as well, choose "Chosen people" and tick them, or choose
-        "Everyone in the chosen roles" and tick the customer role.
+        Only people with access to this site can be chosen. To email the customer's people as well,
+        choose "Chosen people" and tick them, or choose "Everyone in the chosen roles" and tick the
+        customer role.
       </p>
 
       {formError && (
@@ -186,10 +182,13 @@ export function AlertRecipientsCard({ siteId, kind }: AlertRecipientsCardProps) 
   // pick people too. Anyone already chosen who has since left the site stays
   // listed so they can be removed.
   let options: AlertRecipientPerson[] = NO_PEOPLE
+  const staleIds = new Set<string>()
   if (query.data) {
     const merged = new Map<string, AlertRecipientPerson>()
+    const withAccess = new Set(query.data.candidates.map((person) => person.id))
     for (const person of [...query.data.candidates, ...query.data.resolved]) {
       merged.set(person.id, person)
+      if (!withAccess.has(person.id)) staleIds.add(person.id)
     }
     options = [...merged.values()]
   }
@@ -216,6 +215,7 @@ export function AlertRecipientsCard({ siteId, kind }: AlertRecipientsCardProps) 
             kind={kind}
             saved={query.data}
             options={options}
+            staleIds={staleIds}
           />
         )}
       </div>

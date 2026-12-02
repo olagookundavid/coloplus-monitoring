@@ -33,12 +33,20 @@ type BoardSite struct {
 	StatusAssumed bool
 	Reason        *BoardReason
 	IncidentID    string
+	// ConfirmEntryID is the pending confirmation entry while Status is
+	// pending_confirmation: what "Confirm DOWN" completes.
+	ConfirmEntryID string
 	// Generator, Grid, Fuel and Voltage need registry.detail; nil without it.
 	Generator *TrackView
 	Grid      *TrackView
-	Today     domain.RegistryFigures
-	Pending   int
-	CanChange bool
+	// PowerMode is what is running the site now, read from the generator and
+	// grid (zero when the registry cannot tell); PowerSources are the choices
+	// "Change power mode" offers. Both need registry.detail.
+	PowerMode    PowerChoice
+	PowerSources []PowerChoice
+	Today        domain.RegistryFigures
+	Pending      int
+	CanChange    bool
 	// Fuel is an estimate; Voltage has no reading while the site is down.
 	Fuel    *BoardFuel
 	Voltage *BoardVoltage
@@ -62,6 +70,9 @@ type BoardVoltage struct {
 // BoardSummary counts what the tiles show.
 type BoardSummary struct {
 	Up, Down, GeneratorsRunning, LowFuel, DowntimeMinutesToday int
+	// PendingConfirmation counts sites with a sign of an outage not yet confirmed
+	// or cleared (DECISIONS 088). They are not counted in Up or Down.
+	PendingConfirmation int
 }
 
 // Board is the registry's home page.
@@ -182,6 +193,9 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 		}
 		if st.Event != nil {
 			row.IncidentID = st.Event.IncidentID
+			if st.Value == domain.StatusPendingConfirmation && row.CanChange {
+				row.ConfirmEntryID = st.Event.ID
+			}
 			if st.Value == domain.StatusDown {
 				row.Reason = boardReason(reasons[st.Event.ReasonCode], st.Event.Note, staff)
 			}
@@ -193,6 +207,7 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 			g, gr := domain.StateAt(ev, domain.TrackGenerator, now), domain.StateAt(ev, domain.TrackGrid, now)
 			row.Generator = &TrackView{Value: g.Value, Since: sinceOrNil(g.Since)}
 			row.Grid = &TrackView{Value: gr.Value, Since: sinceOrNil(gr.Since)}
+			row.PowerMode, row.PowerSources = powerModeOf(site, ev, now), powerChoices(site)
 			if g.Value == domain.GeneratorRunning {
 				board.Summary.GeneratorsRunning++
 			}
@@ -213,9 +228,12 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 				row.Voltage = bv
 			}
 		}
-		if row.Status == domain.StatusDown {
+		switch row.Status {
+		case domain.StatusDown:
 			board.Summary.Down++
-		} else {
+		case domain.StatusPendingConfirmation:
+			board.Summary.PendingConfirmation++
+		default:
 			board.Summary.Up++
 		}
 		board.Summary.DowntimeMinutesToday += row.Today.DowntimeMinutes
@@ -223,8 +241,8 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 	}
 	sort.SliceStable(board.Sites, func(i, j int) bool {
 		a, b := board.Sites[i], board.Sites[j]
-		if (a.Status == domain.StatusDown) != (b.Status == domain.StatusDown) {
-			return a.Status == domain.StatusDown
+		if rank(a.Status) != rank(b.Status) {
+			return rank(a.Status) < rank(b.Status)
 		}
 		if a.Status == domain.StatusDown && a.StatusSince != nil && b.StatusSince != nil && !a.StatusSince.Equal(*b.StatusSince) {
 			return a.StatusSince.Before(*b.StatusSince)
@@ -232,6 +250,17 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 		return a.Site.Name < b.Site.Name
 	})
 	return board, nil
+}
+
+// rank orders the board: DOWN first, then what is waiting to be confirmed.
+func rank(status string) int {
+	switch status {
+	case domain.StatusDown:
+		return 0
+	case domain.StatusPendingConfirmation:
+		return 1
+	}
+	return 2
 }
 
 func (s *RegistryService) reasonMap(ctx context.Context) (map[string]domain.DowntimeReason, error) {
@@ -465,7 +494,7 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 			// A reading stored before a late DOWN entry is not shown for an hour
 			// that now reads down: there was no supply to read.
 			for h, cell := range day.Hours {
-				if cell.Status != domain.StatusUp && h < len(day.Volts) {
+				if cell.Status != domain.StatusUp && cell.Status != domain.StatusPendingConfirmation && h < len(day.Volts) {
 					day.Volts[h] = nil
 				}
 			}

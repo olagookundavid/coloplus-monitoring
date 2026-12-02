@@ -15,7 +15,7 @@ function pad(hour: number): string {
   return String(hour).padStart(2, '0')
 }
 
-type CellKind = 'up' | 'part' | 'down' | 'none'
+type CellKind = 'up' | 'pending' | 'part' | 'down' | 'none'
 
 interface Cell {
   kind: CellKind
@@ -27,6 +27,9 @@ function cellFor(day: RegistryDay, hour: number): Cell {
   const entry: RegistryHour | undefined = day.hours.find((h) => h.hour === hour)
   if (!entry) return { kind: 'none', label: 'no record' }
   if (entry.status === 'down') return { kind: 'down', label: 'DOWN' }
+  if (entry.status === 'pending_confirmation') {
+    return { kind: 'pending', label: 'pending confirmation (counted as UP)' }
+  }
   if (entry.status === 'mixed') {
     return { kind: 'part', label: `DOWN for ${Math.round(entry.downMinutes)} min of the hour` }
   }
@@ -37,6 +40,7 @@ function cellFor(day: RegistryDay, hour: number): Cell {
 // split cell, no record is a dotted outline.
 const CELL_CLASS: Record<CellKind, string> = {
   up: 'bg-primary-100',
+  pending: 'bg-warning-soft border border-dashed border-warning-700',
   part: 'bg-[linear-gradient(135deg,var(--color-primary-100)_50%,var(--color-danger-600)_50%)]',
   down: 'bg-danger-600',
   none: 'border border-dotted border-border bg-surface-subtle',
@@ -118,6 +122,7 @@ export function RegistryHeatGrid({ days, onOpenDay }: RegistryHeatGridProps) {
         {(
           [
             ['up', 'UP'],
+            ['pending', 'Pending confirmation'],
             ['part', 'Part of the hour DOWN'],
             ['down', 'DOWN'],
             ['none', 'No record'],

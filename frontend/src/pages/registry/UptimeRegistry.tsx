@@ -17,11 +17,14 @@ import {
   LogIncidentModal,
   PastReports,
   RaiseDisputeModal,
+  PowerModePanel,
   RegistryEventPanel,
+  RegistryPendingPanel,
   RegistryOutagesTab,
   RequestMaintenanceModal,
   SiteRegistryPanel,
   StatCard,
+  type PendingFlowMode,
   type RegistryEventKind,
   type RequestChoice,
 } from '../../components/dashboard'
@@ -32,11 +35,21 @@ import { useNow, usePermissions, useRegistryBoard } from '../../hooks'
 import type { AcceptanceStage, AwaitingAcceptanceSite, RegistryBoardSite } from '../../types'
 import { acceptanceStageLabel, formatMinutesTotal, formatTimeWAT } from '../../utils'
 
+/** DOWN first, then what is waiting to be confirmed, then UP. */
+function statusRank(status: RegistryBoardSite['status']): number {
+  return status === 'down' ? 0 : status === 'pending_confirmation' ? 1 : 2
+}
+
 const NO_SITES: RegistryBoardSite[] = []
 const NO_AWAITING: AwaitingAcceptanceSite[] = []
 
 type RegistryTab = 'board' | 'outages' | 'past' | 'acceptance'
-type TileFilter = 'up' | 'down' | 'generator' | 'lowfuel' | 'pending'
+type TileFilter = 'up' | 'down' | 'unconfirmed' | 'generator' | 'lowfuel' | 'pending'
+
+interface PendingFlowState {
+  mode: PendingFlowMode
+  siteId: string
+}
 
 interface EventFormState {
   kind: RegistryEventKind
@@ -111,6 +124,10 @@ export function UptimeRegistry() {
   const [tab, setTab] = useState<RegistryTab>(searchParams.get('tab') === 'past' ? 'past' : 'board')
   const [filter, setFilter] = useState<TileFilter | null>(null)
   const [eventForm, setEventForm] = useState<EventFormState | null>(null)
+  // "Mark pending" and "Confirm DOWN": a site's pending confirmation (DECISIONS 088).
+  const [pendingFlow, setPendingFlow] = useState<PendingFlowState | null>(null)
+  // "Change power mode" for one site; keyed by formSeq like the event form.
+  const [powerSiteId, setPowerSiteId] = useState<string | null>(null)
   // Each open of the form gets its own number, so the form mounts fresh and
   // makes its own client_key.
   const [formSeq, setFormSeq] = useState(0)
@@ -125,7 +142,9 @@ export function UptimeRegistry() {
   const ordered = useMemo(
     () =>
       [...sites].sort((a, b) => {
-        if (a.status !== b.status) return a.status === 'down' ? -1 : 1
+        if (statusRank(a.status) !== statusRank(b.status)) {
+          return statusRank(a.status) - statusRank(b.status)
+        }
         if (a.status === 'down') {
           return new Date(a.statusSince ?? 0).getTime() - new Date(b.statusSince ?? 0).getTime()
         }
@@ -143,6 +162,8 @@ export function UptimeRegistry() {
         return ordered.filter((site) => site.status === 'up')
       case 'down':
         return ordered.filter((site) => site.status === 'down')
+      case 'unconfirmed':
+        return ordered.filter((site) => site.status === 'pending_confirmation')
       case 'generator':
         return ordered.filter((site) => site.generator === 'running')
       case 'lowfuel':
@@ -160,6 +181,10 @@ export function UptimeRegistry() {
   const formSite = eventForm
     ? (sites.find((site) => site.siteId === eventForm.siteId) ?? null)
     : null
+  const pendingSite = pendingFlow
+    ? (sites.find((site) => site.siteId === pendingFlow.siteId) ?? null)
+    : null
+  const powerSite = powerSiteId ? (sites.find((site) => site.siteId === powerSiteId) ?? null) : null
   const fuelSite = fuelSiteId ? (sites.find((site) => site.siteId === fuelSiteId) ?? null) : null
 
   // A stale or mistyped site id in the URL goes back to the board rather than
@@ -175,6 +200,16 @@ export function UptimeRegistry() {
     setEventForm({ kind, siteId })
   }
 
+  function openPending(mode: PendingFlowMode, siteId: string) {
+    setFormSeq((seq) => seq + 1)
+    setPendingFlow({ mode, siteId })
+  }
+
+  function openPowerMode(siteId: string) {
+    setFormSeq((seq) => seq + 1)
+    setPowerSiteId(siteId)
+  }
+
   function toggleFilter(next: TileFilter) {
     setFilter((current) => (current === next ? null : next))
     setTab('board')
@@ -185,7 +220,10 @@ export function UptimeRegistry() {
     isStaff,
     can: permissions.can,
     onRecord: (kind, site) => openEventForm(kind, site.siteId),
+    onPending: (mode, site) => openPending(mode, site.siteId),
+    onChangePowerMode: (site) => openPowerMode(site.siteId),
     onOpenFuel: (site) => setFuelSiteId(site.siteId),
+    onOpenEmails: (site) => navigate(`${ROUTES.UPTIME_REGISTRY}/${site.siteId}?tab=emails`),
     onReportFault: () => setFaultOpen(true),
     onPlanMaintenance: () => setMaintenanceOpen(true),
     nowMs,
@@ -239,7 +277,7 @@ export function UptimeRegistry() {
         <SkeletonStatCards count={5} />
       ) : board ? (
         <div
-          className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${canSeeDetail ? 'lg:grid-cols-5' : 'lg:grid-cols-3'}`}
+          className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${canSeeDetail ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-4'}`}
         >
           <Tile
             label="Sites UP"
@@ -254,6 +292,14 @@ export function UptimeRegistry() {
             icon={ExclamationTriangleIcon}
             active={filter === 'down'}
             onClick={() => toggleFilter('down')}
+          />
+          <Tile
+            label="Pending confirmation"
+            value={board.summary.pendingConfirmation}
+            icon={ClockIcon}
+            caption="Counted as UP until confirmed"
+            active={filter === 'unconfirmed'}
+            onClick={() => toggleFilter('unconfirmed')}
           />
           {canSeeDetail && (
             <>
@@ -356,6 +402,8 @@ export function UptimeRegistry() {
         open={selectedSite !== null}
         onClose={() => navigate(ROUTES.UPTIME_REGISTRY)}
         onRecord={(kind) => selectedSite && openEventForm(kind, selectedSite.siteId)}
+        onPending={(mode) => selectedSite && openPending(mode, selectedSite.siteId)}
+        onChangePowerMode={() => selectedSite && openPowerMode(selectedSite.siteId)}
         onOpenFuel={() => selectedSite && setFuelSiteId(selectedSite.siteId)}
         onRequest={setRequest}
       />
@@ -366,6 +414,23 @@ export function UptimeRegistry() {
           kind={eventForm.kind}
           site={formSite}
           onClose={() => setEventForm(null)}
+        />
+      )}
+
+      {pendingFlow && pendingSite && (
+        <RegistryPendingPanel
+          key={`pending-${formSeq}`}
+          mode={pendingFlow.mode}
+          site={pendingSite}
+          onClose={() => setPendingFlow(null)}
+        />
+      )}
+
+      {powerSite && (
+        <PowerModePanel
+          key={`power-${formSeq}`}
+          site={powerSite}
+          onClose={() => setPowerSiteId(null)}
         />
       )}
 

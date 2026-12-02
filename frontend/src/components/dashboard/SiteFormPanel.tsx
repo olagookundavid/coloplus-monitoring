@@ -383,7 +383,11 @@ export function SiteFormPanel({ open, onClose, site }: SiteFormPanelProps) {
 
         <section className="flex flex-col gap-4">
           <h3 className="text-sm font-semibold text-text">Power &amp; fuel</h3>
-          <Field label="Power sources" error={showError('powerSources')}>
+          <Field
+            label="Power sources"
+            error={showError('powerSources')}
+            hint="What can run the site. Grid, generator and battery are what “Change power mode” offers on the registry. A rectifier fault is chosen when the site is marked DOWN, not here."
+          >
             <div className="flex flex-col gap-2">
               {POWER_SOURCES.map((source) => (
                 <Checkbox

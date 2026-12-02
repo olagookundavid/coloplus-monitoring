@@ -93,6 +93,9 @@ export {
   formatPercent,
   isOlderThan,
   hourPieces,
+  statusWord,
+  PENDING_STALE_MINUTES,
+  pendingIsStale,
   trackWord,
   trackSentence,
 } from './registryDisplay'

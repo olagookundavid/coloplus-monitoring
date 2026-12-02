@@ -3136,6 +3136,59 @@
                 }
             }
         },
+        "/api/v1/registry/events/{id}/confirm": {
+            "post": {
+                "description": "Completes a status entry of pending_confirmation with the real cause. In one step it adds a DOWN entry at the moment the pending entry was made (so the time down runs from when it was first marked), opens the site's incident, tells the people chosen for the site (the alert says how long it waited) and revises any closed day it reaches. The pending entry stays on the record. The pending entry has to be the site's current status and to count (not itself waiting for a supervisor's approval); otherwise 409. The cause is required (and a description when the reason asks for one). To clear a false alarm instead, record an UP entry. Send a client_key so a retry returns the same entry (200 instead of 201).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Confirm a pending confirmation as DOWN",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Id of the pending_confirmation entry",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The cause",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryConfirmRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryRecordResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/registry/events/{id}/reject": {
             "post": {
                 "description": "Turns a pending_approval entry down; the reason is required. Never the person who made it.",
@@ -4367,7 +4420,7 @@
         },
         "/api/v1/sites/{id}/registry/events": {
             "post": {
-                "description": "Marks a site UP or DOWN, or records the generator or grid changing. A DOWN entry needs a reason from GET /downtime-reasons (and a description when the reason asks for one); it opens the site's incident automatically, tells the people chosen for the site, and can record whether the generator is still running. An UP entry records restoration on that incident. occurred_at defaults to now; further back than the backdating window it is saved as pending_approval and a supervisor has to approve it before it counts. An entry must change the track: marking an UP site UP answers 409. Send a client_key so a retry returns the same entry (200 instead of 201).",
+                "description": "Marks a site UP, DOWN or pending confirmation (value pending_confirmation, no reason: a sign of an outage that is not yet confirmed; it is not down, opens no incident and counts as up until it is confirmed with POST /registry/events/{id}/confirm or cleared with an UP entry; it can only follow UP, and while it is on record a DOWN answers 409), or records the generator or grid changing. A DOWN entry needs a reason from GET /downtime-reasons (and a description when the reason asks for one); it opens the site's incident automatically, tells the people chosen for the site, and can record whether the generator is still running. An UP entry records restoration on that incident. occurred_at defaults to now; further back than the backdating window it is saved as pending_approval and a supervisor has to approve it before it counts. An entry must change the track: marking an UP site UP answers 409. Send a client_key so a retry returns the same entry (200 instead of 201).",
                 "consumes": [
                     "application/json"
                 ],
@@ -4401,6 +4454,59 @@
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/dto.RegistryRecordResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/sites/{id}/registry/power-mode": {
+            "post": {
+                "description": "One request in place of a generator entry and a grid entry (DECISIONS 089). mode is one of the site's own power sources (grid, generator or battery by default; see power_sources on the board row): grid is grid on with the generator stopped, generator is the generator running with the grid off, battery is both off. The entries that differ from the record at occurred_at are written, both at the same time and in one transaction, through the same rules as POST /sites/{id}/registry/events: the backdating window (a late change waits as pending_approval for a supervisor, one approval for each entry), conflicts with later entries, closed days revised, the generator's fuel. A mode the site is already on answers 409; a mode the site does not have answers 400. Send a client_key so a retry returns the same entries (200 instead of 201). The site's status (UP or DOWN) is not touched.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Change what is running a site",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The mode",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.PowerModeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.PowerModeResponse"
                         }
                     },
                     "400": {
@@ -7324,6 +7430,67 @@
                 }
             }
         },
+        "dto.PowerChoiceDTO": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "generator"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Generator"
+                }
+            }
+        },
+        "dto.PowerModeRequest": {
+            "type": "object",
+            "properties": {
+                "client_key": {
+                    "description": "ClientKey makes a retry return the same entries (200 instead of 201).",
+                    "type": "string"
+                },
+                "mode": {
+                    "description": "Mode is one of the site's power sources (see power_sources on the board\nrow, or power_mode_choices on the site's operating values).",
+                    "type": "string",
+                    "example": "generator"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "occurred_at": {
+                    "description": "OccurredAt defaults to now; further back than the backdating window the\nchange waits for a supervisor.",
+                    "type": "string"
+                }
+            }
+        },
+        "dto.PowerModeResponse": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "description": "Entries are the generator and grid entries written, in the order written;\na track already at the wanted value is not written.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RegistryEventDTO"
+                    }
+                },
+                "mode": {
+                    "description": "Mode is what is running the site now; null when the registry cannot tell.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.PowerChoiceDTO"
+                        }
+                    ]
+                },
+                "pending": {
+                    "description": "Pending is true when the change is late and waits for a supervisor; the\nsite's mode has not changed until it is approved.",
+                    "type": "boolean"
+                },
+                "repeated": {
+                    "type": "boolean"
+                }
+            }
+        },
         "dto.PublishedIncidentDTO": {
             "type": "object",
             "properties": {
@@ -7571,6 +7738,10 @@
                 "can_change": {
                     "type": "boolean"
                 },
+                "confirm_entry_id": {
+                    "description": "ConfirmEntryID is the pending entry to confirm while the status is\npending_confirmation (POST /registry/events/{id}/confirm).",
+                    "type": "string"
+                },
                 "customer_site_code": {
                     "type": "string"
                 },
@@ -7610,6 +7781,20 @@
                 "pending_entries": {
                     "type": "integer"
                 },
+                "power_mode": {
+                    "description": "PowerMode is what is running the site now (grid, generator, battery),\nread from the generator and grid; null when it cannot be told. PowerSources\nare the choices \"Change power mode\" offers. Both come to whoever holds\nregistry.detail.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.PowerChoiceDTO"
+                        }
+                    ]
+                },
+                "power_sources": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PowerChoiceDTO"
+                    }
+                },
                 "reason": {
                     "$ref": "#/definitions/dto.RegistryReasonDTO"
                 },
@@ -7623,7 +7808,7 @@
                     "type": "string"
                 },
                 "status": {
-                    "description": "Status is up or down. StatusBasis is entered when someone entered a\nstatus today, otherwise assumed.",
+                    "description": "Status is up, down or pending_confirmation (a sign of an outage not yet\nconfirmed: not down, counted as up, until confirmed with the cause or\ncleared). StatusBasis is entered when someone entered a status today,\notherwise assumed.",
                     "type": "string",
                     "example": "down"
                 },
@@ -7639,6 +7824,28 @@
                 },
                 "voltage": {
                     "$ref": "#/definitions/dto.RegistryVoltageDTO"
+                }
+            }
+        },
+        "dto.RegistryConfirmRequest": {
+            "type": "object",
+            "properties": {
+                "client_key": {
+                    "description": "ClientKey makes a retry safe: the same key returns the same entry.",
+                    "type": "string"
+                },
+                "generator_running": {
+                    "description": "GeneratorRunning records whether the generator is still running.",
+                    "type": "boolean"
+                },
+                "note": {
+                    "description": "Note is required when the reason asks for a description.",
+                    "type": "string"
+                },
+                "reason_code": {
+                    "description": "ReasonCode is required, from GET /downtime-reasons.",
+                    "type": "string",
+                    "example": "rect_tripped"
                 }
             }
         },
@@ -8246,6 +8453,10 @@
                     "type": "integer"
                 },
                 "low_fuel": {
+                    "type": "integer"
+                },
+                "pending_confirmation": {
+                    "description": "PendingConfirmation counts sites with an unconfirmed sign of an outage;\nthey are in neither up nor down.",
                     "type": "integer"
                 },
                 "up": {
