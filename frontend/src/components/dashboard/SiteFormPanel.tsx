@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 
-import { useCreateSiteMutation, useUpdateSiteMutation } from '../../hooks'
+import { useCreateSiteMutation, usePermissions, useUpdateSiteMutation } from '../../hooks'
+import { AlertRecipientsCard } from './AlertRecipientsCard'
 import { AuthApiError } from '../../services'
 import {
+  ALERT_KINDS,
   POWER_SOURCES,
   POWER_SOURCE_LABELS,
   SITE_STATUSES,
@@ -15,7 +17,16 @@ import {
   type UnreportedTimePolicy,
 } from '../../types'
 import { getFieldErrors, siteProfileSchema, toast, type SiteProfileFormValues } from '../../utils'
-import { Button, Checkbox, ConfirmDialog, ConfirmSummary, Field, Input, Select, SidePanel } from '../ui'
+import {
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  ConfirmSummary,
+  Field,
+  Input,
+  Select,
+  SidePanel,
+} from '../ui'
 
 export interface SiteFormPanelProps {
   open: boolean
@@ -127,6 +138,7 @@ function toInput(values: SiteProfileFormValues): SiteProfileInput {
 
 export function SiteFormPanel({ open, onClose, site }: SiteFormPanelProps) {
   const isEdit = Boolean(site)
+  const canChooseEmails = usePermissions().can('alerts.configure')
   const createMutation = useCreateSiteMutation()
   const updateMutation = useUpdateSiteMutation()
   const pending = createMutation.isPending || updateMutation.isPending
@@ -134,9 +146,7 @@ export function SiteFormPanel({ open, onClose, site }: SiteFormPanelProps) {
   const [values, setValues] = useState<SiteProfileFormValues>(() =>
     site ? valuesFromSite(site) : blankValues()
   )
-  const [touched, setTouched] = useState<Partial<Record<keyof SiteProfileFormValues, boolean>>>(
-    {}
-  )
+  const [touched, setTouched] = useState<Partial<Record<keyof SiteProfileFormValues, boolean>>>({})
   const [submitted, setSubmitted] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [pendingInput, setPendingInput] = useState<SiteProfileInput | null>(null)
@@ -250,7 +260,11 @@ export function SiteFormPanel({ open, onClose, site }: SiteFormPanelProps) {
         <section className="flex flex-col gap-4">
           <h3 className="text-sm font-semibold text-text">Identity</h3>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Customer site code" htmlFor="site-customer-site-code" error={showError('customerSiteCode')}>
+            <Field
+              label="Customer site code"
+              htmlFor="site-customer-site-code"
+              error={showError('customerSiteCode')}
+            >
               <Input
                 id="site-customer-site-code"
                 value={values.customerSiteCode}
@@ -399,7 +413,11 @@ export function SiteFormPanel({ open, onClose, site }: SiteFormPanelProps) {
               ))}
             </div>
           </Field>
-          <Field label="Generator capacity" htmlFor="site-generator-capacity" hint="(optional) e.g. 20 kVA diesel">
+          <Field
+            label="Generator capacity"
+            htmlFor="site-generator-capacity"
+            hint="(optional) e.g. 20 kVA diesel"
+          >
             <Input
               id="site-generator-capacity"
               value={values.generatorCapacity}
@@ -516,7 +534,11 @@ export function SiteFormPanel({ open, onClose, site }: SiteFormPanelProps) {
 
         <section className="flex flex-col gap-4">
           <h3 className="text-sm font-semibold text-text">Contacts &amp; team</h3>
-          <Field label="Responsible team" htmlFor="site-responsible-team" hint="(optional) shown to the customer -- a team name, never a person">
+          <Field
+            label="Responsible team"
+            htmlFor="site-responsible-team"
+            hint="(optional) shown to the customer -- a team name, never a person"
+          >
             <Input
               id="site-responsible-team"
               value={values.responsibleTeam}
@@ -552,6 +574,30 @@ export function SiteFormPanel({ open, onClose, site }: SiteFormPanelProps) {
           </div>
         </section>
       </form>
+
+      {canChooseEmails && (
+        <section className="mt-6 flex flex-col gap-3 border-t border-border pt-6">
+          <h3 className="text-base font-semibold text-text">Who is emailed about this site</h3>
+          {site ? (
+            <>
+              <p className="text-sm text-text-muted">
+                Choose who is emailed when this site goes DOWN, comes back UP or runs low on fuel.
+                People are chosen from those who have access to this site. Each email saves on its
+                own, apart from the site details above. Until you choose, the supervisors on the
+                site are emailed.
+              </p>
+              {ALERT_KINDS.map((kind) => (
+                <AlertRecipientsCard key={`${site.id}-${kind}`} siteId={site.id} kind={kind} />
+              ))}
+            </>
+          ) : (
+            <p className="text-sm text-text-muted">
+              Create the site and give people access to it first. Then open it again here, or from
+              the Uptime Registry, to choose who is emailed.
+            </p>
+          )}
+        </section>
+      )}
 
       <ConfirmDialog
         open={Boolean(pendingInput)}
