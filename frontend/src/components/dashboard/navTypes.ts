@@ -19,6 +19,10 @@ export interface NavItem {
       Each matches itself and anything beneath it ("/disputes" also covers
       "/disputes/123"); "/" matches only itself. */
   matchPaths?: string[]
+  /** On the mobile bottom nav, always goes in the "More" menu rather than
+      taking a bar slot -- even when there's room to spare. Sidebar ignores
+      this; desktop has no slot limit to protect. */
+  alwaysInMore?: boolean
 }
 
 export interface NavGroup {

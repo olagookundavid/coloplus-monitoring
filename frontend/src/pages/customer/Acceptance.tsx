@@ -209,7 +209,7 @@ export function Acceptance() {
 
       <Tabs aria-label="Filter" items={tabItems} value={tab} onChange={setTab} />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="flex min-w-0 flex-col gap-3 lg:col-span-2">
           <ul className="flex flex-col gap-2">
             {acceptancesQuery.isLoading ? (

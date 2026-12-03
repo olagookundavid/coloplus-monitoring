@@ -68,7 +68,7 @@ export function MySiteCard({ site, onReport, onDetails, onFuel }: MySiteCardProp
         </p>
       </div>
 
-      <div className={`grid gap-4 ${site.fuel ? 'grid-cols-3' : 'grid-cols-2'}`}>
+      <div className={`grid gap-4 ${site.fuel ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
         <div>
           <p className="text-xs text-text-muted">Power availability, 30 days</p>
           <p className="mt-1 text-lg font-bold text-text">

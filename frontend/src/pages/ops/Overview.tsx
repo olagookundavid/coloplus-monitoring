@@ -119,9 +119,9 @@ export function Overview() {
         header: 'User',
         accessor: (u) => u.name,
         cell: (u) => (
-          <div>
-            <p className="font-medium text-text">{u.name}</p>
-            <p className="text-xs text-text-muted">{u.email}</p>
+          <div className="min-w-0">
+            <p className="truncate font-medium text-text">{u.name}</p>
+            <p className="truncate text-xs text-text-muted">{u.email}</p>
           </div>
         ),
       },

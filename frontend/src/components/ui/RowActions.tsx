@@ -24,9 +24,16 @@ export interface RowActionsProps {
 }
 
 interface MenuPosition {
-  top: number
+  top?: number
+  bottom?: number
   right: number
 }
+
+// Rough item height (matches the menu's own `py-2.5` text-sm rows) plus the
+// `p-1.5` container padding -- enough to tell, before the menu has rendered,
+// whether it fits below the trigger or needs to open upward instead.
+const MENU_ITEM_HEIGHT = 44
+const MENU_PADDING = 12
 
 // Portaled to document.body with `fixed` coordinates computed from the
 // trigger button, rather than a plain in-flow `absolute` descendant of the
@@ -47,7 +54,15 @@ export function RowActions({ actions, label = 'Row actions' }: RowActionsProps) 
   function openMenu() {
     const rect = triggerRef.current?.getBoundingClientRect()
     if (!rect) return
-    setPosition({ top: rect.bottom + 4, right: window.innerWidth - rect.right })
+    const estimatedHeight = actions.length * MENU_ITEM_HEIGHT + MENU_PADDING
+    const openUpward =
+      window.innerHeight - rect.bottom < estimatedHeight && rect.top > estimatedHeight
+    setPosition({
+      ...(openUpward
+        ? { bottom: window.innerHeight - rect.top + 4 }
+        : { top: rect.bottom + 4 }),
+      right: window.innerWidth - rect.right,
+    })
     setOpen(true)
   }
 
@@ -104,8 +119,8 @@ export function RowActions({ actions, label = 'Row actions' }: RowActionsProps) 
             ref={menuRef}
             id={menuId}
             role="menu"
-            style={{ top: position.top, right: position.right }}
-            className="fixed z-20 w-56 overflow-hidden rounded-lg border border-border bg-surface p-1.5 shadow-lg"
+            style={{ top: position.top, bottom: position.bottom, right: position.right }}
+            className="fixed z-50 w-56 overflow-hidden rounded-lg border border-border bg-surface p-1.5 shadow-lg"
           >
             {actions.map((action) => (
               <button

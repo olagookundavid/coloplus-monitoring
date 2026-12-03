@@ -44,30 +44,35 @@ export function Tabs<T extends string = string>({
   const trackClass = tone === 'dark' ? 'border-white/20' : 'border-border'
 
   return (
-    <div
-      role="tablist"
-      aria-label={ariaLabel}
-      onKeyDown={handleKeyDown}
-      className={`inline-flex gap-4 border-b ${trackClass}`}
-    >
-      {items.map((item) => {
-        const isActive = item.value === value
-        const Icon = item.icon
-        return (
-          <button
-            key={item.value}
-            type="button"
-            role="tab"
-            aria-selected={isActive}
-            tabIndex={isActive ? 0 : -1}
-            onClick={() => onChange(item.value)}
-            className={`-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 px-1 pb-2 text-sm font-medium transition-colors ${isActive ? activeClass : `border-transparent ${inactiveClass}`}`}
-          >
-            {Icon && <Icon className="h-4 w-4" aria-hidden="true" />}
-            {item.label}
-          </button>
-        )
-      })}
+    // min-w-0 lets this shrink below its own content's width when it sits in a
+    // flex column (every page here does) -- without it, a tab row too wide for
+    // the screen forces the page itself wider instead of scrolling in place.
+    <div className="min-w-0 overflow-x-auto">
+      <div
+        role="tablist"
+        aria-label={ariaLabel}
+        onKeyDown={handleKeyDown}
+        className={`inline-flex gap-4 border-b ${trackClass}`}
+      >
+        {items.map((item) => {
+          const isActive = item.value === value
+          const Icon = item.icon
+          return (
+            <button
+              key={item.value}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              tabIndex={isActive ? 0 : -1}
+              onClick={() => onChange(item.value)}
+              className={`-mb-px flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-b-2 px-1 pb-2 text-sm font-medium transition-colors ${isActive ? activeClass : `border-transparent ${inactiveClass}`}`}
+            >
+              {Icon && <Icon className="h-4 w-4" aria-hidden="true" />}
+              {item.label}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

@@ -11,7 +11,9 @@ export interface BottomNavProps {
 }
 
 // A phone bar fits about five targets. With more entries the first four stay on
-// the bar and the rest go behind "More"; with five or fewer there is no More.
+// the bar and the rest go behind "More"; with five or fewer there is no More --
+// unless an item is marked `alwaysInMore`, which always reserves it a spot
+// there instead of the bar, however few items there are.
 const BAR_SLOTS = 5
 
 const itemClass = (active: boolean) =>
@@ -30,9 +32,15 @@ export function BottomNav({ nav }: BottomNavProps) {
   // permission, the exclusion and one entry per path), so a phone shows exactly
   // what a desktop shows.
   const visibleNav = visibleNavItems(nav, can)
-  const overflow = visibleNav.length > BAR_SLOTS
-  const onBar = overflow ? visibleNav.slice(0, BAR_SLOTS - 1) : visibleNav
-  const inMore = overflow ? visibleNav.slice(BAR_SLOTS - 1) : []
+  const barCandidates = visibleNav.filter((item) => !item.alwaysInMore)
+  const hasPinned = barCandidates.length < visibleNav.length
+  const overflow = hasPinned || barCandidates.length > BAR_SLOTS
+  // Both lists are filtered back out of visibleNav, not reassembled from the
+  // pieces above, so a pinned item lands in More exactly where it's declared
+  // in the nav -- not always shoved to the end, after whatever else overflowed.
+  const onBarItems = new Set(overflow ? barCandidates.slice(0, BAR_SLOTS - 1) : barCandidates)
+  const onBar = visibleNav.filter((item) => onBarItems.has(item))
+  const inMore = overflow ? visibleNav.filter((item) => !onBarItems.has(item)) : []
   const moreActive = inMore.some((item) => isNavItemActive(item, location.pathname))
 
   // The menu closes when an entry is chosen, on Escape and on a tap outside it.

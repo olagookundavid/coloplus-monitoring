@@ -30,9 +30,9 @@ export function Topbar({ nav, brandMark }: TopbarProps) {
             hidden entirely (frontend/CLAUDE.md §3), so this is the only
             branding a phone-width user ever sees. */}
         <Logo variant="mark" tone="black" className="h-7 w-7 shrink-0 lg:hidden" />
-        <div className="flex min-w-0 items-center gap-1.5 text-sm text-text-muted">
-          <span className="hidden lg:inline">Workspace</span>
-          <ChevronRightIcon className="hidden h-3.5 w-3.5 shrink-0 lg:block" aria-hidden="true" />
+        <div className="hidden min-w-0 items-center gap-1.5 text-sm text-text-muted lg:flex">
+          <span>Workspace</span>
+          <ChevronRightIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate font-medium text-text">{breadcrumbLabel}</span>
         </div>
       </div>

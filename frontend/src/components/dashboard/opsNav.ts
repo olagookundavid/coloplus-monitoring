@@ -76,6 +76,9 @@ const customerRequests = (permission: string): NavItem => ({
   icon: ChatBubbleLeftRightIcon,
   matchPaths: REQUEST_PATHS,
   permission,
+  // Owner direction: on the phone bottom nav this sits in "More", not on the
+  // bar itself.
+  alwaysInMore: true,
 })
 
 // buildOpsNavGroups takes a live count of the reporter's own reports sent back

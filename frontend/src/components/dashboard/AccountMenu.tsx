@@ -63,7 +63,7 @@ export function AccountMenu() {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-20 mt-2 w-64 overflow-hidden rounded-lg border border-border bg-surface shadow-lg"
+          className="fixed inset-x-4 top-20 z-20 overflow-hidden rounded-lg border border-border bg-surface shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64"
         >
           <div className="p-4">
             <p className="truncate text-sm font-semibold text-text">{user.name}</p>

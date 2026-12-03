@@ -232,10 +232,16 @@ export function DataTable<T>({
                     ? String(firstColumn.accessor(row.original))
                     : undefined
                 const detailLabel = rowName ? `View ${rowName}` : 'View details'
+                // The frozen first cell below inherits this background (bg-inherit)
+                // so it tints along with a highlighted row. Give it a real one to
+                // inherit when rowClassName doesn't already set one, or scrolling the
+                // table sideways shows the other columns through the "frozen" one.
+                const rowExtra = rowClassName?.(row.original) ?? ''
+                const rowBg = /\bbg-/.test(rowExtra) ? '' : 'bg-surface'
                 return (
                   <tr
                     key={row.id}
-                    className={`border-b border-border last:border-b-0 ${rowClassName?.(row.original) ?? ''}`}
+                    className={`border-b border-border last:border-b-0 ${rowBg} ${rowExtra}`}
                   >
                     {row.getVisibleCells().map((cell, columnIndex) => {
                       const column = columns[columnIndex]

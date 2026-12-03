@@ -105,7 +105,7 @@ export function MultiSelectDropdown({
         <ChevronUpDownIcon className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
       </button>
       {open && (
-        <div className="absolute left-0 z-20 mt-1 w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-surface p-3 shadow-lg">
+        <div className="absolute left-0 z-50 mt-1 w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-surface p-3 shadow-lg">
           {options.length === 0 ? (
             <p className="text-sm text-text-muted">{noOptionsText ?? 'Nothing to choose from.'}</p>
           ) : (

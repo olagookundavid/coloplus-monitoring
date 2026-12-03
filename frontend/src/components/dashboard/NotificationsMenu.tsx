@@ -163,7 +163,7 @@ export function NotificationsMenu() {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-20 mt-2 flex max-h-[28rem] w-80 flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-lg sm:w-96"
+          className="fixed inset-x-4 top-20 z-20 flex max-h-[28rem] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
         >
           {hasAccess ? (
             <AlertCentrePanel />
