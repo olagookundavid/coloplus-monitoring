@@ -720,13 +720,24 @@ export async function updateSiteOperations(
   }
 }
 
+interface AlertPersonDTO {
+  id: string
+  name: string
+  role?: string
+  role_name?: string
+}
+
+function mapPerson(dto: AlertPersonDTO): AlertRecipientPerson {
+  return { id: dto.id, name: dto.name, role: dto.role, roleName: dto.role_name }
+}
+
 interface AlertRecipientsDTO {
   mode: AlertRecipientMode
   user_ids?: string[]
   role_ids?: string[]
   role_choices?: { id: string; name: string }[]
-  resolved?: AlertRecipientPerson[]
-  candidates?: AlertRecipientPerson[]
+  resolved?: AlertPersonDTO[]
+  candidates?: AlertPersonDTO[]
   is_default?: boolean
 }
 
@@ -736,8 +747,8 @@ function mapRecipients(dto: AlertRecipientsDTO): AlertRecipients {
     userIds: dto.user_ids ?? [],
     roleIds: dto.role_ids ?? [],
     roleChoices: dto.role_choices ?? [],
-    resolved: dto.resolved ?? [],
-    candidates: dto.candidates ?? [],
+    resolved: (dto.resolved ?? []).map(mapPerson),
+    candidates: (dto.candidates ?? []).map(mapPerson),
     isDefault: dto.is_default ?? false,
   }
 }

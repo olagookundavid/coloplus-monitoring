@@ -8,19 +8,14 @@ import {
   UserDetailPanel,
 } from '../../components/dashboard'
 import { Button, DataTable, StatusBadge, Tabs, type Column } from '../../components/ui'
-import { useAdminSites, useManagedUsers } from '../../hooks'
-import {
-  STAFF_ROLES,
-  STAFF_ROLE_LABELS,
-  type AdminSite,
-  type ManagedUser,
-  type StaffRole,
-} from '../../types'
+import { useAdminSites, useManagedUsers, useRoleChoices } from '../../hooks'
+import { type AdminSite, type ManagedUser, type StaffRole } from '../../types'
 import {
   formatDateTimeWAT,
   getInitials,
   getManagedUserStatus,
   getManagedUserStatusTone,
+  roleLabel,
 } from '../../utils'
 
 type RoleFilter = StaffRole | 'all'
@@ -31,6 +26,7 @@ const NO_SITES: AdminSite[] = []
 export function Users() {
   const usersQuery = useManagedUsers()
   const sitesQuery = useAdminSites()
+  const { choices: roleChoices } = useRoleChoices()
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all')
   const [inviteOpen, setInviteOpen] = useState(false)
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
@@ -43,6 +39,20 @@ export function Users() {
   // invalidates and refetches the list.
   const selectedUser = users.find((user) => user.id === selectedUserId) ?? null
   const siteModalUser = users.find((user) => user.id === siteModalUserId) ?? null
+
+  // The roles to filter by: every role the administrator has made, in the order
+  // the server lists them, or just the ones people hold when that list is not
+  // available.
+  const roleOptions = useMemo(() => {
+    if (roleChoices.length > 0) return roleChoices.map((r) => ({ id: r.id, name: r.name }))
+    const seen = new Map<string, string>()
+    for (const user of users) seen.set(user.role, roleLabel(user.role, user.roleName))
+    return [...seen].map(([id, name]) => ({ id, name }))
+  }, [roleChoices, users])
+  const allSitesRoles = useMemo(
+    () => new Set(roleChoices.filter((r) => r.allSites).map((r) => r.id)),
+    [roleChoices]
+  )
 
   const roleCounts = useMemo(() => {
     const counts = new Map<StaffRole, number>()
@@ -76,12 +86,12 @@ export function Users() {
       },
       {
         header: 'Role',
-        accessor: (user) => STAFF_ROLE_LABELS[user.role],
+        accessor: (user) => roleLabel(user.role, user.roleName),
       },
       {
         header: 'Site scope',
         accessor: (user) =>
-          user.role === 'admin'
+          user.role === 'admin' || allSitesRoles.has(user.role)
             ? 'All sites'
             : `${user.siteIds?.length ?? 0} site${user.siteIds?.length === 1 ? '' : 's'}`,
       },
@@ -99,7 +109,7 @@ export function Users() {
         cell: (user) => (user.lastLoginAt ? formatDateTimeWAT(user.lastLoginAt) : '—'),
       },
     ],
-    []
+    [allSitesRoles]
   )
 
   return (
@@ -118,9 +128,9 @@ export function Users() {
         aria-label="Filter by role"
         items={[
           { value: 'all', label: `All (${users.length})` },
-          ...STAFF_ROLES.map((role) => ({
-            value: role,
-            label: `${STAFF_ROLE_LABELS[role]} (${roleCounts.get(role) ?? 0})`,
+          ...roleOptions.map((role) => ({
+            value: role.id,
+            label: `${role.name} (${roleCounts.get(role.id) ?? 0})`,
           })),
         ]}
         value={roleFilter}

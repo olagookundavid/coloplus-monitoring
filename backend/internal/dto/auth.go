@@ -50,10 +50,12 @@ type RecoveryCodesResponse struct {
 }
 
 type UserDTO struct {
-	ID         string `json:"id"`
-	Email      string `json:"email"`
-	FullName   string `json:"full_name"`
-	Role       string `json:"role" example:"reporter"`
+	ID       string `json:"id"`
+	Email    string `json:"email"`
+	FullName string `json:"full_name"`
+	Role     string `json:"role" example:"reporter"`
+	// RoleName is the role's name as it stands now, for screens to show.
+	RoleName   string `json:"role_name" example:"NOC Operators"`
 	Active     bool   `json:"is_active"`
 	MFAEnabled bool   `json:"mfa_enabled"`
 	// Invited is true until the person has chosen a password.

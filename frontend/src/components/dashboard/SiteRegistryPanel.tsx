@@ -536,7 +536,8 @@ export function SiteRegistryPanel({
               <p className="text-sm text-text-muted">
                 Choose who is emailed when this site goes DOWN, comes back UP or runs low on fuel.
                 Set separately for each site and each email. People are chosen from those who have
-                access to this site. Until you choose, the supervisors on the site are emailed.
+                access to this site. Until you choose, the people who approve entries on the site
+                are emailed.
               </p>
               {ALERT_KINDS.map((kind) => (
                 <AlertRecipientsCard key={kind} siteId={site.siteId} kind={kind} />

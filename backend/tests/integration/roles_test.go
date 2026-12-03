@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"coloplus-backend/internal/domain"
 )
 
 // The administrator decides what each role may do, and it takes effect on the
@@ -12,14 +14,6 @@ import (
 // permission is refused, and nobody approves their own work whatever they hold.
 func TestRoles_AdministratorEditsWhatARoleMayDo(t *testing.T) {
 	w := newWorkflow(t)
-	has := func(list []any, id string) bool {
-		for _, v := range list {
-			if v == id {
-				return true
-			}
-		}
-		return false
-	}
 	roleOf := func(r reply, id string) map[string]any {
 		for _, raw := range r.list("roles") {
 			if m := raw.(map[string]any); m["id"] == id {
@@ -98,22 +92,24 @@ func TestRoles_AdministratorEditsWhatARoleMayDo(t *testing.T) {
 		t.Fatalf("role changes are not audited: %s", audit.Raw)
 	}
 
-	// Approving needs a second person whatever a role holds: a reporter given the
-	// right to approve maintenance still cannot approve a window they asked for.
+	// Approving needs a second person whatever a role holds: a field service
+	// engineer given the right to approve maintenance still cannot approve a
+	// window they asked for.
+	fseEmail, _ := w.seedUser(domain.Role("field_service_engineer"), w.site)
+	fse := w.login(fseEmail)
 	rep := w.expect(w.call("GET", "/api/v1/roles", nil, w.admin), 200)
-	repPerms := []string{}
-	for _, v := range roleOf(rep, "reporter")["permissions"].([]any) {
-		repPerms = append(repPerms, v.(string))
+	fsePerms := []string{}
+	for _, v := range roleOf(rep, "field_service_engineer")["permissions"].([]any) {
+		fsePerms = append(fsePerms, v.(string))
 	}
-	if !has(roleOf(rep, "reporter")["permissions"].([]any), "maintenance.approve") {
-		put("reporter", append(repPerms, "maintenance.approve"), 200)
-	}
+	put("field_service_engineer", append(fsePerms, "maintenance.approve"), 200)
+	t.Cleanup(func() { put("field_service_engineer", fsePerms, 200) })
 	start := time.Now().In(w.loc).AddDate(0, 0, 9)
 	start = time.Date(start.Year(), start.Month(), start.Day(), 8, 0, 0, 0, w.loc)
 	asked := w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/maintenance", map[string]any{
 		"starts_at": start.Format(time.RFC3339), "ends_at": start.Add(2 * time.Hour).Format(time.RFC3339), "reason": "Roles test",
-	}, w.reporter), 201)
-	w.expect(w.call("POST", "/api/v1/maintenance/"+asked.str("id")+"/approve", nil, w.reporter), 403)
+	}, fse), 201)
+	w.expect(w.call("POST", "/api/v1/maintenance/"+asked.str("id")+"/approve", nil, fse), 403)
 }
 
 // An alert can be sent to anyone who can see the site, the customer's people

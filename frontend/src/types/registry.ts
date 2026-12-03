@@ -406,6 +406,8 @@ export interface AlertRecipientPerson {
   /** The person's role id (for example supervisor or customer), when the
       backend names it, so the list can say who each person is. */
   role?: string
+  /** That role's name as it stands now. */
+  roleName?: string
 }
 
 /** A role whose people can be chosen as a group for an alert. */
@@ -445,8 +447,8 @@ export const ALERT_KIND_TITLES: Record<AlertKind, string> = {
 }
 
 export const ALERT_MODE_LABELS: Record<AlertRecipientMode, string> = {
-  supervisors: 'All supervisors on the site',
-  supervisors_and_reporters: 'All supervisors and field officers on the site',
+  supervisors: 'Everyone who approves entries on the site',
+  supervisors_and_reporters: 'Everyone who approves or records on the site',
   selected: 'Chosen people',
   roles: 'Everyone in the chosen roles',
 }

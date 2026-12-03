@@ -583,8 +583,8 @@ export function SiteFormPanel({ open, onClose, site }: SiteFormPanelProps) {
               <p className="text-sm text-text-muted">
                 Choose who is emailed when this site goes DOWN, comes back UP or runs low on fuel.
                 People are chosen from those who have access to this site. Each email saves on its
-                own, apart from the site details above. Until you choose, the supervisors on the
-                site are emailed.
+                own, apart from the site details above. Until you choose, the people who approve
+                entries on the site are emailed.
               </p>
               {ALERT_KINDS.map((kind) => (
                 <AlertRecipientsCard key={`${site.id}-${kind}`} siteId={site.id} kind={kind} />

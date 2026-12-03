@@ -17,7 +17,7 @@ const SECTIONS: Array<{ value: SettingsSection; label: string; facts: SettingsFa
       {
         label: 'Two-step verification',
         description:
-          "Required for Coloplus administrators, operations supervisors and customer accounts. An account that hasn't enrolled yet holds no other permissions until it does.",
+          "Required for administrators; the administrator can require it of any other role under Roles and access. An account in a role that requires it, and that hasn't enrolled yet, holds no other permissions until it does. Anyone who has turned it on is asked for the code at every sign-in.",
       },
       {
         label: 'Session timeout',

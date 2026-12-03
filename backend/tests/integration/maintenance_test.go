@@ -3,6 +3,8 @@ package integration
 import (
 	"testing"
 	"time"
+
+	"coloplus-backend/internal/domain"
 )
 
 // Planned maintenance leaves the eligible time only when it was asked for in
@@ -10,6 +12,12 @@ import (
 // asked can never approve their own.
 func TestMaintenance_NoticeCapSecondPersonAndOverlap(t *testing.T) {
 	w := newWorkflow(t)
+	// A field service engineer asks, Head, Ops decides (the administrator can
+	// both ask and decide); neither the NOC Operators nor the NOC Manager do.
+	fseEmail, _ := w.seedUser(domain.Role("field_service_engineer"), w.site)
+	fse := w.login(fseEmail)
+	headEmail, _ := w.seedUser(domain.Role("head_ops"), w.site)
+	head := w.login(headEmail)
 	// Every administrator in the shared test database is told of a request;
 	// clear those emails so they cannot crowd out other tests' mail.
 	clear := func() { w.exec(`DELETE FROM notifications WHERE kind LIKE 'maintenance.%'`) }
@@ -26,38 +34,43 @@ func TestMaintenance_NoticeCapSecondPersonAndOverlap(t *testing.T) {
 
 	// Too soon, too long, and the customer cannot ask at all.
 	soon := time.Now().Add(2 * time.Hour)
-	w.expect(w.call("POST", url, map[string]any{"starts_at": soon.Format(time.RFC3339), "ends_at": soon.Add(time.Hour).Format(time.RFC3339), "reason": "Generator service"}, w.reporter), 400)
-	ask(w.reporter, 0, 9, "Generator service", 400)
+	w.expect(w.call("POST", url, map[string]any{"starts_at": soon.Format(time.RFC3339), "ends_at": soon.Add(time.Hour).Format(time.RFC3339), "reason": "Generator service"}, fse), 400)
+	ask(fse, 0, 9, "Generator service", 400)
 	ask(w.customer, 0, 2, "Generator service", 403)
+	ask(w.reporter, 0, 2, "Generator service", 403)   // the NOC Operators do not plan maintenance
+	ask(w.supervisor, 0, 2, "Generator service", 403) // nor does the NOC Manager
+	ask(head, 0, 2, "Generator service", 403)         // Head, Ops decides, and does not ask
 
-	first := ask(w.reporter, 0, 8, "Generator service", 201)
+	first := ask(fse, 0, 8, "Generator service", 201)
 	id := first.str("id")
 	// Staff see the site and the person by name, never only by id.
 	if first.str("site_name") == "" || first.str("requested_by_name") == "" {
 		t.Fatalf("maintenance carries no names: %s", first.Raw)
 	}
 	// Over the monthly cap (8 + 8 > 12), and overlapping.
-	ask(w.reporter, 8, 16, "More work", 400)
-	ask(w.reporter, 2, 3, "Overlap", 409)
+	ask(fse, 8, 16, "More work", 400)
+	ask(fse, 2, 3, "Overlap", 409)
 
-	// The person who asked cannot decide it; another person can, once.
-	w.expect(w.call("POST", "/api/v1/maintenance/"+id+"/approve", nil, w.reporter), 403)
-	own := ask(w.supervisor, 10, 11, "Battery check", 201)
-	w.expect(w.call("POST", "/api/v1/maintenance/"+own.str("id")+"/approve", nil, w.supervisor), 403)
-	w.expect(w.call("POST", "/api/v1/maintenance/"+own.str("id")+"/approve", nil, w.admin), 200)
-	ok := w.expect(w.call("POST", "/api/v1/maintenance/"+id+"/approve", nil, w.supervisor), 200)
+	// The person who asked cannot decide it; another person can, once. The NOC
+	// Manager holds neither right, so the window is not theirs to see at all.
+	w.expect(w.call("POST", "/api/v1/maintenance/"+id+"/approve", nil, fse), 403)
+	w.expect(w.call("POST", "/api/v1/maintenance/"+id+"/approve", nil, w.supervisor), 404)
+	own := ask(w.admin, 10, 11, "Battery check", 201)
+	w.expect(w.call("POST", "/api/v1/maintenance/"+own.str("id")+"/approve", nil, w.admin), 403)
+	w.expect(w.call("POST", "/api/v1/maintenance/"+own.str("id")+"/approve", nil, head), 200)
+	ok := w.expect(w.call("POST", "/api/v1/maintenance/"+id+"/approve", nil, head), 200)
 	if ok.str("status") != "approved" {
 		t.Fatalf("approved = %s", ok.Raw)
 	}
 	w.expect(w.call("POST", "/api/v1/maintenance/"+id+"/approve", nil, w.admin), 409)
 
 	// Cancelling needs a reason; the customer can see the window but not who asked.
-	w.expect(w.call("POST", "/api/v1/maintenance/"+id+"/cancel", map[string]any{"note": "x"}, w.reporter), 400)
+	w.expect(w.call("POST", "/api/v1/maintenance/"+id+"/cancel", map[string]any{"note": "x"}, fse), 400)
 	seen := w.expect(w.call("GET", "/api/v1/maintenance?site_id="+w.site, nil, w.customer), 200)
 	if len(seen.list("windows")) != 2 || seen.list("windows")[0].(map[string]any)["requested_by"] != nil || seen.list("windows")[0].(map[string]any)["requested_by_name"] != nil {
 		t.Fatalf("customer view = %s", seen.Raw)
 	}
-	w.expect(w.call("POST", "/api/v1/maintenance/"+id+"/cancel", map[string]any{"note": "Work postponed"}, w.reporter), 200)
+	w.expect(w.call("POST", "/api/v1/maintenance/"+id+"/cancel", map[string]any{"note": "Work postponed"}, fse), 200)
 }
 
 // The figures really change: an approved window comes out of the eligible time,

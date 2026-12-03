@@ -11,6 +11,11 @@ export interface RoleAccessRow {
   userCount: number
   /** The ids of the permissions the role holds. */
   permissions: string[]
+  /** A role the system started with: it can be renamed and changed, never deleted. */
+  builtin: boolean
+  /** False when the role cannot be deleted; `whyNot` says why. */
+  deletable: boolean
+  whyNot?: string
 }
 
 export interface PermissionDefinition {
@@ -26,6 +31,12 @@ export interface PermissionDefinition {
 export interface RolesAccess {
   roles: RoleAccessRow[]
   permissions: PermissionDefinition[]
+}
+
+/** A new role: its name, and optionally another role to start from. */
+export interface NewRole {
+  name: string
+  copyFrom?: string
 }
 
 /** One role's staged change: the full permission list to save and/or the new

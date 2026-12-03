@@ -157,7 +157,7 @@ export {
 export { changePowerMode } from './registryPower'
 export { confirmRegistryEvent } from './registryConfirm'
 export { fetchApprovals } from './approvals'
-export { fetchRolesAccess, saveRoleAccess } from './roles'
+export { createRole, deleteRole, fetchRolesAccess, renameRole, saveRoleAccess } from './roles'
 export {
   fetchAllDowntimeReasons,
   createDowntimeReason,

@@ -2,6 +2,8 @@
 
 Portal: https://www.remotems.com · API health: https://api.remotems.com/healthcheck
 
+> Role names have since changed (DECISIONS 091): "supervisor" is now the NOC Manager, "reporter" the NOC Operators, and the customer is one role. Read the role names below with that in mind.
+>
 > This 15-minute version uses the earlier test roster (Oluwaseun as the customer's reviewer). The Coloplus NOC has since named Dennis and Chidinma as reporters and Oluwaseun as supervisor, so the full run in `TEST_PLAN_FULL.md` uses that roster and is the one to follow.
 
 Everything entered is test data and will be wiped before real use. The run is one continuous flow: each step hands over to the next person, so follow the numbers in order. Mark each step **P** (pass), **F** (fail) or **B** (blocked). For every F write the screen, who you were signed in as, and the exact message on screen.

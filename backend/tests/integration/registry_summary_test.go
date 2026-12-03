@@ -177,7 +177,7 @@ func TestRegistrySummary_TodayIsLiveAndOpenOutagesAreNotRestored(t *testing.T) {
 	w := newWorkflow(t)
 	today := time.Now().In(w.loc)
 	yesterday := today.AddDate(0, 0, -1).Format("2006-01-02")
-	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{"registry_started_on": yesterday}, w.supervisor), 200)
+	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{"registry_started_on": yesterday}, w.admin), 200)
 	events := "/api/v1/sites/" + w.site + "/registry/events"
 	ago := func(d time.Duration) string { return time.Now().Add(-d).UTC().Format(time.RFC3339) }
 	record := func(value string, d time.Duration) {

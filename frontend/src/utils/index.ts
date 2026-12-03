@@ -133,3 +133,4 @@ export type {
   RestoreFigures,
   VoltagePoint,
 } from './pastReports'
+export { roleLabel } from './roles'

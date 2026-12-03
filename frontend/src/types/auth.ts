@@ -3,6 +3,8 @@ export interface User {
   email: string
   name: string
   role: string
+  /** The role's name as it stands now. */
+  roleName?: string
   isActive: boolean
   mfaEnabled: boolean
   invited: boolean

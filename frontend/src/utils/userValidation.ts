@@ -1,6 +1,6 @@
 import Joi from 'joi'
 
-import { STAFF_ROLES, type StaffRole } from '../types'
+import type { StaffRole } from '../types'
 
 export interface InviteUserFormValues {
   email: string
@@ -20,11 +20,9 @@ export const inviteUserSchema = Joi.object<InviteUserFormValues>({
   name: Joi.string().trim().required().messages({
     'string.empty': 'Enter their full name.',
   }),
-  role: Joi.string()
-    .valid(...STAFF_ROLES)
-    .required()
-    .messages({
-      'any.only': 'Choose a role.',
-      'string.empty': 'Choose a role.',
-    }),
+  // Roles are data the administrator manages; the server checks the id exists.
+  role: Joi.string().trim().required().messages({
+    'any.required': 'Choose a role.',
+    'string.empty': 'Choose a role.',
+  }),
 })

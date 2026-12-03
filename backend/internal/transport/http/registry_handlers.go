@@ -608,13 +608,13 @@ func alertRuleDTO(v services.AlertRuleView) dto.AlertRuleDTO {
 		out.RoleIDs = []string{}
 	}
 	for i, u := range v.Candidates {
-		out.Candidates[i] = dto.AlertPersonDTO{ID: u.ID, Name: u.FullName, Role: string(u.Role)}
+		out.Candidates[i] = dto.AlertPersonDTO{ID: u.ID, Name: u.FullName, Role: string(u.Role), RoleName: u.RoleName}
 	}
 	if out.UserIDs == nil {
 		out.UserIDs = []string{}
 	}
 	for i, u := range v.Resolved {
-		out.Resolved[i] = dto.AlertPersonDTO{ID: u.ID, Name: u.FullName, Role: string(u.Role)}
+		out.Resolved[i] = dto.AlertPersonDTO{ID: u.ID, Name: u.FullName, Role: string(u.Role), RoleName: u.RoleName}
 	}
 	return out
 }

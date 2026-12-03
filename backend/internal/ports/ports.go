@@ -107,6 +107,12 @@ type RoleRepository interface {
 	// SetPermissions replaces the role's permissions.
 	SetPermissions(ctx context.Context, roleID string, permissions []string) error
 	SetMFARequired(ctx context.Context, roleID string, required bool) error
+	// CreateRole adds a role with no permissions; ErrConflict when the id is taken.
+	CreateRole(ctx context.Context, id, name string) error
+	// RenameRole changes a role's display name; ErrNotFound when there is none.
+	RenameRole(ctx context.Context, id, name string) error
+	// DeleteRole removes a role and what it holds; ErrNotFound when there is none.
+	DeleteRole(ctx context.Context, id string) error
 	// RolesExist reports whether every id is a role.
 	RolesExist(ctx context.Context, ids []string) (bool, error)
 	// UsersInRoles lists the active people holding one of the roles who can see
@@ -133,6 +139,9 @@ type UserRepository interface {
 	RevokeAllSessions(ctx context.Context, at time.Time) (int64, error)
 	// RoleRequiresMFA says whether the role must sign in with two steps.
 	RoleRequiresMFA(ctx context.Context, role domain.Role) (bool, error)
+	// RoleAssignable says whether a person can be given the role: it exists and is
+	// not the system account's.
+	RoleAssignable(ctx context.Context, role domain.Role) (bool, error)
 	// SetPassword stores a new hash, clears lockout, and ends older sessions.
 	SetPassword(ctx context.Context, id, hash string, at time.Time) error
 	// UsersWithPermission returns active users whose role holds the

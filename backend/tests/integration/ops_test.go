@@ -23,7 +23,7 @@ func TestAudit_SearchNeedsAccessAndRespectsSiteScope(t *testing.T) {
 		"started_at": ago(time.Hour),
 	}, w.supervisor), 201).str("id")
 
-	w.expect(w.call("GET", "/api/v1/audit", nil, w.supervisor), 403)
+	w.expect(w.call("GET", "/api/v1/audit", nil, w.reporter), 403)
 	w.expect(w.call("GET", "/api/v1/audit", nil, w.customer), 403)
 	found := w.expect(w.call("GET", "/api/v1/audit?entity_id="+inc+"&action=incident.reported", nil, w.admin), 200)
 	if found.str("total") != "1" {

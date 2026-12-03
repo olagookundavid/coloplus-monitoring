@@ -17,13 +17,14 @@ type UserRepository struct{ db *DB }
 func NewUserRepository(db *DB) *UserRepository { return &UserRepository{db: db} }
 
 const userColumns = `id::text, email, full_name, password_hash, role_id, is_active, totp_secret, totp_enabled,
-	failed_logins, locked_until, last_login_at, password_changed_at, created_at, updated_at`
+	failed_logins, locked_until, last_login_at, password_changed_at, created_at, updated_at,
+	COALESCE((SELECT ro.name FROM roles ro WHERE ro.id = users.role_id), role_id)`
 
 func scanUser(row pgx.Row) (domain.User, error) {
 	var u domain.User
 	var role string
 	err := row.Scan(&u.ID, &u.Email, &u.FullName, &u.PasswordHash, &role, &u.Active, &u.TOTPSecret, &u.TOTPEnabled,
-		&u.FailedLogins, &u.LockedUntil, &u.LastLoginAt, &u.PasswordChangedAt, &u.CreatedAt, &u.UpdatedAt)
+		&u.FailedLogins, &u.LockedUntil, &u.LastLoginAt, &u.PasswordChangedAt, &u.CreatedAt, &u.UpdatedAt, &u.RoleName)
 	u.Role = domain.Role(role)
 	return u, err
 }
@@ -131,6 +132,12 @@ func (r *UserRepository) RoleRequiresMFA(ctx context.Context, role domain.Role) 
 		return false, mapErr(err, "")
 	}
 	return required, nil
+}
+
+func (r *UserRepository) RoleAssignable(ctx context.Context, role domain.Role) (bool, error) {
+	var ok bool
+	err := r.db.q(ctx).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM roles WHERE id = $1 AND id <> 'system')`, string(role)).Scan(&ok)
+	return ok, mapErr(err, "")
 }
 
 func (r *UserRepository) PermissionsForRole(ctx context.Context, role domain.Role) ([]domain.Permission, error) {

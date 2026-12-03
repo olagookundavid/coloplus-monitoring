@@ -31,15 +31,6 @@ const (
 // SystemUserID is the system account's id, fixed by migration 00035.
 const SystemUserID = "00000000-0000-4000-8000-000000000001"
 
-// ValidRole reports whether r is a role the system knows.
-func ValidRole(r Role) bool {
-	switch r {
-	case RoleAdmin, RoleReporter, RoleSupervisor, RoleCustomer, RoleAuditor:
-		return true
-	}
-	return false
-}
-
 // Permission is what the code checks. Roles map to permission sets in the
 // database; code never branches on a role name.
 type Permission string
@@ -112,7 +103,10 @@ type User struct {
 	FullName     string
 	PasswordHash string
 	Role         Role
-	Active       bool
+	// RoleName is the role's display name as it stands now (the administrator can
+	// rename a role); filled when the user is read from the database.
+	RoleName string
+	Active   bool
 
 	// TOTPSecret is held sealed (encrypted) and only opened to verify a code.
 	TOTPSecret  string

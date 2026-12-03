@@ -406,7 +406,7 @@ function OutageDetail({ site, incident, updates, canManage, canRecord }: OutageD
       {!canManage && (
         <p className="text-xs text-text-muted">
           {canRecord
-            ? 'You can add a note and record restoration. Assigning, publishing, verifying and closing are for supervisors.'
+            ? 'You can add a note and record restoration. Assigning, publishing, verifying and closing are for the roles that manage incidents.'
             : 'For reading only. Your account does not change incidents.'}
         </p>
       )}

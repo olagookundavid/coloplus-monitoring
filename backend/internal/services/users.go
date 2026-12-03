@@ -65,6 +65,9 @@ func (s *UserService) Create(ctx context.Context, actor domain.Actor, in CreateU
 	if len(problems) > 0 {
 		return UserView{}, invalidProblems(problems)
 	}
+	if err := s.checkRole(ctx, in.Role); err != nil {
+		return UserView{}, err
+	}
 	if err := s.checkSites(ctx, user.Role, in.SiteIDs); err != nil {
 		return UserView{}, err
 	}
@@ -100,6 +103,19 @@ func (s *UserService) Create(ctx context.Context, actor domain.Actor, in CreateU
 	return UserView{User: created, SiteIDs: in.SiteIDs}, nil
 }
 
+// checkRole makes sure the role exists: roles are data the administrator can add
+// to (DECISIONS 091), so there is no fixed list in the code.
+func (s *UserService) checkRole(ctx context.Context, role domain.Role) error {
+	ok, err := s.users.RoleAssignable(ctx, role)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return invalid("%q is not a known role", role)
+	}
+	return nil
+}
+
 func (s *UserService) buildUser(in CreateUserInput) (domain.User, []string) {
 	var problems []string
 	email := domain.NormalizeEmail(in.Email)
@@ -108,9 +124,6 @@ func (s *UserService) buildUser(in CreateUserInput) (domain.User, []string) {
 	}
 	if in.FullName == "" {
 		problems = append(problems, "the full name is required")
-	}
-	if !domain.ValidRole(in.Role) {
-		problems = append(problems, fmt.Sprintf("%q is not a known role", in.Role))
 	}
 	if in.Password != "" {
 		if err := domain.ValidatePassword(in.Password); err != nil {
@@ -229,8 +242,8 @@ func (s *UserService) Update(ctx context.Context, actor domain.Actor, id string,
 			user.FullName = *in.FullName
 		}
 		if in.Role != nil {
-			if !domain.ValidRole(*in.Role) {
-				return invalid("%q is not a known role", *in.Role)
+			if err := s.checkRole(ctx, *in.Role); err != nil {
+				return err
 			}
 			user.Role = *in.Role
 			changed["role"] = string(*in.Role)
@@ -249,6 +262,10 @@ func (s *UserService) Update(ctx context.Context, actor domain.Actor, id string,
 			changed["password_reset"] = true
 		}
 		if err := s.users.Update(ctx, user); err != nil {
+			return err
+		}
+		// Read it back so the answer carries the role's current name.
+		if user, err = s.users.GetByID(ctx, id); err != nil {
 			return err
 		}
 

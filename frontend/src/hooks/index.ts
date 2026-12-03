@@ -148,9 +148,14 @@ export {
 export { useNow } from './useNow'
 export {
   ROLES_ACCESS_QUERY_KEY,
+  useCreateRoleMutation,
+  useDeleteRoleMutation,
+  useRenameRoleMutation,
+  useRoleChoices,
   useRolesAccess,
   useSaveRolesAccessMutation,
 } from './useRolesAccess'
+export type { RoleChoice } from './useRolesAccess'
 export { useApprovals, useRefreshApprovals, APPROVALS_QUERY_KEY } from './useApprovals'
 export {
   useAllDowntimeReasons,
