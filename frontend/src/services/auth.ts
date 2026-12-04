@@ -51,6 +51,7 @@ interface UserDTO {
   email: string
   full_name: string
   role: string
+  role_name?: string
   is_active: boolean
   mfa_enabled: boolean
   invited: boolean
@@ -63,6 +64,7 @@ function mapUser(dto: UserDTO): User {
     email: dto.email,
     name: dto.full_name,
     role: dto.role,
+    roleName: dto.role_name,
     isActive: dto.is_active,
     mfaEnabled: dto.mfa_enabled,
     invited: dto.invited,

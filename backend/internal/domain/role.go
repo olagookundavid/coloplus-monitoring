@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // RoleInfo is a role as the administrator edits it: who it is, how many people
@@ -13,8 +15,90 @@ type RoleInfo struct {
 	ID          string
 	Name        string
 	MFARequired bool
-	UserCount   int
+	// UserCount is the active people holding the role; TotalUsers counts disabled
+	// accounts too, which also stop a role from being deleted.
+	UserCount  int
+	TotalUsers int
+	// AlertSites is how many sites choose the role in an alert rule.
+	AlertSites  int
 	Permissions []string
+	// Builtin roles are the ones the system started with; they can be renamed
+	// and edited but never deleted.
+	Builtin bool
+	// WhyNotDeletable is empty when the role can be deleted.
+	WhyNotDeletable string
+}
+
+// builtinRoles can be renamed and edited but not deleted: code and seed data
+// refer to them (the first administrator, the customer's view, the system
+// account), and a deployment may rely on the others.
+var builtinRoles = map[string]bool{
+	string(RoleAdmin): true, string(RoleSupervisor): true, string(RoleReporter): true,
+	string(RoleAuditor): true, string(RoleCustomer): true, string(RoleSystem): true,
+}
+
+// IsBuiltinRole reports whether the role is one the system started with.
+func IsBuiltinRole(id string) bool { return builtinRoles[id] }
+
+const (
+	minRoleName = 2
+	maxRoleName = 60
+	maxRoleID   = 40
+)
+
+// CleanRoleName trims a role's display name and checks its length.
+func CleanRoleName(name string) (string, error) {
+	name = strings.Join(strings.Fields(name), " ")
+	n := utf8.RuneCountInString(name)
+	if n < minRoleName || n > maxRoleName {
+		return "", fmt.Errorf("the role name must be %d to %d characters", minRoleName, maxRoleName)
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return "", fmt.Errorf("the role name cannot contain control characters")
+		}
+	}
+	return name, nil
+}
+
+// RoleSlug makes a role id from its name: lowercase letters, digits and
+// underscores, starting with a letter, at most maxRoleID long.
+func RoleSlug(name string) string {
+	var b strings.Builder
+	lastUnderscore := true
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+			lastUnderscore = false
+		default:
+			if !lastUnderscore {
+				b.WriteByte('_')
+				lastUnderscore = true
+			}
+		}
+	}
+	slug := strings.Trim(b.String(), "_")
+	if slug == "" || slug[0] < 'a' || slug[0] > 'z' {
+		slug = "role_" + slug
+		slug = strings.TrimRight(slug, "_")
+	}
+	if len(slug) > maxRoleID {
+		slug = strings.TrimRight(slug[:maxRoleID], "_")
+	}
+	return slug
+}
+
+// CopyablePermissions are the permissions a new role may start with when it is
+// made from another: everything except the locked ones.
+func CopyablePermissions(from []string) []string {
+	var out []string
+	for _, id := range from {
+		if !PermissionLocked(id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // PermissionInfo is one permission in the catalogue.

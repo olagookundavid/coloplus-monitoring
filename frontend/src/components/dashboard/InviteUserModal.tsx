@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
 
-import { useAdminSites, useCreateUserMutation } from '../../hooks'
+import { useAdminSites, useCreateUserMutation, useRoleChoices } from '../../hooks'
 import { AuthApiError } from '../../services'
-import { STAFF_ROLES, STAFF_ROLE_LABELS, type AdminSite, type StaffRole } from '../../types'
+import type { AdminSite } from '../../types'
 import { getFieldErrors, inviteUserSchema, toast, type InviteUserFormValues } from '../../utils'
 import { Button, Field, Input, Modal, Select } from '../ui'
 import { SiteChecklist } from './SiteChecklist'
@@ -12,7 +12,9 @@ export interface InviteUserModalProps {
   onClose: () => void
 }
 
-const INITIAL_VALUES: InviteUserFormValues = { email: '', name: '', role: 'reporter' }
+// No role is chosen until the person picks one: roles are the administrator's to
+// make, so there is no role to assume.
+const INITIAL_VALUES: InviteUserFormValues = { email: '', name: '', role: '' }
 const NO_SITES: AdminSite[] = []
 const NO_SITE_IDS: string[] = []
 
@@ -20,8 +22,11 @@ export function InviteUserModal({ open, onClose }: InviteUserModalProps) {
   const mutation = useCreateUserMutation()
   const sitesQuery = useAdminSites()
   const sites = sitesQuery.data ?? NO_SITES
+  const { choices: roleChoices, isLoading: rolesLoading } = useRoleChoices()
 
   const [values, setValues] = useState<InviteUserFormValues>(INITIAL_VALUES)
+  const reachesAllSites =
+    values.role === 'admin' || Boolean(roleChoices.find((r) => r.id === values.role)?.allSites)
   const [touched, setTouched] = useState<Partial<Record<keyof InviteUserFormValues, boolean>>>({})
   const [submitted, setSubmitted] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -66,7 +71,7 @@ export function InviteUserModal({ open, onClose }: InviteUserModalProps) {
     try {
       await mutation.mutateAsync({
         ...values,
-        siteIds: values.role === 'admin' ? NO_SITE_IDS : siteIds,
+        siteIds: reachesAllSites ? NO_SITE_IDS : siteIds,
       })
       toast.success(`Invited ${values.name}.`)
       handleClose()
@@ -130,21 +135,24 @@ export function InviteUserModal({ open, onClose }: InviteUserModalProps) {
           />
         </Field>
 
-        <Field label="Role" htmlFor="invite-user-role">
+        <Field label="Role" htmlFor="invite-user-role" error={showError('role')}>
           <Select
             id="invite-user-role"
             value={values.role}
-            onChange={(event) => handleChange('role', event.target.value as StaffRole)}
+            disabled={rolesLoading}
+            onChange={(event) => handleChange('role', event.target.value)}
+            onBlur={() => handleBlur('role')}
           >
-            {STAFF_ROLES.map((role) => (
-              <option key={role} value={role}>
-                {STAFF_ROLE_LABELS[role]}
+            <option value="">{rolesLoading ? 'Loading roles…' : 'Choose a role'}</option>
+            {roleChoices.map((role) => (
+              <option key={role.id} value={role.id}>
+                {role.name}
               </option>
             ))}
           </Select>
         </Field>
 
-        {values.role === 'admin' ? (
+        {reachesAllSites ? (
           <p className="rounded-lg bg-surface-subtle p-3 text-xs text-text-muted">
             Administrators can see every site, so no sites are chosen for them.
           </p>

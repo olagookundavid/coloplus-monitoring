@@ -8,6 +8,12 @@ type RoleDTO struct {
 	// UserCount is the active people holding the role.
 	UserCount   int      `json:"user_count"`
 	Permissions []string `json:"permissions"`
+	// Builtin roles were there from the start: they can be renamed and edited
+	// but not deleted.
+	Builtin bool `json:"builtin"`
+	// Deletable is false when the role cannot be deleted; why_not says why.
+	Deletable bool   `json:"deletable"`
+	WhyNot    string `json:"why_not,omitempty"`
 }
 
 // PermissionDTO is one permission in the catalogue.
@@ -31,6 +37,20 @@ type RolesResponse struct {
 // RolePermissionsRequest replaces the permissions a role holds.
 type RolePermissionsRequest struct {
 	Permissions []string `json:"permissions"`
+}
+
+// CreateRoleRequest adds a role.
+type CreateRoleRequest struct {
+	// Name is what people see, 2 to 60 characters, not used by another role.
+	Name string `json:"name" example:"Regional manager"`
+	// CopyFrom is the id of a role to start from; its permissions are copied
+	// (locked ones never are). Leave it out to start with none.
+	CopyFrom string `json:"copy_from,omitempty" example:"supervisor"`
+}
+
+// RenameRoleRequest changes a role's name; its id stays.
+type RenameRoleRequest struct {
+	Name string `json:"name"`
 }
 
 // RoleMFARequest sets whether a role must use two-step sign-in.

@@ -44,7 +44,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [x] User administration and site assignments
 - [x] Invitation and password-reset links by email (single use, expiring, a password change ends older sessions)
 - [x] Authenticator-app (TOTP) setup and use, secrets encrypted at rest
-- [x] **Enforced** two-step sign-in for administrators, supervisors and all customer users: until enrolled they hold no permissions (DECISIONS 038). Confirm the role list with the customer
+- [x] **Enforced** two-step sign-in for administrators, supervisors and all customer users: until enrolled they hold no permissions (DECISIONS 038). Confirm the role list with the customer *Amended (DECISIONS 091): for now only the administrator role requires it; the administrator can require it of any role again from Roles and access, and anyone who enrolled is still asked for the code.*
 - [x] Recovery codes for a lost phone (one-time, hashed, emailed on use), regenerate, administrator or console reset of a lost second step
 - [ ] Model administrator role (drafts formulas; separate approver). Arrives with the formula engine
 - [x] Management / auditor role (`auditor`: sites, reports and audit log within assigned sites, nothing editable, two-step sign-in required; DECISIONS 045)
@@ -238,4 +238,5 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [x] Past reports accuracy (decision 087): today is a live partial day in the summary and the day view; MTTR is the mean whole duration of restored outages, an open outage is counted but not restored (`restored_outages`, `open_outages`); a day before a site joined the registry comes from its approved report or is empty
 - [x] The administrator chooses who is told per site and kind: supervisors, supervisors and reporters, named people (customers included) or whole roles
 - [x] Dynamic roles (decision 087): `GET /roles`, `PUT /roles/:id/permissions`, `PUT /roles/:id/mfa`, effective at once, audited, with the administrator's user, role and all-site rights and the customer-view marker locked; a limited creator is assigned the site they create
+- [x] Roles made, renamed and deleted by the administrator (DECISIONS 091): `POST /roles`, `PATCH /roles/:id`, `DELETE /roles/:id`, with `role_name` on users and a role dropdown from the live list; the four NOC roles from the CEO's table (NOC Manager, NOC Operators, Field Service Engineers, Head, Ops) set up by migration 00039. To confirm with the CEO: month-end sign-off, and late entries by operators (see 090).
 - [x] Change power mode (decision 089): one action in place of the generator and grid switches; the choices are the site's installed power sources that the registry understands (grid, generator, battery), the mode is read from the two tracks (nothing new stored), and one request writes the entries that differ at one time through the normal entry rules. Solar and building supply stay site facts until taught

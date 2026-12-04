@@ -2,8 +2,7 @@ import { ArrowPathIcon } from '@heroicons/react/24/outline'
 
 import { useDigestPreference, useUpdateDigestPreferenceMutation } from '../../hooks'
 import type { User } from '../../types'
-import { STAFF_ROLE_LABELS, type StaffRole } from '../../types'
-import { toast } from '../../utils'
+import { roleLabel, toast } from '../../utils'
 import { Checkbox, Modal } from '../ui'
 
 export interface MyProfileModalProps {
@@ -16,7 +15,7 @@ export interface MyProfileModalProps {
 // self-service profile-edit endpoint for them. The weekly summary email
 // below it is genuinely self-service (GET/PUT /digest/preference).
 export function MyProfileModal({ user, open, onClose }: MyProfileModalProps) {
-  const roleLabel = STAFF_ROLE_LABELS[user.role as StaffRole] ?? user.role
+  const roleName = roleLabel(user.role, user.roleName)
 
   const digestQuery = useDigestPreference(open)
   const updateDigestMutation = useUpdateDigestPreferenceMutation()
@@ -44,7 +43,7 @@ export function MyProfileModal({ user, open, onClose }: MyProfileModalProps) {
           </div>
           <div className="flex items-center justify-between gap-3 px-4 py-3">
             <dt className="text-sm text-text-muted">Role</dt>
-            <dd className="text-sm font-medium text-text">{roleLabel}</dd>
+            <dd className="text-sm font-medium text-text">{roleName}</dd>
           </div>
         </dl>
 

@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -49,6 +51,9 @@ func (s *RoleService) List(ctx context.Context, actor domain.Actor) (RoleList, e
 	if err != nil {
 		return RoleList{}, err
 	}
+	for i := range roles {
+		decorateRole(&roles[i])
+	}
 	perms, err := s.roles.Permissions(ctx)
 	if err != nil {
 		return RoleList{}, err
@@ -94,6 +99,7 @@ func (s *RoleService) SetPermissions(ctx context.Context, actor domain.Actor, ro
 		}
 		added, removed := domain.Diff(role.Permissions, want)
 		if len(added) == 0 && len(removed) == 0 {
+			decorateRole(&role)
 			out = role
 			return nil
 		}
@@ -103,6 +109,7 @@ func (s *RoleService) SetPermissions(ctx context.Context, actor domain.Actor, ro
 		if out, err = s.roles.Role(ctx, roleID, false); err != nil {
 			return err
 		}
+		decorateRole(&out)
 		return s.audit.RecordInTx(ctx, domain.AuditEvent{
 			ActorID: actor.UserID, Action: "role.permissions_changed", EntityType: "role", EntityID: roleID,
 			Metadata: map[string]any{"role": roleID, "added": added, "removed": removed},
@@ -130,6 +137,7 @@ func (s *RoleService) SetMFARequired(ctx context.Context, actor domain.Actor, ro
 			return err
 		}
 		if role.MFARequired == required {
+			decorateRole(&role)
 			out = role
 			return nil
 		}
@@ -137,6 +145,7 @@ func (s *RoleService) SetMFARequired(ctx context.Context, actor domain.Actor, ro
 			return err
 		}
 		role.MFARequired = required
+		decorateRole(&role)
 		out = role
 		return s.audit.RecordInTx(ctx, domain.AuditEvent{
 			ActorID: actor.UserID, Action: "role.mfa_changed", EntityType: "role", EntityID: roleID,
@@ -144,6 +153,200 @@ func (s *RoleService) SetMFARequired(ctx context.Context, actor domain.Actor, ro
 		})
 	})
 	return out, err
+}
+
+// decorateRole fills in what the screen needs to know about deleting a role.
+func decorateRole(r *domain.RoleInfo) {
+	r.Builtin = domain.IsBuiltinRole(r.ID)
+	switch {
+	case r.Builtin:
+		r.WhyNotDeletable = "This is one of the roles the system started with. It can be renamed and changed, but not deleted."
+	case r.TotalUsers > 0:
+		r.WhyNotDeletable = fmt.Sprintf("%s hold this role, disabled accounts included. Move them to another role first.", peopleWords(r.TotalUsers))
+	case r.AlertSites > 0:
+		r.WhyNotDeletable = fmt.Sprintf("%s email this role in an alert. Change those first.", sitesWords(r.AlertSites))
+	}
+}
+
+func peopleWords(n int) string {
+	if n == 1 {
+		return "1 person"
+	}
+	return fmt.Sprintf("%d people", n)
+}
+
+func sitesWords(n int) string {
+	if n == 1 {
+		return "1 site"
+	}
+	return fmt.Sprintf("%d sites", n)
+}
+
+// uniqueRoleName checks that no other role already has the name, ignoring case.
+func (s *RoleService) uniqueRoleName(ctx context.Context, name, exceptID string) error {
+	roles, err := s.roles.Roles(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range roles {
+		if r.ID != exceptID && strings.EqualFold(r.Name, name) {
+			return conflict("there is already a role called %q", r.Name)
+		}
+	}
+	return nil
+}
+
+// Create adds a role. It starts with no permissions, or with a copy of another
+// role's (the locked ones are never copied), and does not need two-step
+// sign-in until the administrator says so. Its id is made from its name.
+func (s *RoleService) Create(ctx context.Context, actor domain.Actor, name, copyFrom string) (domain.RoleInfo, error) {
+	if err := s.check(actor); err != nil {
+		return domain.RoleInfo{}, err
+	}
+	name, err := domain.CleanRoleName(name)
+	if err != nil {
+		return domain.RoleInfo{}, invalid("%s", err.Error())
+	}
+	copyFrom = strings.TrimSpace(copyFrom)
+	if copyFrom == string(domain.RoleSystem) {
+		return domain.RoleInfo{}, invalid("choose one of the listed roles to start from")
+	}
+	var out domain.RoleInfo
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.uniqueRoleName(ctx, name, ""); err != nil {
+			return err
+		}
+		var start []string
+		if copyFrom != "" {
+			src, err := s.roles.Role(ctx, copyFrom, false)
+			if err != nil {
+				if errors.Is(err, apperrors.ErrNotFound) {
+					return invalid("choose one of the listed roles to start from")
+				}
+				return err
+			}
+			start = domain.CopyablePermissions(src.Permissions)
+		}
+		id, err := s.freeRoleID(ctx, domain.RoleSlug(name))
+		if err != nil {
+			return err
+		}
+		if err := s.roles.CreateRole(ctx, id, name); err != nil {
+			return err
+		}
+		if len(start) > 0 {
+			if err := s.roles.SetPermissions(ctx, id, start); err != nil {
+				return err
+			}
+		}
+		if out, err = s.roles.Role(ctx, id, false); err != nil {
+			return err
+		}
+		decorateRole(&out)
+		return s.audit.RecordInTx(ctx, domain.AuditEvent{
+			ActorID: actor.UserID, Action: "role.created", EntityType: "role", EntityID: id,
+			Metadata: map[string]any{"role": id, "name": name, "copied_from": copyFrom, "permissions": len(start)},
+		})
+	})
+	return out, err
+}
+
+// freeRoleID returns the slug, or the slug with a number after it, that no role
+// has yet. The id of the system account's role is never handed out.
+func (s *RoleService) freeRoleID(ctx context.Context, slug string) (string, error) {
+	for n := 1; n < 100; n++ {
+		id := slug
+		if n > 1 {
+			suffix := fmt.Sprintf("_%d", n)
+			base := slug
+			if len(base)+len(suffix) > 40 {
+				base = strings.TrimRight(base[:40-len(suffix)], "_")
+			}
+			id = base + suffix
+		}
+		if id == string(domain.RoleSystem) {
+			continue
+		}
+		taken, err := s.roles.RolesExist(ctx, []string{id})
+		if err != nil {
+			return "", err
+		}
+		if !taken {
+			return id, nil
+		}
+	}
+	return "", invalid("choose a different name for the role")
+}
+
+// Rename changes a role's display name. The id never changes, so nothing that
+// refers to the role is affected.
+func (s *RoleService) Rename(ctx context.Context, actor domain.Actor, roleID, name string) (domain.RoleInfo, error) {
+	if err := s.check(actor); err != nil {
+		return domain.RoleInfo{}, err
+	}
+	if roleID == string(domain.RoleSystem) {
+		return domain.RoleInfo{}, apperrors.ErrNotFound
+	}
+	name, err := domain.CleanRoleName(name)
+	if err != nil {
+		return domain.RoleInfo{}, invalid("%s", err.Error())
+	}
+	var out domain.RoleInfo
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		role, err := s.roles.Role(ctx, roleID, true)
+		if err != nil {
+			return err
+		}
+		if role.Name == name {
+			decorateRole(&role)
+			out = role
+			return nil
+		}
+		if err := s.uniqueRoleName(ctx, name, roleID); err != nil {
+			return err
+		}
+		if err := s.roles.RenameRole(ctx, roleID, name); err != nil {
+			return err
+		}
+		from := role.Name
+		role.Name = name
+		decorateRole(&role)
+		out = role
+		return s.audit.RecordInTx(ctx, domain.AuditEvent{
+			ActorID: actor.UserID, Action: "role.renamed", EntityType: "role", EntityID: roleID,
+			Metadata: map[string]any{"role": roleID, "from": from, "to": name},
+		})
+	})
+	return out, err
+}
+
+// Delete removes a role nobody holds. The roles the system started with, a role
+// with any person (disabled ones too) and a role a site's alert rule names are
+// refused, each with a sentence that says why.
+func (s *RoleService) Delete(ctx context.Context, actor domain.Actor, roleID string) error {
+	if err := s.check(actor); err != nil {
+		return err
+	}
+	if roleID == string(domain.RoleSystem) {
+		return apperrors.ErrNotFound
+	}
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		role, err := s.roles.Role(ctx, roleID, true)
+		if err != nil {
+			return err
+		}
+		decorateRole(&role)
+		if role.WhyNotDeletable != "" {
+			return conflict("%s", role.WhyNotDeletable)
+		}
+		if err := s.roles.DeleteRole(ctx, roleID); err != nil {
+			return err
+		}
+		return s.audit.RecordInTx(ctx, domain.AuditEvent{
+			ActorID: actor.UserID, Action: "role.deleted", EntityType: "role", EntityID: roleID,
+			Metadata: map[string]any{"role": roleID, "name": role.Name, "permissions": len(role.Permissions)},
+		})
+	})
 }
 
 func cleanIDs(ids []string) []string {

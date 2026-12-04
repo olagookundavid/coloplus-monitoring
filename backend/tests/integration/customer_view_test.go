@@ -13,7 +13,7 @@ func TestCustomerView_NoAssumedFiguresOrFaultsReachACustomer(t *testing.T) {
 	w := newWorkflow(t)
 	twoDaysAgo := time.Now().In(w.loc).AddDate(0, 0, -2).Format("2006-01-02")
 	yesterday := time.Now().In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
-	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{"registry_started_on": twoDaysAgo}, w.supervisor), 200)
+	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{"registry_started_on": twoDaysAgo}, w.admin), 200)
 	w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/registry/events", map[string]any{
 		"track": "status", "value": "down", "reason_code": "gen_no_start",
 	}, w.reporter), 201)

@@ -1,24 +1,21 @@
 import { Outlet } from 'react-router-dom'
 
 import { buildOpsNavGroups, DashboardShell } from '../../components/dashboard'
+import { useAuth } from '../../contexts'
 import { useMyReports, usePermissions } from '../../hooks'
+import { roleLabel } from '../../utils'
 
 export function OpsLayout() {
-  // A supervisor reaches this layout too (Approvals, reports.review) without
-  // holding users.manage -- "Admin portal" would misdescribe their view.
-  // A field reporter holds neither. Checked last: auditor holds audit.read,
-  // which admin also holds, but admin always resolves via users.manage
-  // first, so this branch is reached only by a real auditor.
+  // The portal is named by the role the person holds ("NOC Manager portal"), as
+  // the administrator named it; whoever manages users sees "Admin portal". Roles
+  // are data (DECISIONS 091), so no role is spelled in this file.
   const { can } = usePermissions()
+  const { user } = useAuth()
   const portalLabel = can('users.manage')
     ? 'Admin portal'
-    : can('reports.review')
-      ? 'Operations supervisor portal'
-      : can('reports.create')
-        ? 'Field reporting portal'
-        : can('audit.read')
-          ? 'Auditor portal'
-          : 'Operations supervisor portal'
+    : user
+      ? `${roleLabel(user.role, user.roleName)} portal`
+      : 'Portal'
 
   // Only field reporters see the Corrections badge; fetching their own
   // rejected-report count for anyone else would be a wasted, permission-

@@ -316,6 +316,8 @@ type AlertPersonDTO struct {
 	Name string `json:"name" names:"ID:user"`
 	// Role is the person's role id, so a list can say who is staff and who is the customer.
 	Role string `json:"role"`
+	// RoleName is that role's name as it stands now.
+	RoleName string `json:"role_name"`
 }
 
 // AlertRuleDTO says who is told about one kind of alert at a site.

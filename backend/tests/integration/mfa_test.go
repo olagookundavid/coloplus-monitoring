@@ -19,8 +19,21 @@ func TestMFA_RequiredRolesAreLockedToSetupAndRecoveryCodesWorkOnce(t *testing.T)
 	admin2Email, _ := s.seedUser(domain.RoleAdmin)
 	admin2 := s.login(admin2Email)
 
-	// A supervisor who has not set it up signs in, but can do nothing else.
-	supEmail, supID := s.seedUserWithoutMFA(domain.RoleSupervisor)
+	// Only the administrator needs two-step sign-in by default; the administrator
+	// can require it of any other role, here a new one made from the supervisor's.
+	roles := s.expect(s.call("GET", "/api/v1/roles", nil, admin), 200)
+	for _, raw := range roles.list("roles") {
+		r := raw.(map[string]any)
+		shipped := map[string]bool{"supervisor": true, "reporter": true, "auditor": true, "customer": true, "field_service_engineer": true, "head_ops": true}
+		if r["mfa_required"] == true && shipped[r["id"].(string)] {
+			t.Fatalf("only the administrator role should require two-step sign-in by default: %v", r)
+		}
+	}
+	strict := s.expect(s.call("POST", "/api/v1/roles", map[string]any{"name": uniq("Strict"), "copy_from": "supervisor"}, admin), 201).str("id")
+	s.expect(s.call("PUT", "/api/v1/roles/"+strict+"/mfa", map[string]any{"required": true}, admin), 200)
+
+	// A person in a role that requires it, who has not set it up, signs in but can do nothing else.
+	supEmail, supID := s.seedUserWithoutMFA(domain.Role(strict))
 	first := s.expect(s.call("POST", "/api/v1/auth/login", map[string]any{"email": supEmail, "password": testPassword}, ""), 200)
 	tok := first.str("access_token")
 	if first.Body["mfa_setup_required"] != true {
@@ -28,7 +41,7 @@ func TestMFA_RequiredRolesAreLockedToSetupAndRecoveryCodesWorkOnce(t *testing.T)
 	}
 	me := s.expect(s.call("GET", "/api/v1/auth/me", nil, tok), 200)
 	if me.Body["mfa_setup_required"] != true || len(me.list("permissions")) != 0 {
-		t.Fatalf("until setup the supervisor must hold no permissions: %s", me.Raw)
+		t.Fatalf("until setup the person must hold no permissions: %s", me.Raw)
 	}
 	s.expect(s.call("GET", "/api/v1/sites", nil, tok), 403)
 	s.expect(s.call("GET", "/api/v1/daily-reports", nil, tok), 403)

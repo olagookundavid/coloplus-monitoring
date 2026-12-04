@@ -6,6 +6,8 @@ This is the wide pass: every role, every workflow, and the fuel (diesel) count. 
 
 Everything entered is test data and is wiped before real use. Mark each step **P** (pass), **F** (fail) or **B** (blocked). For every F write the screen, who you were signed in as, and the exact message on screen. An expected result of "refused" means the screen or the API says no in plain words, not that nothing happens.
 
+> Role names have changed since this plan was written (DECISIONS 091): "supervisor" is now the NOC Manager and "reporter" the NOC Operators; Field Service Engineers and Head, Ops are new, and the customer is one role. Only the administrator needs two-step sign-in for now. Read the role names below with that in mind.
+
 ## Who is who
 
 | Name | Role | Why this person |

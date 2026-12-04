@@ -1,84 +1,99 @@
 # Roles and chain of command
 
-Who can do what in Coloplus, and who has to hand over to whom. Written from the permission grants and the service rules in the backend. A person has exactly one role. **What follows is the default set: the administrator can change what each role may do (Settings, Roles; DECISIONS 087), so the permissions on a live system can differ from this page.** What never changes: nobody approves their own work, the administrator role keeps its user, role and all-site rights, and the customer's limited view of records. Where a screen differs from this page, the rule here is what the system enforces.
+Who can do what in Coloplus, and who has to hand over to whom. Written from the permission grants and the service rules in the backend. A person has exactly one role. **What follows is the default set, as migration 00039 leaves it (DECISIONS 091): the administrator can make, rename and delete roles and change what each may do (Settings, Roles and access; DECISIONS 087, 091), so the permissions on a live system can differ from this page.** What never changes: nobody approves their own work, the administrator role keeps its user, role and all-site rights, and the customer's limited view of records. Where a screen differs from this page, the rule here is what the system enforces.
 
 ## The short version
 
-- **Coloplus side:** reporter (field), supervisor (decides), admin (runs the system, decides nothing about the work), auditor (reads).
+- **Coloplus side:** NOC Operators and Field Service Engineers (do the work in the field and the control room), NOC Manager (decides), Head, Ops (approves planned maintenance, otherwise reads), Administrator (runs the system, decides nothing about the work), and an Auditor role that is available and unused (reads).
 - **Customer side:** one role, customer (looks, raises disputes and tickets, decides site acceptance).
-- **Nobody approves their own work.** Reports, report corrections, incident corrections, incident restoration (verified by someone other than who recorded it) and maintenance windows all need a second person.
-- **The administrator approves nothing about the work, with one exception: planned maintenance windows** (never their own request). Reports, corrections, restorations and late registry entries are for supervisors. That is deliberate: an admin who could also approve could approve what they submitted.
-- **A person only ever sees the sites they were given.** Customer roles also see only what Coloplus has approved or published.
+- **Nobody approves their own work.** Late registry entries, report corrections, incident corrections, incident restoration (verified by someone other than who recorded it) and maintenance windows all need a second person.
+- **Who approves what:** the NOC Manager approves late entries, corrections and restorations. **Head, Ops approves planned maintenance** (the administrator can too; neither approves their own request). The NOC Manager does not request or approve maintenance.
+- **A person only ever sees the sites they were given** (the administrator sees all). Customer roles also see only what Coloplus has approved or published.
+- **In the chain-of-command tables below,** "reporter" means the NOC Operators and Field Service Engineers (who record and report), and "supervisor" means the NOC Manager (who approves and runs incidents).
 
 ## Who the role is
 
 | Role | Who | Signs in with two-step | Sees |
 |---|---|---|---|
-| Admin | Coloplus system owner | Required | Everything it is allowed to read, on every site |
-| Supervisor | Coloplus operations lead | Required | Internal records on their sites |
-| Reporter | Coloplus field officer | Optional | Internal records on their sites |
-| Auditor | Coloplus management or auditor | Required | Reports, maintenance, alerts and the audit log, read-only, on their sites |
-| Customer | A person at the customer | Required | Approved and published records on their sites |
+| Administrator (`admin`) | Coloplus system owner | Required | Everything it is allowed to read, on every site |
+| NOC Manager (`supervisor`) | Head of the NOC | Optional | Internal records on their sites |
+| NOC Operators (`reporter`) | NOC operators | Optional | Internal records on their sites |
+| Field Service Engineers (`field_service_engineer`) | Engineers who visit sites | Optional | Internal records on their sites |
+| Head, Ops (`head_ops`) | Head of operations | Optional | The registry, fuel, incidents and maintenance on their sites, read-only |
+| Auditor (`auditor`) | Coloplus management or auditor, not used by the table | Optional | Reports, maintenance, alerts and the audit log, read-only, on their sites |
+| Customer | A person at the customer | Optional | Approved and published records on their sites |
 
-Five wrong passwords lock an account for 15 minutes.
+Two-step sign-in is required for the administrator only, for now. The administrator can require it of any role from Roles and access; anyone who has turned it on is asked for the code at every sign-in. Five wrong passwords lock an account for 15 minutes.
 
 ## Role by role
 
-### Reporter (field officer)
+### NOC Operators and Field Service Engineers (`reporter`, `field_service_engineer`)
+
+The two hold the same set; the one difference is that **Field Service Engineers request planned maintenance and the NOC Operators do not.**
 
 **Does**
-- Writes and submits the daily report for each of their sites **only for days before the site started on the uptime registry**; from then on the day closes itself and the reporter changes the registry entries (up or down with a reason, generator, grid) instead.
+- Marks a site UP, DOWN or pending confirmation, with the reason (a DOWN opens its incident), changes the power mode, and enters earlier changes (an entry more than 6 hours old waits for the NOC Manager).
+- Writes and submits the daily report for each of their sites **only for days before the site started on the uptime registry**; from then on the day closes itself.
 - Starts a correction on an approved report, with a reason. The original stays until the correction is approved.
 - Logs incidents, adds notes, and marks an incident restored (with the time power actually came back).
 - Asks for a change to an incident's start or restored time (an incident correction).
-- Asks for a planned maintenance window.
 - Records fuel deliveries and tank readings.
+- Field Service Engineers only: asks for a planned maintenance window.
 
 **Cannot**
-- Approve or return any report, including their own.
+- Approve or return any report or late entry, including their own.
 - Acknowledge, assign, verify, close or publish an incident, or write anything the customer will see.
-- Approve their own maintenance request or incident correction.
-- See customer disputes or tickets.
+- Approve any maintenance, edit sites, or see customer disputes or tickets.
 
-**Hands over to:** a supervisor.
+**Hands over to:** the NOC Manager (and, for maintenance, Head, Ops).
 
-### Supervisor
+### NOC Manager (`supervisor`)
 
 **Does**
-- Approves or returns a submitted report for a day typed by hand (never one they wrote themselves). A day on the uptime registry is closed by the system; the supervisor's check there is the late registry entries (anyone older than the backdating window waits for them) and voiding a wrong entry.
-- Approves a report correction, an incident correction and a maintenance window (never their own request).
+- Approves or rejects late registry entries and voids a wrong entry; approves a report typed by hand (never one they wrote themselves), a report correction and an incident correction. A day on the uptime registry is closed by the system.
 - Runs incidents: acknowledges, assigns an owner, moves to in progress, verifies, closes, and **publishes** to the customer.
 - Is Coloplus's side of disputes: reviews, asks for evidence, agrees a correction, resolves.
 - Works support tickets: starts, replies publicly, adds internal notes that the customer never sees, resolves.
 - Runs acceptance: builds, declares a site ready for inspection, puts it on hold or resumes it.
 - Records fuel, and can void a mistaken fuel entry with a reason.
-- Can also log incidents and request maintenance.
+- Downloads CSV reports, reads the audit log, and chooses who is emailed about a site.
+- Can also mark sites UP or DOWN, log incidents and read maintenance windows.
 
 **Cannot**
-- Review their own entry.
-- Inspect, accept or reject a site. Only the customer decides acceptance.
-- Manage users or sites, or close a reporting period.
+- Review their own entry, or inspect, accept or reject a site (only the customer decides acceptance).
+- Request or approve planned maintenance, add or edit sites or their operating values, or manage users and roles.
 
-**Hands over to:** the customer (publishing, dispute outcome, ready for inspection), or to a second supervisor (anything they started themselves).
+**Hands over to:** the customer (publishing, dispute outcome, ready for inspection), or to a second approver (anything they started themselves).
 
-### Admin
+### Head, Ops (`head_ops`)
+
+**Does**
+- Reads the Uptime Registry, fuel, incidents, planned maintenance and daily reports on their sites.
+- **Approves or rejects planned maintenance windows** requested by the Field Service Engineers (never their own).
+
+**Cannot**
+- Record anything: no status entries, fuel, incidents or reports.
+- See disputes or tickets, download exports or read the audit log, or edit sites.
+
+### Administrator (`admin`)
 
 **Does**
 - Invites, edits, disables users and sets which sites each person can see.
-- Creates, imports and edits sites, and closes reporting periods.
-- Reads the audit log, reports, incidents, disputes, tickets and acceptance.
+- Makes, renames, deletes and edits roles (Roles and access), and chooses which roles need two-step sign-in.
+- Creates, imports and edits sites and their operating values (fuel rate, tank, voltage range), and closes reporting periods.
+- Reads the audit log, reports, incidents, disputes, tickets and acceptance, and exports figures.
 - Requests and approves maintenance windows (but not their own request).
-- Exports figures.
 
 **Cannot**
-- Approve or return reports, manage incidents, handle disputes or tickets, or run acceptance. Those belong to the supervisor.
+- Approve or return reports or late entries, manage incidents, handle disputes or tickets, or run acceptance. Those belong to the NOC Manager.
 - Edit or delete anything in the audit log. It is append-only.
+- Lose its own user, role and all-site rights, or two-step sign-in.
 
 **Hands over to:** nobody. Admin is the account that sets up who everyone else is.
 
-### Auditor
+### Auditor (`auditor`)
 
-Read-only. Reads reports, maintenance, alerts and the audit log on the sites chosen for them. Cannot change anything.
+Read-only. Reads reports, maintenance, alerts and the audit log on the sites chosen for them. Cannot change anything. The CEO's table does not use it; it stays available.
 
 ### Customer
 
@@ -93,7 +108,7 @@ Read-only. Reads reports, maintenance, alerts and the audit log on the sites cho
 - See drafts, rejected reports, internal notes, staff names or the audit log, or any site outside their list.
 - Approve reports or work disputes and tickets from Coloplus's side.
 
-**Hands over to:** a supervisor.
+**Hands over to:** the NOC Manager.
 
 ## The chain of command, workflow by workflow
 
@@ -139,8 +154,8 @@ Whose move it is is recorded: Coloplus while it is open, under review or an agre
 
 ### Planned maintenance
 
-1. **Reporter** (or supervisor or admin) requests a window with a reason.
-2. **Supervisor or admin** approves or rejects it. Nobody can decide their own request.
+1. **Field Service Engineer** (or the administrator) requests a window with a reason.
+2. **Head, Ops** (or the administrator) approves or rejects it. Nobody can decide their own request. The NOC Manager does neither.
 3. A requester can cancel their own request.
 4. An approved window is taken out of the site's eligible time, so it does not count against availability.
 

@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"coloplus-backend/internal/domain"
+	apperrors "coloplus-backend/internal/errors"
 	"coloplus-backend/internal/ports"
 )
 
@@ -19,7 +20,9 @@ var _ ports.RoleRepository = (*RoleRepository)(nil)
 func (r *RoleRepository) Roles(ctx context.Context) ([]domain.RoleInfo, error) {
 	rows, err := r.db.q(ctx).Query(ctx,
 		`SELECT ro.id, ro.name, ro.mfa_required,
-		        (SELECT count(*) FROM users u WHERE u.role_id = ro.id AND u.is_active)
+		        (SELECT count(*) FROM users u WHERE u.role_id = ro.id AND u.is_active),
+		        (SELECT count(*) FROM users u WHERE u.role_id = ro.id),
+		        (SELECT count(DISTINCT sr.site_id) FROM site_alert_rule_roles sr WHERE sr.role_id = ro.id)
 		   FROM roles ro WHERE ro.id <> 'system' ORDER BY ro.name`)
 	if err != nil {
 		return nil, mapErr(err, "")
@@ -28,7 +31,7 @@ func (r *RoleRepository) Roles(ctx context.Context) ([]domain.RoleInfo, error) {
 	var out []domain.RoleInfo
 	for rows.Next() {
 		var ri domain.RoleInfo
-		if err := rows.Scan(&ri.ID, &ri.Name, &ri.MFARequired, &ri.UserCount); err != nil {
+		if err := rows.Scan(&ri.ID, &ri.Name, &ri.MFARequired, &ri.UserCount, &ri.TotalUsers, &ri.AlertSites); err != nil {
 			return nil, err
 		}
 		out = append(out, ri)
@@ -68,7 +71,11 @@ func (r *RoleRepository) Role(ctx context.Context, id string, forUpdate bool) (d
 		return ri, mapErr(err, "")
 	}
 	if err := r.db.q(ctx).QueryRow(ctx,
-		`SELECT count(*) FROM users WHERE role_id = $1 AND is_active`, id).Scan(&ri.UserCount); err != nil {
+		`SELECT count(*) FILTER (WHERE is_active), count(*) FROM users WHERE role_id = $1`, id).Scan(&ri.UserCount, &ri.TotalUsers); err != nil {
+		return ri, mapErr(err, "")
+	}
+	if err := r.db.q(ctx).QueryRow(ctx,
+		`SELECT count(DISTINCT site_id) FROM site_alert_rule_roles WHERE role_id = $1`, id).Scan(&ri.AlertSites); err != nil {
 		return ri, mapErr(err, "")
 	}
 	rows, err := r.db.q(ctx).Query(ctx, `SELECT permission_id FROM role_permissions WHERE role_id = $1 ORDER BY permission_id`, id)
@@ -128,6 +135,36 @@ func (r *RoleRepository) SetPermissions(ctx context.Context, roleID string, perm
 func (r *RoleRepository) SetMFARequired(ctx context.Context, roleID string, required bool) error {
 	_, err := r.db.q(ctx).Exec(ctx, `UPDATE roles SET mfa_required = $2 WHERE id = $1`, roleID, required)
 	return mapErr(err, "")
+}
+
+func (r *RoleRepository) CreateRole(ctx context.Context, id, name string) error {
+	_, err := r.db.q(ctx).Exec(ctx, `INSERT INTO roles (id, name, mfa_required) VALUES ($1, $2, false)`, id, name)
+	return mapErr(err, "role")
+}
+
+func (r *RoleRepository) RenameRole(ctx context.Context, id, name string) error {
+	tag, err := r.db.q(ctx).Exec(ctx, `UPDATE roles SET name = $2 WHERE id = $1`, id, name)
+	if err != nil {
+		return mapErr(err, "role")
+	}
+	if tag.RowsAffected() == 0 {
+		return apperrors.ErrNotFound
+	}
+	return nil
+}
+
+func (r *RoleRepository) DeleteRole(ctx context.Context, id string) error {
+	if _, err := r.db.q(ctx).Exec(ctx, `DELETE FROM role_permissions WHERE role_id = $1`, id); err != nil {
+		return mapErr(err, "")
+	}
+	tag, err := r.db.q(ctx).Exec(ctx, `DELETE FROM roles WHERE id = $1`, id)
+	if err != nil {
+		return mapErr(err, "role")
+	}
+	if tag.RowsAffected() == 0 {
+		return apperrors.ErrNotFound
+	}
+	return nil
 }
 
 func (r *RoleRepository) RolesExist(ctx context.Context, ids []string) (bool, error) {

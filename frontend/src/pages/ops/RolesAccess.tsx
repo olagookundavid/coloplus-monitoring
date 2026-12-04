@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react'
-import { ExclamationTriangleIcon, ShieldCheckIcon } from '@heroicons/react/24/outline'
+import {
+  ExclamationTriangleIcon,
+  PencilSquareIcon,
+  PlusIcon,
+  ShieldCheckIcon,
+  TrashIcon,
+} from '@heroicons/react/24/outline'
 
-import { DashboardPageHeader } from '../../components/dashboard'
+import { DashboardPageHeader, RoleFormModal } from '../../components/dashboard'
 import { SkeletonListItems } from '../../components/skeletons'
 import {
   AlertBanner,
@@ -13,7 +19,12 @@ import {
   StatusBadge,
   type Column,
 } from '../../components/ui'
-import { usePermissions, useRolesAccess, useSaveRolesAccessMutation } from '../../hooks'
+import {
+  useDeleteRoleMutation,
+  usePermissions,
+  useRolesAccess,
+  useSaveRolesAccessMutation,
+} from '../../hooks'
 import { AuthApiError } from '../../services'
 import type { PermissionDefinition, RoleAccessChange, RoleAccessRow } from '../../types'
 import { toast } from '../../utils'
@@ -47,6 +58,7 @@ interface RoleDiff {
 export function RolesAccess() {
   const rolesQuery = useRolesAccess()
   const saveMutation = useSaveRolesAccessMutation()
+  const deleteMutation = useDeleteRoleMutation()
   const { role: myRole } = usePermissions()
   const roles = rolesQuery.data?.roles ?? NO_ROLES
   const permissions = rolesQuery.data?.permissions ?? NO_PERMISSIONS
@@ -56,6 +68,10 @@ export function RolesAccess() {
   const [staged, setStaged] = useState<Record<string, boolean>>({})
   const [confirming, setConfirming] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  // The role dialogs: a new role, one being renamed, one being deleted.
+  const [creating, setCreating] = useState(false)
+  const [renaming, setRenaming] = useState<RoleAccessRow | null>(null)
+  const [deleting, setDeleting] = useState<RoleAccessRow | null>(null)
 
   const permissionById = useMemo(
     () => new Map(permissions.map((permission) => [permission.id, permission])),
@@ -219,6 +235,18 @@ export function RolesAccess() {
     }
   }
 
+  async function confirmDelete() {
+    if (!deleting) return
+    try {
+      await deleteMutation.mutateAsync(deleting.id)
+      toast.success(`${deleting.name} deleted.`)
+      setDeleting(null)
+    } catch (err) {
+      setDeleting(null)
+      toast.error(err instanceof AuthApiError ? err.message : 'Could not delete the role.')
+    }
+  }
+
   const saveBar = (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-subtle p-3">
       <p className="text-sm text-text-muted">
@@ -247,6 +275,11 @@ export function RolesAccess() {
         eyebrow="System"
         title="Roles and access"
         subtitle="Choose what each role can see and do. Changes apply the next time someone loads a screen."
+        actions={
+          <Button icon={PlusIcon} className="min-h-11" onClick={() => setCreating(true)}>
+            New role
+          </Button>
+        }
       />
 
       {rolesQuery.isError && (
@@ -286,6 +319,30 @@ export function RolesAccess() {
                         tone="neutral"
                       />
                     </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={PencilSquareIcon}
+                        className="min-h-11"
+                        onClick={() => setRenaming(role)}
+                      >
+                        Rename
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={TrashIcon}
+                        className="min-h-11"
+                        disabled={!role.deletable}
+                        onClick={() => setDeleting(role)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                    {!role.deletable && role.whyNot && (
+                      <p className="mt-1.5 text-xs text-text-muted">{role.whyNot}</p>
+                    )}
                     <Checkbox
                       className="mt-2"
                       checked={isAdmin ? true : requiresMfa(role)}
@@ -327,6 +384,32 @@ export function RolesAccess() {
         </>
       )}
 
+      <RoleFormModal open={creating} onClose={() => setCreating(false)} roles={roles} />
+      <RoleFormModal
+        open={renaming !== null}
+        onClose={() => setRenaming(null)}
+        role={renaming ?? undefined}
+        roles={roles}
+      />
+      <ConfirmDialog
+        open={deleting !== null}
+        title="Delete this role?"
+        description="Nobody holds it, so no one loses access. It cannot be brought back, but you can make the role again."
+        body={
+          deleting && (
+            <ConfirmSummary
+              title={deleting.name}
+              meta={`${deleting.permissions.length} permissions`}
+            />
+          )
+        }
+        confirmLabel="Delete role"
+        tone="danger"
+        icon={TrashIcon}
+        pending={deleteMutation.isPending}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleting(null)}
+      />
       <ConfirmDialog
         open={confirming}
         title="Save these changes?"

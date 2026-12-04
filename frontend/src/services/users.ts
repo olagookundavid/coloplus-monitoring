@@ -7,6 +7,7 @@ interface UserDTO {
   email: string
   full_name: string
   role: string
+  role_name?: string
   is_active: boolean
   mfa_enabled: boolean
   invited: boolean
@@ -23,7 +24,8 @@ function mapManagedUserDetail(dto: UserDetailDTO): ManagedUser {
     id: dto.id,
     email: dto.email,
     name: dto.full_name,
-    role: dto.role as StaffRole,
+    role: dto.role,
+    roleName: dto.role_name,
     isActive: dto.is_active,
     invited: dto.invited,
     mfaEnabled: dto.mfa_enabled,

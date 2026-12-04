@@ -30,7 +30,7 @@ func TestRegistryPowerMode_WritesBothTracksTogetherThroughTheNormalRules(t *test
 	// The site's installed power sources (set when the site is set up) decide
 	// what is offered: grid and generator, and solar, which the registry cannot
 	// read as a mode and so does not offer.
-	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10, "tank_capacity_litres": 1000, "registry_started_on": started}, w.supervisor), 200)
+	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10, "tank_capacity_litres": 1000, "registry_started_on": started}, w.admin), 200)
 	w.exec(`UPDATE sites SET power_sources = '{grid,generator,solar}' WHERE id = $1`, w.site)
 	if src := boardRow(w.supervisor)["power_sources"].([]any); len(src) != 2 || src[0].(map[string]any)["code"] != "grid" || src[1].(map[string]any)["code"] != "generator" {
 		t.Fatalf("modes offered = %v", src)

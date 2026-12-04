@@ -147,12 +147,13 @@ func TestRegistry_FuelFollowsTheGeneratorAndTheLowAlertGoesToChosenPeople(t *tes
 	ops := "/api/v1/sites/" + w.site + "/operations"
 	started := time.Now().In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
 
-	// A supervisor sets the fuel rate, the tank, the threshold and the voltage range.
+	// The administrator sets the fuel rate, the tank, the threshold and the voltage range.
 	w.expect(w.call("PUT", ops, map[string]any{
 		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 450,
 		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
-	}, w.supervisor), 200)
-	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10, "voltage_min": 235, "voltage_max": 215}, w.supervisor), 400)
+	}, w.admin), 200)
+	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10, "voltage_min": 235, "voltage_max": 215}, w.admin), 400)
+	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10}, w.supervisor), 403) // the NOC Manager does not edit sites
 	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10}, w.reporter), 403)
 	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10}, w.customer), 403)
 
@@ -176,7 +177,7 @@ func TestRegistry_FuelFollowsTheGeneratorAndTheLowAlertGoesToChosenPeople(t *tes
 	// Raise the threshold above the level: low. The default goes to the supervisors and reporters on the site.
 	w.expect(w.call("PUT", ops, map[string]any{
 		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 495, "registry_started_on": started,
-	}, w.supervisor), 200)
+	}, w.admin), 200)
 	lowMails := func(addr string) int {
 		n := 0
 		for _, m := range w.mailer.to(addr) {
@@ -228,7 +229,7 @@ func TestRegistry_SimulatedVoltageStaysInRangeAndIsStaffOnly(t *testing.T) {
 	started := time.Now().In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
 	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{
 		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
-	}, w.supervisor), 200)
+	}, w.admin), 200)
 
 	// Saving the range already filled in the hours since the site joined the
 	// registry, so the hourly run has nothing left to add, and an hour keeps

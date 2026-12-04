@@ -4,17 +4,12 @@ import { EnvelopeIcon } from '@heroicons/react/24/outline'
 import {
   useResendInviteMutation,
   useResetUserMfaMutation,
+  useRoleChoices,
   useUpdateUserMutation,
 } from '../../hooks'
 import { AuthApiError } from '../../services'
-import {
-  STAFF_ROLES,
-  STAFF_ROLE_LABELS,
-  type AdminSite,
-  type ManagedUser,
-  type StaffRole,
-} from '../../types'
-import { formatDateTimeWAT, getInitials, getManagedUserStatus, toast } from '../../utils'
+import type { AdminSite, ManagedUser } from '../../types'
+import { formatDateTimeWAT, getInitials, getManagedUserStatus, roleLabel, toast } from '../../utils'
 import { Button, Modal, Select, SidePanel, StatusBadge } from '../ui'
 
 export interface UserDetailPanelProps {
@@ -25,12 +20,8 @@ export interface UserDetailPanelProps {
   onEditSiteScope: () => void
 }
 
-function organisationFor(role: StaffRole): string {
-  return role === 'customer' ? 'Customer' : 'Coloplus'
-}
-
-function describeSiteScope(user: ManagedUser, sites: AdminSite[]): string {
-  if (user.role === 'admin') return 'All sites'
+function describeSiteScope(user: ManagedUser, sites: AdminSite[], allSites: boolean): string {
+  if (allSites) return 'All sites'
   const ids = user.siteIds ?? []
   if (ids.length === 0) return 'No sites assigned'
   const states = [
@@ -54,12 +45,19 @@ export function UserDetailPanel({
   const resetMfaMutation = useResetUserMfaMutation()
   const resendInviteMutation = useResendInviteMutation()
   const [confirmSuspend, setConfirmSuspend] = useState(false)
+  const { choices: roleChoices } = useRoleChoices()
 
   if (!user) return null
 
   const status = getManagedUserStatus(user)
+  const roleById = new Map(roleChoices.map((r) => [r.id, r]))
+  // The customer's people are the roles that hold the customer-view marker; when
+  // the roles list is not available, the built-in customer id says the same.
+  const organisation =
+    (roleById.get(user.role)?.customerView ?? user.role === 'customer') ? 'Customer' : 'Coloplus'
+  const reachesAllSites = user.role === 'admin' || Boolean(roleById.get(user.role)?.allSites)
 
-  async function handleRoleChange(role: StaffRole) {
+  async function handleRoleChange(role: string) {
     if (!user || role === user.role) return
     try {
       // Admins can never hold a site assignment (the backend rejects it) --
@@ -67,9 +65,9 @@ export function UserDetailPanel({
       // behind that the backend just never had a reason to reject.
       await updateMutation.mutateAsync({
         id: user.id,
-        patch: role === 'admin' ? { role, siteIds: [] } : { role },
+        patch: role === 'admin' || roleById.get(role)?.allSites ? { role, siteIds: [] } : { role },
       })
-      toast.success(`${user.name}'s role is now ${STAFF_ROLE_LABELS[role]}.`)
+      toast.success(`${user.name}'s role is now ${roleLabel(role, roleById.get(role)?.name)}.`)
     } catch (error) {
       toast.error(error instanceof AuthApiError ? error.message : 'Could not change that role.')
     }
@@ -174,7 +172,7 @@ export function UserDetailPanel({
           <dl className="divide-y divide-border rounded-lg border border-border">
             <div className="flex items-center justify-between gap-3 px-4 py-3">
               <dt className="text-sm text-text-muted">Organisation</dt>
-              <dd className="text-sm font-medium text-text">{organisationFor(user.role)}</dd>
+              <dd className="text-sm font-medium text-text">{organisation}</dd>
             </div>
             <div className="flex items-center justify-between gap-3 px-4 py-3">
               <dt className="text-sm text-text-muted">Status</dt>
@@ -208,11 +206,14 @@ export function UserDetailPanel({
               className="mt-1.5"
               value={user.role}
               disabled={updateMutation.isPending}
-              onChange={(event) => void handleRoleChange(event.target.value as StaffRole)}
+              onChange={(event) => void handleRoleChange(event.target.value)}
             >
-              {STAFF_ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {STAFF_ROLE_LABELS[role]}
+              {!roleById.has(user.role) && (
+                <option value={user.role}>{roleLabel(user.role, user.roleName)}</option>
+              )}
+              {roleChoices.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.name}
                 </option>
               ))}
             </Select>
@@ -221,8 +222,10 @@ export function UserDetailPanel({
           <div>
             <p className="text-sm font-medium text-text">Site scope</p>
             <div className="mt-1.5 flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3">
-              <span className="text-sm text-text">{describeSiteScope(user, sites)}</span>
-              {user.role !== 'admin' && (
+              <span className="text-sm text-text">
+                {describeSiteScope(user, sites, reachesAllSites)}
+              </span>
+              {!reachesAllSites && (
                 <Button variant="link" size="sm" onClick={onEditSiteScope}>
                   Edit sites
                 </Button>

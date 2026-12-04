@@ -8,7 +8,7 @@ import {
 
 import { useAuth } from '../../contexts'
 import { useDropdownMenu } from '../../hooks'
-import { STAFF_ROLE_LABELS, type StaffRole } from '../../types'
+import { roleLabel } from '../../utils'
 import { ConfirmDialog } from '../ui'
 import { MyProfileModal } from './MyProfileModal'
 import { SecurityModal } from './SecurityModal'
@@ -30,7 +30,7 @@ export function AccountMenu() {
 
   if (!user) return null
 
-  const roleLabel = STAFF_ROLE_LABELS[user.role as StaffRole] ?? user.role
+  const roleName = roleLabel(user.role, user.roleName)
 
   async function handleSignOut() {
     setSigningOut(true)
@@ -67,7 +67,7 @@ export function AccountMenu() {
         >
           <div className="p-4">
             <p className="truncate text-sm font-semibold text-text">{user.name}</p>
-            <p className="truncate text-xs text-text-muted">{roleLabel}</p>
+            <p className="truncate text-xs text-text-muted">{roleName}</p>
           </div>
           <div className="border-t border-border p-1.5">
             <button

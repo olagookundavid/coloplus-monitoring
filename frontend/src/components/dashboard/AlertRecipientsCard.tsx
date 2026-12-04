@@ -6,14 +6,12 @@ import {
   ALERT_KIND_LABELS,
   ALERT_KIND_TITLES,
   ALERT_MODE_LABELS,
-  STAFF_ROLE_LABELS,
-  type StaffRole,
   type AlertKind,
   type AlertRecipientMode,
   type AlertRecipientPerson,
   type AlertRecipients,
 } from '../../types'
-import { toast } from '../../utils'
+import { roleLabel, toast } from '../../utils'
 import { SkeletonListItems } from '../skeletons'
 import { Button, MultiSelectDropdown, Select } from '../ui'
 
@@ -33,7 +31,7 @@ const NO_PEOPLE: AlertRecipientPerson[] = []
 // "Dennis (Field officer)": who a person is, in plain words, when the backend
 // names their role.
 function personLabel(person: AlertRecipientPerson): string {
-  const role = person.role ? STAFF_ROLE_LABELS[person.role as StaffRole] : undefined
+  const role = person.role ? roleLabel(person.role, person.roleName) : undefined
   return role ? `${person.name} (${role})` : person.name
 }
 

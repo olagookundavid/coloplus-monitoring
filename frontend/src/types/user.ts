@@ -1,18 +1,9 @@
-// The real, backend-known roles (backend/internal/domain/user.go) — never
-// invent a role here that has no permission set behind it.
-export type StaffRole = 'admin' | 'reporter' | 'supervisor' | 'customer' | 'auditor'
-
-export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
-  admin: 'Coloplus administrator',
-  reporter: 'Field officer',
-  supervisor: 'Operations supervisor',
-  customer: 'Customer',
-  auditor: 'Auditor',
-}
-
-export const STAFF_ROLES: StaffRole[] = ['admin', 'reporter', 'supervisor', 'customer', 'auditor']
-
 import type { SiteRef } from './adminSite'
+
+// A role is data the administrator manages (DECISIONS 091): its id is whatever the
+// server holds and its name is what people see (`roleName`), so nothing here
+// lists roles. Use `roleLabel()` from utils to spell one.
+export type StaffRole = string
 
 // The admin's view of *another* account — distinct from types/auth.ts's
 // `User`, which is the signed-in session's own shape from /auth/me.
@@ -24,6 +15,8 @@ export interface ManagedUser {
   email: string
   name: string
   role: StaffRole
+  /** The role's name as it stands now. */
+  roleName?: string
   isActive: boolean
   invited: boolean
   mfaEnabled: boolean

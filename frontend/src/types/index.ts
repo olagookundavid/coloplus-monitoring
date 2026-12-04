@@ -45,7 +45,6 @@ export {
   POWER_SOURCE_LABELS,
 } from './siteProfile'
 export type { StaffRole, ManagedUser } from './user'
-export { STAFF_ROLE_LABELS, STAFF_ROLES } from './user'
 export type {
   IncidentWorkflowStatus,
   IncidentSeverity,
@@ -211,6 +210,12 @@ export {
 } from './approval'
 export type { ApprovalItem, ApprovalKind, ApprovalsResult } from './approval'
 export type { ConfirmRegistryEventInput, ConfirmRegistryEventResult } from './registryConfirm'
-export type { PermissionDefinition, RoleAccessChange, RoleAccessRow, RolesAccess } from './roles'
+export type {
+  NewRole,
+  PermissionDefinition,
+  RoleAccessChange,
+  RoleAccessRow,
+  RolesAccess,
+} from './roles'
 export { DOWNTIME_COMPONENTS, DOWNTIME_COMPONENT_LABELS } from './downtimeReason'
 export type { DowntimeComponent, NewDowntimeReason, DowntimeReasonChange } from './downtimeReason'

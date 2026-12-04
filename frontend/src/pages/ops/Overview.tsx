@@ -13,13 +13,13 @@ import {
 } from '../../hooks'
 import type { PendingApproval } from '../../services'
 import type { AdminSite, ManagedUser } from '../../types'
-import { STAFF_ROLE_LABELS } from '../../types'
 import {
   formatAge,
   formatDateTimeWAT,
   getManagedUserStatus,
   getManagedUserStatusTone,
   nameOrId,
+  roleLabel,
 } from '../../utils'
 
 const NO_USERS: ManagedUser[] = []
@@ -125,7 +125,7 @@ export function Overview() {
           </div>
         ),
       },
-      { header: 'Role', accessor: (u) => STAFF_ROLE_LABELS[u.role] },
+      { header: 'Role', accessor: (u) => roleLabel(u.role, u.roleName) },
       {
         header: 'Status',
         accessor: (u) => getManagedUserStatus(u),
