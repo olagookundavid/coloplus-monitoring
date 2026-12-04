@@ -42,14 +42,29 @@ func (s *RoleService) check(actor domain.Actor) error {
 	return nil
 }
 
-// List returns every role and the permission catalogue.
+// List returns every role and the permission catalogue to the administrator.
+// A person who manages people but not roles (the NOC Manager) gets only the roles
+// they may hand out, without the catalogue: what the Users screens need to fill
+// a role dropdown, see domain.CanManageRole.
 func (s *RoleService) List(ctx context.Context, actor domain.Actor) (RoleList, error) {
-	if err := s.check(actor); err != nil {
-		return RoleList{}, err
+	if !actor.Can(domain.PermRolesManage) && !actor.Can(domain.PermUsersManage) {
+		return RoleList{}, apperrors.ErrForbidden
 	}
 	roles, err := s.roles.Roles(ctx)
 	if err != nil {
 		return RoleList{}, err
+	}
+	if !actor.Can(domain.PermRolesManage) {
+		allowed := roles[:0]
+		for _, r := range roles {
+			if r.ID != string(domain.RoleSystem) && domain.CanManageRole(actor, r.Permissions) {
+				allowed = append(allowed, r)
+			}
+		}
+		for i := range allowed {
+			decorateRole(&allowed[i])
+		}
+		return RoleList{Roles: allowed}, nil
 	}
 	for i := range roles {
 		decorateRole(&roles[i])

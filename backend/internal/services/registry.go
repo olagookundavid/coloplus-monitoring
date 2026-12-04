@@ -990,7 +990,7 @@ var reasonComponents = map[string]bool{"grid": true, "generator": true, "rectifi
 // AllReasons lists every reason, retired ones too, for the administrator who
 // keeps the list.
 func (s *RegistryService) AllReasons(ctx context.Context, actor domain.Actor) ([]domain.DowntimeReason, error) {
-	if !actor.Can(domain.PermUsersManage) {
+	if !actor.Can(domain.PermRolesManage) {
 		return nil, apperrors.ErrForbidden
 	}
 	return s.repo.Reasons(ctx, false)
@@ -1000,7 +1000,7 @@ func (s *RegistryService) AllReasons(ctx context.Context, actor domain.Actor) ([
 // note rule and active flag of one. Retiring a reason never touches the entries
 // that used it. Administrators only; recorded in the audit log.
 func (s *RegistryService) SaveReason(ctx context.Context, actor domain.Actor, in ReasonInput, create bool) (domain.DowntimeReason, error) {
-	if !actor.Can(domain.PermUsersManage) {
+	if !actor.Can(domain.PermRolesManage) {
 		return domain.DowntimeReason{}, apperrors.ErrForbidden
 	}
 	label := strings.TrimSpace(in.Label)

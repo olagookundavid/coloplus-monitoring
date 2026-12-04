@@ -150,7 +150,7 @@ func TestRoles_ShippedSetMatchesTheAgreedTable(t *testing.T) {
 	for role, want := range map[string]map[string]bool{
 		"field_service_engineer": {"maintenance.request": true, "registry.record": true, "fuel.record": true, "incidents.create": true, "maintenance.approve": false},
 		"reporter":               {"maintenance.request": false, "registry.record": true, "fuel.record": true, "incidents.create": true},
-		"supervisor":             {"maintenance.request": false, "maintenance.approve": false, "sites.configure": false, "registry.approve": true, "audit.read": true, "exports.create": true, "incidents.manage": true, "disputes.manage": true},
+		"supervisor":             {"maintenance.request": false, "maintenance.approve": false, "sites.configure": true, "sites.manage": true, "users.manage": true, "roles.manage": false, "registry.approve": true, "audit.read": true, "exports.create": true, "incidents.manage": true, "disputes.manage": true},
 		"head_ops":               {"maintenance.approve": true, "maintenance.request": false, "registry.record": false, "registry.read": true, "disputes.read": false, "exports.create": false, "audit.read": false, "sites.configure": false},
 	} {
 		if roles[role] == nil {
@@ -173,4 +173,32 @@ func TestRoles_ShippedSetMatchesTheAgreedTable(t *testing.T) {
 		roles["field_service_engineer"]["name"] != "Field Service Engineers" || roles["head_ops"]["name"] != "Head, Ops" {
 		t.Errorf("role names = %v / %v / %v / %v", roles["supervisor"]["name"], roles["reporter"]["name"], roles["field_service_engineer"]["name"], roles["head_ops"]["name"])
 	}
+}
+
+// The NOC Manager adds and changes people and creates sites (DECISIONS 092), but
+// can never make an administrator, change one, reset one's password or two-step
+// sign-in, or hand out a role that can manage people or roles.
+func TestUsers_NOCManagerCannotTouchAdministrators(t *testing.T) {
+	w := newWorkflow(t)
+	adminID := w.expect(w.call("GET", "/api/v1/auth/me", nil, w.admin), 200).str("user", "id")
+	email := func(who string) string { return uniq(who) + "@coloplus.example" }
+
+	// What the NOC Manager can do: add a NOC operator, and read the roles it may hand out.
+	made := w.expect(w.call("POST", "/api/v1/users", map[string]any{"email": email("op"), "full_name": "New Operator", "role": "reporter"}, w.supervisor), 201)
+	for _, raw := range w.expect(w.call("GET", "/api/v1/roles", nil, w.supervisor), 200).list("roles") {
+		if id := raw.(map[string]any)["id"]; id == "admin" || id == "system" {
+			t.Fatalf("the NOC Manager is offered the %v role", id)
+		}
+	}
+	w.expect(w.call("PATCH", "/api/v1/users/"+made.str("id"), map[string]any{"full_name": "Renamed Operator"}, w.supervisor), 200)
+
+	// What it cannot: make an administrator, promote someone to one, or act on one.
+	w.expect(w.call("POST", "/api/v1/users", map[string]any{"email": email("adm"), "full_name": "Sneaky", "role": "admin"}, w.supervisor), 403)
+	w.expect(w.call("PATCH", "/api/v1/users/"+made.str("id"), map[string]any{"role": "admin"}, w.supervisor), 403)
+	w.expect(w.call("PATCH", "/api/v1/users/"+adminID, map[string]any{"password": "A-brand-new-Passw0rd!"}, w.supervisor), 403)
+	w.expect(w.call("POST", "/api/v1/users/"+adminID+"/reset-mfa", nil, w.supervisor), 403)
+
+	// Roles, the reasons list and signing everyone out stay with the administrator.
+	w.expect(w.call("POST", "/api/v1/roles", map[string]any{"name": uniq("Mine")}, w.supervisor), 403)
+	w.expect(w.call("GET", "/api/v1/roles", nil, w.reporter), 403)
 }

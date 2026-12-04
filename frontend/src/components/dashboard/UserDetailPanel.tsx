@@ -55,6 +55,10 @@ export function UserDetailPanel({
   // the roles list is not available, the built-in customer id says the same.
   const organisation =
     (roleById.get(user.role)?.customerView ?? user.role === 'customer') ? 'Customer' : 'Coloplus'
+  // A person whose role is not among the roles this signed-in person may hand out
+  // (the server lists only those) is not theirs to change: the administrator's
+  // own people, for a NOC Manager. Only judged once that list has loaded.
+  const outOfReach = roleChoices.length > 0 && !roleById.has(user.role)
   const reachesAllSites = user.role === 'admin' || Boolean(roleById.get(user.role)?.allSites)
 
   async function handleRoleChange(role: string) {
@@ -138,34 +142,42 @@ export function UserDetailPanel({
         }
         subtitle={<span className="pl-14">{user.email}</span>}
         footer={
-          <>
-            {user.invited && (
+          outOfReach ? (
+            <p className="text-sm text-text-muted">Only an administrator can change this person.</p>
+          ) : (
+            <>
+              {user.invited && (
+                <Button
+                  variant="outline"
+                  icon={EnvelopeIcon}
+                  onClick={() => void handleResendInvite()}
+                  loading={resendInviteMutation.isPending}
+                >
+                  Resend invite
+                </Button>
+              )}
               <Button
                 variant="outline"
-                icon={EnvelopeIcon}
-                onClick={() => void handleResendInvite()}
-                loading={resendInviteMutation.isPending}
+                onClick={handleResetMfa}
+                loading={resetMfaMutation.isPending}
               >
-                Resend invite
+                Reset 2-step login
               </Button>
-            )}
-            <Button variant="outline" onClick={handleResetMfa} loading={resetMfaMutation.isPending}>
-              Reset 2-step login
-            </Button>
-            {status === 'Suspended' ? (
-              <Button
-                variant="outline"
-                onClick={handleReactivate}
-                loading={updateMutation.isPending}
-              >
-                Reactivate account
-              </Button>
-            ) : (
-              <Button variant="danger" onClick={() => setConfirmSuspend(true)}>
-                Suspend account
-              </Button>
-            )}
-          </>
+              {status === 'Suspended' ? (
+                <Button
+                  variant="outline"
+                  onClick={handleReactivate}
+                  loading={updateMutation.isPending}
+                >
+                  Reactivate account
+                </Button>
+              ) : (
+                <Button variant="danger" onClick={() => setConfirmSuspend(true)}>
+                  Suspend account
+                </Button>
+              )}
+            </>
+          )
         }
       >
         <div className="flex flex-col gap-6">
@@ -205,7 +217,7 @@ export function UserDetailPanel({
               id="user-panel-role"
               className="mt-1.5"
               value={user.role}
-              disabled={updateMutation.isPending}
+              disabled={updateMutation.isPending || outOfReach}
               onChange={(event) => void handleRoleChange(event.target.value)}
             >
               {!roleById.has(user.role) && (
@@ -225,7 +237,7 @@ export function UserDetailPanel({
               <span className="text-sm text-text">
                 {describeSiteScope(user, sites, reachesAllSites)}
               </span>
-              {!reachesAllSites && (
+              {!reachesAllSites && !outOfReach && (
                 <Button variant="link" size="sm" onClick={onEditSiteScope}>
                   Edit sites
                 </Button>

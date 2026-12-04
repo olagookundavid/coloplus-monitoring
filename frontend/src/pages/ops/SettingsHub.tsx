@@ -28,7 +28,7 @@ export function SettingsHub() {
       basePath={ROUTES.OPS_SETTINGS}
       forcedTab={tabForPath(pathname, OLD_PATHS)}
       tabs={[
-        { value: 'rules', label: 'Rules', permission: 'users.manage', render: () => <Settings /> },
+        { value: 'rules', label: 'Rules', permission: 'roles.manage', render: () => <Settings /> },
         {
           value: 'roles',
           label: 'Roles and access',
@@ -38,7 +38,7 @@ export function SettingsHub() {
         {
           value: 'reasons',
           label: 'Downtime reasons',
-          permission: 'users.manage',
+          permission: 'roles.manage',
           render: () => <DowntimeReasons />,
         },
         {

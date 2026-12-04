@@ -12,9 +12,14 @@ import {
   Tabs,
   type Column,
 } from '../../components/ui'
-import { useAdminSites, useManagedUsers, useUpdateUserSitesMutation } from '../../hooks'
+import {
+  useAdminSites,
+  useManagedUsers,
+  useRoleChoices,
+  useUpdateUserSitesMutation,
+} from '../../hooks'
 import type { AdminSite, ManagedUser } from '../../types'
-import { toast } from '../../utils'
+import { roleLabel, toast } from '../../utils'
 
 const NO_SITES: AdminSite[] = []
 const NO_USERS: ManagedUser[] = []
@@ -22,6 +27,8 @@ const NO_USERS: ManagedUser[] = []
 export function SiteAssignments() {
   const sitesQuery = useAdminSites()
   const usersQuery = useManagedUsers()
+  const rolesQuery = useRoleChoices()
+  const roleChoices = rolesQuery.choices
   const updateSitesMutation = useUpdateUserSitesMutation()
 
   const [stateFilter, setStateFilter] = useState('all')
@@ -30,25 +37,37 @@ export function SiteAssignments() {
 
   const sites = sitesQuery.data ?? NO_SITES
   const users = usersQuery.data ?? NO_USERS
-  // isActive only -- a suspended account keeps its site_ids on the backend
-  // (nothing clears them), but shouldn't be offered as, or counted as, an
-  // assignable field officer or supervisor here.
-  const reporters = useMemo(() => users.filter((u) => u.role === 'reporter' && u.isActive), [users])
-  const supervisors = useMemo(
-    () => users.filter((u) => u.role === 'supervisor' && u.isActive),
-    [users]
+  // Roles are data (DECISIONS 091): the people who take site assignments are the
+  // active people in any role that does not reach every site and is not the
+  // customer's, whatever the administrator has named those roles. One column per
+  // such role that has someone in it.
+  const assignableRoles = useMemo(
+    () => roleChoices.filter((role) => !role.allSites && !role.customerView),
+    [roleChoices]
   )
+  // isActive only -- a suspended account keeps its site_ids on the backend
+  // (nothing clears them), but shouldn't be offered as, or counted as, assignable here.
+  const peopleByRole = useMemo(() => {
+    const out = new Map<string, ManagedUser[]>()
+    for (const role of assignableRoles) {
+      const people = users.filter((u) => u.role === role.id && u.isActive)
+      if (people.length > 0) out.set(role.id, people)
+    }
+    return out
+  }, [assignableRoles, users])
+  const roleColumns = useMemo(
+    () => assignableRoles.filter((role) => peopleByRole.has(role.id)),
+    [assignableRoles, peopleByRole]
+  )
+  const everyone = useMemo(() => [...peopleByRole.values()].flat(), [peopleByRole])
 
-  // A site can have any number of field officers and supervisors (user_sites
-  // has no per-site limit), so these return everyone assigned.
-  function fieldOfficersFor(siteId: string): ManagedUser[] {
-    return reporters.filter((r) => r.siteIds?.includes(siteId))
-  }
-  function supervisorsFor(siteId: string): ManagedUser[] {
-    return supervisors.filter((s) => s.siteIds?.includes(siteId))
+  // A site can have any number of people in each role (user_sites has no
+  // per-site limit), so this returns everyone assigned.
+  function coveredBy(siteId: string): ManagedUser[] {
+    return everyone.filter((p) => p.siteIds?.includes(siteId))
   }
   function needsAttention(site: AdminSite): boolean {
-    return fieldOfficersFor(site.id).length === 0 || supervisorsFor(site.id).length === 0
+    return coveredBy(site.id).length === 0
   }
 
   const states = useMemo(() => [...new Set(sites.map((s) => s.state))].sort(), [sites])
@@ -58,20 +77,24 @@ export function SiteAssignments() {
     if (stateFilter !== 'all') out = out.filter((s) => s.state === stateFilter)
     if (needsAttentionOnly) out = out.filter(needsAttention)
     return out
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- needsAttention closes over reporters/supervisors, already deps
-  }, [sites, stateFilter, needsAttentionOnly, reporters, supervisors])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- needsAttention closes over everyone, already a dep
+  }, [sites, stateFilter, needsAttentionOnly, everyone])
 
-  const sitesWithOfficer = sites.filter((s) => fieldOfficersFor(s.id).length > 0).length
-  const statesWithoutSupervisor = states.filter(
-    (state) => !sites.some((s) => s.state === state && supervisorsFor(s.id).length > 0)
+  const sitesCovered = sites.filter((s) => !needsAttention(s)).length
+  const statesWithoutCover = states.filter((state) =>
+    sites.some((s) => s.state === state && needsAttention(s))
   )
-  const avgSitesPerOfficer = reporters.length > 0 ? sitesWithOfficer / reporters.length : 0
+  const avgSitesPerPerson =
+    everyone.length > 0
+      ? everyone.reduce((total, person) => total + (person.siteIds?.length ?? 0), 0) /
+        everyone.length
+      : 0
 
   // Adds or removes one person on one site. PATCH /users/:id replaces that
   // person's whole site list, so we send their list with the site added or
   // taken out; nobody else is touched.
   async function changeAssignment(
-    role: 'reporter' | 'supervisor',
+    roleId: string,
     site: AdminSite,
     person: ManagedUser,
     action: 'add' | 'remove'
@@ -80,7 +103,7 @@ export function SiteAssignments() {
     const siteIds =
       action === 'add' ? [...current, site.id] : current.filter((id) => id !== site.id)
 
-    setPendingSiteId(`${role}:${site.id}`)
+    setPendingSiteId(`${roleId}:${site.id}`)
     try {
       await updateSitesMutation.mutateAsync({ id: person.id, siteIds })
       toast.success(
@@ -95,22 +118,18 @@ export function SiteAssignments() {
     }
   }
 
-  // Everyone assigned to the site for one role, each removable, plus a picker
-  // to add someone else. An empty site shows the warning instead.
-  function renderAssignees(role: 'reporter' | 'supervisor', site: AdminSite) {
-    const pool = role === 'reporter' ? reporters : supervisors
+  // Everyone assigned to the site in one role, each removable, plus a picker to
+  // add someone else from that role.
+  function renderAssignees(roleId: string, roleName: string, site: AdminSite) {
+    const pool = peopleByRole.get(roleId) ?? NO_USERS
     const assigned = pool.filter((person) => person.siteIds?.includes(site.id))
     const available = pool.filter((person) => !person.siteIds?.includes(site.id))
-    const noun = role === 'reporter' ? 'field officer' : 'supervisor'
-    const pending = pendingSiteId === `${role}:${site.id}`
+    const pending = pendingSiteId === `${roleId}:${site.id}`
 
     return (
       <div className="flex min-w-48 flex-col gap-1">
         {assigned.length === 0 ? (
-          <StatusBadge
-            label={role === 'reporter' ? 'Unassigned' : 'Needs supervisor'}
-            tone="warning"
-          />
+          <StatusBadge label="Nobody yet" tone="warning" />
         ) : (
           assigned.map((person) => (
             <div key={person.id} className="flex items-center justify-between gap-2">
@@ -119,7 +138,7 @@ export function SiteAssignments() {
                 icon={XMarkIcon}
                 label={`Remove ${person.name} from ${site.name}`}
                 disabled={pending}
-                onClick={() => void changeAssignment(role, site, person, 'remove')}
+                onClick={() => void changeAssignment(roleId, site, person, 'remove')}
               />
             </div>
           ))
@@ -130,14 +149,12 @@ export function SiteAssignments() {
             disabled={pending}
             onChange={(event) => {
               const person = available.find((p) => p.id === event.target.value)
-              if (person) void changeAssignment(role, site, person, 'add')
+              if (person) void changeAssignment(roleId, site, person, 'add')
             }}
-            aria-label={`Add a ${noun} to ${site.name}`}
+            aria-label={`Add to ${site.name}: ${roleName}`}
             className="w-full"
           >
-            <option value="">
-              {assigned.length === 0 ? `Add a ${noun}` : `Add another ${noun}`}
-            </option>
+            <option value="">{assigned.length === 0 ? 'Add someone' : 'Add another'}</option>
             {available.map((person) => (
               <option key={person.id} value={person.id}>
                 {person.name}
@@ -163,59 +180,52 @@ export function SiteAssignments() {
         ),
       },
       { header: 'State', accessor: (site) => site.state },
-      {
-        header: 'Field officers',
+      ...roleColumns.map((role): Column<AdminSite> => ({
+        header: roleLabel(role.id, role.name),
         accessor: (site) =>
-          fieldOfficersFor(site.id)
+          (peopleByRole.get(role.id) ?? NO_USERS)
+            .filter((person) => person.siteIds?.includes(site.id))
             .map((person) => person.name)
-            .join(', ') || 'Unassigned',
-        cell: (site) => renderAssignees('reporter', site),
-      },
-      {
-        header: 'Supervisors',
-        accessor: (site) =>
-          supervisorsFor(site.id)
-            .map((person) => person.name)
-            .join(', ') || 'Needs supervisor',
-        cell: (site) => renderAssignees('supervisor', site),
-      },
+            .join(', ') || 'Nobody yet',
+        cell: (site) => renderAssignees(role.id, roleLabel(role.id, role.name), site),
+      })),
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- cells close over reporters/supervisors/pendingSiteId, already deps
-    [reporters, supervisors, pendingSiteId]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cells close over the people, roles and pendingSiteId, already deps
+    [roleColumns, peopleByRole, pendingSiteId]
   )
 
   return (
     <div className="flex flex-col gap-6">
       <DashboardPageHeader
         title="Site assignments"
-        subtitle="Decide who reports on each site and who supervises it. A site can have several of each. Reporters and supervisors only see sites assigned to them; customers and auditors get their sites from the Users page."
+        subtitle="Decide who covers each site, role by role. A site can have several people in each role. People only see the sites assigned to them; customers get their sites from the Users page."
       />
 
-      {sitesQuery.isLoading || usersQuery.isLoading ? (
+      {sitesQuery.isLoading || usersQuery.isLoading || rolesQuery.isLoading ? (
         <SkeletonStatCards count={3} />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatCard
-            label="Sites with a field officer"
-            value={`${sitesWithOfficer} / ${sites.length}`}
+            label="Sites with someone assigned"
+            value={`${sitesCovered} / ${sites.length}`}
             icon={UserGroupIcon}
-            caption={`${sites.length - sitesWithOfficer} unassigned`}
+            caption={`${sites.length - sitesCovered} with nobody`}
           />
           <StatCard
-            label="States without a supervisor"
-            value={statesWithoutSupervisor.length}
+            label="States with an uncovered site"
+            value={statesWithoutCover.length}
             icon={MapPinIcon}
             caption={
-              statesWithoutSupervisor.length > 0
-                ? `${statesWithoutSupervisor.join(', ')} need one`
-                : 'Every state has one'
+              statesWithoutCover.length > 0
+                ? statesWithoutCover.join(', ')
+                : 'Every site has someone'
             }
           />
           <StatCard
-            label="Field officers"
-            value={reporters.length}
+            label="People who can be assigned"
+            value={everyone.length}
             icon={BriefcaseIcon}
-            caption={`Avg ${avgSitesPerOfficer.toFixed(1)} sites each`}
+            caption={`Avg ${avgSitesPerPerson.toFixed(1)} sites each`}
           />
         </div>
       )}
@@ -241,7 +251,7 @@ export function SiteAssignments() {
         data={visibleSites}
         columns={columns}
         getRowId={(site) => site.id}
-        loading={sitesQuery.isLoading || usersQuery.isLoading}
+        loading={sitesQuery.isLoading || usersQuery.isLoading || rolesQuery.isLoading}
         searchPlaceholder="Search site code or name..."
         emptyMessage="No sites match this filter."
         rowClassName={(site) => (needsAttention(site) ? 'bg-warning-50' : '')}

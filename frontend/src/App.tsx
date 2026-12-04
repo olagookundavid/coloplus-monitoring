@@ -139,6 +139,34 @@ export function App() {
           <Route path={ROUTES.TICKET_DETAIL_PATTERN} element={<Requests />} />
         </Route>
 
+        {/* roles.manage marks the administrator: the overview, Settings and the
+            stored calculation runs are theirs alone. The NOC Manager holds
+            users.manage but not roles.manage, so it is not let in here. */}
+        <Route
+          element={
+            <RequireAuth>
+              <RequireRole permission="roles.manage">
+                <Suspense fallback={<MainLoader />}>
+                  <OpsLayout />
+                </Suspense>
+              </RequireRole>
+            </RequireAuth>
+          }
+        >
+          <Route path={ROUTES.OPS_OVERVIEW} element={<StaffPerformance />} />
+          <Route path={ROUTES.OPS_SETTINGS} element={<SettingsHub />} />
+          {/* Gated on roles.manage like the rest of this block, not a new
+              exports.create block: the backend's real check for
+              /calculation-runs is exports.create AND Actor.AllSites AND NOT
+              published.read, and only admin currently holds AllSites, so
+              roles.manage is the permission that actually matches who can
+              use this page today (see opsNav.ts for the same note). */}
+          <Route path={ROUTES.OPS_CALCULATION_RUNS} element={<StaffPerformance />} />
+          <Route path={ROUTES.CALCULATION_RUN_DETAIL_PATTERN} element={<StaffPerformance />} />
+        </Route>
+
+        {/* People and sites: users.manage, held by the administrator and the NOC
+            Manager. What a NOC Manager may do to whom is decided by the server. */}
         <Route
           element={
             <RequireAuth>
@@ -150,18 +178,8 @@ export function App() {
             </RequireAuth>
           }
         >
-          <Route path={ROUTES.OPS_OVERVIEW} element={<StaffPerformance />} />
           <Route path={ROUTES.OPS_USERS} element={<OpsUsers />} />
           <Route path={ROUTES.OPS_SITE_ASSIGNMENTS} element={<SitesHub />} />
-          <Route path={ROUTES.OPS_SETTINGS} element={<SettingsHub />} />
-          {/* Gated here on users.manage like the rest of this block, not a
-              new exports.create block: the backend's real check for
-              /calculation-runs is exports.create AND Actor.AllSites AND NOT
-              published.read, and only admin currently holds AllSites, so
-              users.manage is the permission that actually matches who can
-              use this page today (see opsNav.ts for the same note). */}
-          <Route path={ROUTES.OPS_CALCULATION_RUNS} element={<StaffPerformance />} />
-          <Route path={ROUTES.CALCULATION_RUN_DETAIL_PATTERN} element={<StaffPerformance />} />
         </Route>
 
         {/* A separate block, not folded into the one above: auditor (sites.read,
@@ -182,10 +200,10 @@ export function App() {
         </Route>
 
         {/* A separate block, not folded into the one above: Approvals is the
-            one ops page a supervisor (reports.review, no users.manage) and an
+            one ops page a supervisor (reports.review) and an
             auditor (reports.read, neither) must reach too, alongside an admin
-            viewing read-only. Users and site assignments stay admin-only,
-            unchanged. */}
+            viewing read-only. Users and site assignments are the users.manage
+            block above. */}
         <Route
           element={
             <RequireAuth>

@@ -315,7 +315,7 @@ func (s *AcceptanceService) AlertOverdue(ctx context.Context) (int, error) {
 		// Overdue for a long time: the administrators are told once, whoever
 		// the step is waiting on.
 		if s.escalateAfter > 0 && a.DueAt.Add(s.escalateAfter).Before(now) {
-			admins, err := s.users.UsersWithPermission(ctx, domain.PermUsersManage, a.SiteID)
+			admins, err := s.users.UsersWithPermission(ctx, domain.PermRolesManage, a.SiteID)
 			if err != nil {
 				return queued, err
 			}
