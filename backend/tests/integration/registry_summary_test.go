@@ -179,7 +179,10 @@ func TestRegistrySummary_TodayIsLiveAndOpenOutagesAreNotRestored(t *testing.T) {
 	yesterday := today.AddDate(0, 0, -1).Format("2006-01-02")
 	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{"registry_started_on": yesterday}, w.admin), 200)
 	events := "/api/v1/sites/" + w.site + "/registry/events"
-	ago := func(d time.Duration) string { return time.Now().Add(-d).UTC().Format(time.RFC3339) }
+	// One fixed "now": the entries must be exactly two hours apart however slow the
+	// machine is between requests, or the MTTR is 120.0167 and the test is flaky.
+	base := time.Now()
+	ago := func(d time.Duration) string { return base.Add(-d).UTC().Format(time.RFC3339) }
 	record := func(value string, d time.Duration) {
 		body := map[string]any{"track": "status", "value": value, "occurred_at": ago(d)}
 		if value == "down" {
