@@ -452,19 +452,31 @@ func ConflictWith(events []RegistryEvent, track RegistryTrack, value string, occ
 		}
 	}
 	if before.Value == value {
+		if track == TrackStatus && value == StatusUp {
+			// Usually the end of a late DOWN that is still waiting for approval, or
+			// of an outage nobody entered: both go in whole as a past outage.
+			return "it is already UP at that time; " + pastOutageHint
+		}
 		return fmt.Sprintf("it is already %s at that time", strings.ToUpper(value))
 	}
 	for _, e := range forTrack(events, track) {
 		if e.OccurredAt.After(occurred) {
 			if e.Value == value {
-				return fmt.Sprintf("an entry at %s already records it as %s; void that one first",
-					e.OccurredAt.In(loc).Format("2 Jan 15:04"), strings.ToUpper(value))
+				at := e.OccurredAt.In(loc).Format("2 Jan 15:04")
+				if track == TrackStatus && value == StatusDown {
+					return fmt.Sprintf("a later DOWN at %s is already on record; %s", at, pastOutageHint)
+				}
+				return fmt.Sprintf("an entry at %s already records it as %s; void that one first", at, strings.ToUpper(value))
 			}
 			break
 		}
 	}
 	return ""
 }
+
+// pastOutageHint points a refused status entry to the past outage (DECISIONS
+// 093), the way to add an outage that is already over.
+const pastOutageHint = "if the outage is already over, use Add a past outage and give the time it went down and the time it came back"
 
 // PastOutageConflict says why an outage from from to to cannot be added to the
 // record as one DOWN and one UP (DECISIONS 093), or "" when it can. The site has
