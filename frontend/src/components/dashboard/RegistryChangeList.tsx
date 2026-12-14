@@ -45,6 +45,18 @@ function lateness(event: RegistryEvent): string | null {
   return gap >= 5 ? `entered ${formatMinutesWords(gap)} later` : null
 }
 
+// The other half of a past outage (DECISIONS 093): the UP names its DOWN in
+// pairId. undefined when the entry is not part of one, or the other half is
+// outside the days shown.
+function partnerOf(event: RegistryEvent, events: RegistryEvent[]): RegistryEvent | undefined {
+  if (event.pairId) return events.find((other) => other.id === event.pairId)
+  return events.find((other) => other.pairId === event.id)
+}
+
+function isPastOutage(event: RegistryEvent, events: RegistryEvent[]): boolean {
+  return Boolean(event.pairId) || events.some((other) => other.pairId === event.id)
+}
+
 // Every change, newest first: when it happened, what changed, why, who entered
 // it and when. Nothing is ever edited or deleted; a mistaken entry is voided
 // with a reason and stays in the list struck through. Entries more than six
@@ -94,6 +106,8 @@ export function RegistryChangeList({ siteName, events }: RegistryChangeListProps
   }
 
   const needsReason = action?.kind === 'void' || action?.kind === 'reject'
+  const actionIsPast = action ? isPastOutage(action.event, events) : false
+  const actionPartner = action ? partnerOf(action.event, events) : undefined
   const reasonError = needsReason ? voidReasonError(reason) : undefined
   const pending = voidMutation.isPending || approveMutation.isPending || rejectMutation.isPending
 
@@ -111,6 +125,11 @@ export function RegistryChangeList({ siteName, events }: RegistryChangeListProps
         {ordered.map((event) => {
           const voided = event.state === 'voided'
           const later = lateness(event)
+          const past = isPastOutage(event, events)
+          const partner = partnerOf(event, events)
+          // One decision for both halves: the buttons sit on the DOWN, and the UP
+          // says it goes with it (unless the DOWN is outside the days shown).
+          const decidedWithPartner = past && Boolean(event.pairId) && partner !== undefined
           return (
             <li key={event.id} className="rounded-lg border border-border bg-surface p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -146,12 +165,22 @@ export function RegistryChangeList({ siteName, events }: RegistryChangeListProps
                     </p>
                   )}
                 </div>
-                {event.state === 'pending_approval' && (
-                  <StatusBadge label="Awaiting supervisor approval" tone="warning" />
-                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {past && <StatusBadge label="Past outage" tone="info" />}
+                  {event.state === 'pending_approval' && (
+                    <StatusBadge label="Awaiting supervisor approval" tone="warning" />
+                  )}
+                </div>
               </div>
+              {past && partner && (
+                <p className="mt-1 text-xs text-text-muted">
+                  Entered together with the {partner.value === 'down' ? 'DOWN' : 'UP'} at{' '}
+                  {formatDateTimeWAT(partner.occurredAt)}. They are approved, rejected and voided
+                  together.
+                </p>
+              )}
 
-              {event.state === 'pending_approval' && canApprove && (
+              {event.state === 'pending_approval' && canApprove && !decidedWithPartner && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Button
                     variant="success"
@@ -169,17 +198,19 @@ export function RegistryChangeList({ siteName, events }: RegistryChangeListProps
                   </Button>
                 </div>
               )}
-              {(event.state === 'active' || event.state === 'pending_approval') && canVoid && (
-                <div className="mt-2">
-                  <Button
-                    variant="ghost"
-                    icon={NoSymbolIcon}
-                    onClick={() => setAction({ kind: 'void', event })}
-                  >
-                    Void this entry
-                  </Button>
-                </div>
-              )}
+              {(event.state === 'active' || event.state === 'pending_approval') &&
+                canVoid &&
+                !decidedWithPartner && (
+                  <div className="mt-2">
+                    <Button
+                      variant="ghost"
+                      icon={NoSymbolIcon}
+                      onClick={() => setAction({ kind: 'void', event })}
+                    >
+                      {past ? 'Void this past outage' : 'Void this entry'}
+                    </Button>
+                  </div>
+                )}
             </li>
           )
         })}
@@ -189,10 +220,25 @@ export function RegistryChangeList({ siteName, events }: RegistryChangeListProps
         open={action !== null}
         title={
           action?.kind === 'approve'
-            ? 'Approve this late entry?'
+            ? actionIsPast
+              ? 'Approve this past outage?'
+              : 'Approve this late entry?'
             : action?.kind === 'reject'
-              ? 'Reject this late entry?'
-              : 'Void this entry?'
+              ? actionIsPast
+                ? 'Reject this past outage?'
+                : 'Reject this late entry?'
+              : actionIsPast
+                ? 'Void this past outage?'
+                : 'Void this entry?'
+        }
+        description={
+          actionIsPast
+            ? action?.kind === 'approve'
+              ? 'Both the DOWN and the UP will count, and its incident is opened and restored.'
+              : action?.kind === 'reject'
+                ? 'Both the DOWN and the UP are rejected.'
+                : 'Both the DOWN and the UP are voided.'
+            : undefined
         }
         tone={
           action?.kind === 'approve' ? 'success' : action?.kind === 'reject' ? 'warning' : 'danger'
@@ -203,7 +249,9 @@ export function RegistryChangeList({ siteName, events }: RegistryChangeListProps
             ? 'Approve'
             : action?.kind === 'reject'
               ? 'Reject'
-              : 'Void entry'
+              : actionIsPast
+                ? 'Void both entries'
+                : 'Void entry'
         }
         pending={pending}
         confirmDisabled={needsReason && reasonError !== undefined}
@@ -213,7 +261,17 @@ export function RegistryChangeList({ siteName, events }: RegistryChangeListProps
               <ConfirmSummary
                 title={siteName}
                 meta={`${formatDateTimeWAT(action.event.occurredAt)} WAT`}
-                rows={[{ label: 'Change', value: describeEvent(action.event) }]}
+                rows={[
+                  { label: 'Change', value: describeEvent(action.event) },
+                  ...(actionPartner
+                    ? [
+                        {
+                          label: 'With it',
+                          value: `${formatDateTimeWAT(actionPartner.occurredAt)} · ${describeEvent(actionPartner)}`,
+                        },
+                      ]
+                    : []),
+                ]}
               />
               {needsReason && (
                 <Field label="Reason" htmlFor="registry-decision-reason" hint={reasonError}>

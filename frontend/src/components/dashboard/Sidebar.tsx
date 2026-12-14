@@ -56,6 +56,7 @@ export function Sidebar({ nav, portalLabel, orgBadge, supportCard }: SidebarProp
       items: group.items.filter(
         (item) =>
           (!item.permission || can(item.permission)) &&
+          (item.alsoRequire ?? []).every((permission) => can(permission)) &&
           !(item.excludePermission && can(item.excludePermission))
       ),
     }))
@@ -77,7 +78,7 @@ export function Sidebar({ nav, portalLabel, orgBadge, supportCard }: SidebarProp
 
   return (
     <aside
-      className={`relative hidden lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-surface lg:transition-[width] lg:duration-200 ${
+      className={`relative hidden print:hidden lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-surface lg:transition-[width] lg:duration-200 ${
         collapsed ? 'lg:w-20' : 'lg:w-65'
       }`}
     >

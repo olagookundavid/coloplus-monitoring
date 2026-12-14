@@ -58,6 +58,7 @@ func (a *api) registryEventDTO(e domain.RegistryEvent, reasons map[string]domain
 		OccurredAt: e.OccurredAt.In(a.loc), EnteredAt: e.EnteredAt.In(a.loc),
 		EnteredBy: e.EnteredBy, Note: e.Note, State: state, DecidedBy: e.DecidedBy, DecisionNote: e.DecisionNote,
 		VoidedBy: e.VoidedBy, VoidReason: e.VoidReason, IncidentID: e.IncidentID, Incident: registryIncidentRef(e.IncidentID),
+		PairID: e.PairID,
 	}
 	if e.ReasonCode != "" {
 		out.Reason = boardReasonDTO(&services.BoardReason{
@@ -449,7 +450,7 @@ func (a *api) registryOutages(c *gin.Context) {
 // registrySummary godoc
 //
 //	@Summary		Registry summary for a range of days, today included
-//	@Description	The registry's days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day (and, for a range of one or two days, per hour), the totals for the range and the sites with the most downtime. Today is included as a day still going (live and partial: figures up to the current minute); every role reads the same figures, the same as a site's day view. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches (restored_outages ended inside the day, open_outages were still down at its end); totals.outages counts each outage once (by incident). totals.mttr_minutes is the mean whole duration, DOWN entry to UP entry, of the outages restored inside the range; an outage still down is not restored and is left out of it, so one restored outage makes MTTR equal to that outage's time down. generator_hours needs registry.detail. At most 92 days, sites are read 200 at a time.
+//	@Description	The registry's days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day (and, for a range of up to 31 days, per hour), the totals for the range and the sites with the most downtime. Today is included as a day still going (live and partial: figures up to the current minute); every role reads the same figures, the same as a site's day view. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches (restored_outages ended inside the day, open_outages were still down at its end); totals.outages counts each outage once (by incident). totals.mttr_minutes is the mean whole duration, DOWN entry to UP entry, of the outages restored inside the range; an outage still down is not restored and is left out of it, so one restored outage makes MTTR equal to that outage's time down. generator_hours needs registry.detail. At most 92 days, sites are read 200 at a time.
 //	@Tags			registry
 //	@Produce		json
 //	@Param			from	query		string	true	"First day, 2026-11-01"

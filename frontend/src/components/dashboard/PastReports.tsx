@@ -6,6 +6,7 @@ import {
   ChatBubbleLeftEllipsisIcon,
   ClockIcon,
   ExclamationTriangleIcon,
+  PrinterIcon,
   ScaleIcon,
   SignalIcon,
 } from '@heroicons/react/24/outline'
@@ -14,6 +15,7 @@ import { ROUTES } from '../../constants'
 import {
   useDisputes,
   useDownloadDailySummariesMutation,
+  useDownloadHourlyUptimeMutation,
   usePermissions,
   useRegistryOutages,
   useRegistrySummary,
@@ -32,6 +34,7 @@ import type {
 } from '../../types'
 import {
   MAX_HOURLY_DAYS,
+  MAX_HOUR_GRID_DAYS,
   MAX_RANGE_DAYS,
   RANGE_PRESETS,
   RANGE_PRESET_LABELS,
@@ -68,6 +71,8 @@ import {
 } from '../ui'
 import { PastReportsCharts, type PastDayPoint } from './PastReportsCharts'
 import { PastReportsHourCharts } from './PastReportsHourCharts'
+import { PastReportsHourGrid } from './PastReportsHourGrid'
+import { PastReportsUptimeBar } from './PastReportsUptimeBar'
 import { RegistryDayBadges } from './RegistryDayBadges'
 import { RegistryHeatGrid } from './RegistryHeatGrid'
 import { SitePicker } from './SitePicker'
@@ -299,6 +304,7 @@ export function PastReports({
   const ticketsQuery = useTickets({ siteId: activeSiteId }, { enabled: requestsOn })
 
   const exportMutation = useDownloadDailySummariesMutation()
+  const hourlyExportMutation = useDownloadHourlyUptimeMutation()
 
   // The regions the person's sites are in, read from the unfiltered summary.
   const regions = useMemo(
@@ -358,6 +364,11 @@ export function PastReports({
     }))
   }, [hourly, single, closedDays, summary, nowMs])
   const hasHourFigures = hours.some((p) => p.availabilityPct !== null)
+  // All sites together get an hour-by-day grid for up to a month; one site has
+  // its own grid from the registry days below.
+  const dayCount = hasRange ? datesInRange(range).length : 0
+  const showPortfolioGrid =
+    hasRange && !single && dayCount <= MAX_HOUR_GRID_DAYS && (summary?.hours.length ?? 0) > 0
 
   const loading = single ? registryQuery.isLoading : summaryQuery.isLoading
   const failed = single ? registryQuery.isError : summaryQuery.isError
@@ -435,6 +446,22 @@ export function PastReports({
         region: single || multi ? undefined : region || undefined,
       })
       toast.success('Daily summaries downloaded.')
+    } catch (err) {
+      toast.error(err instanceof AuthApiError ? err.message : 'Could not download the export.')
+    }
+  }
+
+  async function downloadHourly() {
+    if (!range) return
+    try {
+      await hourlyExportMutation.mutateAsync({
+        from: range.from,
+        to: range.to,
+        siteId: activeSiteId,
+        siteIds: multi ? pickedSites : undefined,
+        region: single || multi ? undefined : region || undefined,
+      })
+      toast.success('Hourly uptime downloaded.')
     } catch (err) {
       toast.error(err instanceof AuthApiError ? err.message : 'Could not download the export.')
     }
@@ -557,8 +584,31 @@ export function PastReports({
 
   return (
     <div className="flex flex-col gap-5">
+      {hasRange && (
+        <section
+          className="hidden flex-col gap-1 border-b border-border pb-3 print:flex"
+          aria-label="Report details"
+        >
+          <h2 className="text-lg font-semibold text-text">Uptime report: {subjectLabel}</h2>
+          <p className="text-sm text-text">
+            {formatDayHeading(from)} to {formatDayHeading(to)} ({dayCount}{' '}
+            {dayCount === 1 ? 'day' : 'days'}). Times are Lagos time (WAT, UTC+1). Printed{' '}
+            {new Date(nowMs).toLocaleString('en-GB', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+              timeZone: 'Africa/Lagos',
+            })}
+            .
+          </p>
+          <p className="text-sm text-text-muted">
+            Figures come from the Uptime Registry. Availability is the share of the time the sites
+            were UP, added up by minutes across the sites counted. A day with no figure is a gap,
+            not zero.
+          </p>
+        </section>
+      )}
       <section
-        className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
+        className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 print:hidden"
         aria-label="Choose the days"
       >
         <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${compact ? '' : 'lg:grid-cols-4'}`}>
@@ -631,20 +681,53 @@ export function PastReports({
               ? `${subjectLabel}, ${formatDayHeading(from)} to ${formatDayHeading(to)} (${datesInRange(range).length} ${datesInRange(range).length === 1 ? 'day' : 'days'}, Lagos time).${includesToday ? ' Today is included and marked in progress.' : ''}`
               : 'Choose the days to look at.'}
           </p>
-          {permissions.can('exports.create') && hasRange && (
-            <Button
-              variant="outline"
-              size="sm"
-              icon={ArrowDownTrayIcon}
-              className="min-h-11"
-              loading={exportMutation.isPending}
-              onClick={download}
-            >
-              Download daily summaries (CSV)
-            </Button>
+          {hasRange && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                icon={PrinterIcon}
+                className="min-h-11"
+                onClick={() => window.print()}
+              >
+                Print or save as PDF
+              </Button>
+              {permissions.can('exports.create') && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={ArrowDownTrayIcon}
+                    className="min-h-11"
+                    disabled={dayCount > MAX_HOUR_GRID_DAYS}
+                    loading={hourlyExportMutation.isPending}
+                    onClick={downloadHourly}
+                  >
+                    Download hourly uptime (CSV)
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={ArrowDownTrayIcon}
+                    className="min-h-11"
+                    loading={exportMutation.isPending}
+                    onClick={download}
+                  >
+                    Download daily summaries (CSV)
+                  </Button>
+                </>
+              )}
+            </div>
           )}
         </div>
       </section>
+
+      {hasRange && permissions.can('exports.create') && dayCount > MAX_HOUR_GRID_DAYS && (
+        <p className="text-sm text-text-muted print:hidden">
+          The hourly file covers up to {MAX_HOUR_GRID_DAYS} days. Choose a shorter period to
+          download it.
+        </p>
+      )}
 
       {notice && <AlertBanner tone="info" title={notice} />}
       {error && <AlertBanner tone="warning" icon={ExclamationTriangleIcon} title={error} />}
@@ -727,6 +810,8 @@ export function PastReports({
             restored, so it is not the same as the minutes DOWN unless one outage has been restored.
           </p>
 
+          {points.length > 0 && <PastReportsUptimeBar points={points} />}
+
           {hourly && hasHourFigures ? (
             <PastReportsHourCharts points={hours} stacked={compact} />
           ) : !hourly && points.length > 0 && points.some((p) => p.availabilityPct !== null) ? (
@@ -782,74 +867,87 @@ export function PastReports({
               </section>
             </>
           ) : (
-            <section className="flex flex-col gap-2" aria-label="Sites with the most downtime">
-              <h3 className="text-sm font-semibold text-text">Sites with the most DOWN time</h3>
-              <p className="text-sm text-text-muted">
-                Choose a site to open its Past reports, hour by hour.
-              </p>
-              {topSites.length === 0 ? (
-                <p className="rounded-lg border border-border p-4 text-sm text-text-muted">
-                  No site had any time DOWN on these days.
+            <>
+              {showPortfolioGrid && (
+                <section className="flex flex-col gap-2" aria-label="Hour by hour">
+                  <h3 className="text-sm font-semibold text-text">Hour by hour</h3>
+                  <p className="text-sm text-text-muted">
+                    Each row is a day and each cell an hour, for all the sites counted together. A
+                    solid DOWN cell means every site was DOWN that hour; a split cell means part of
+                    the sites or part of the hour. Hover a cell for the figures.
+                  </p>
+                  <PastReportsHourGrid dates={datesInRange(range)} hours={summary?.hours ?? []} />
+                </section>
+              )}
+              <section className="flex flex-col gap-2" aria-label="Sites with the most downtime">
+                <h3 className="text-sm font-semibold text-text">Sites with the most DOWN time</h3>
+                <p className="text-sm text-text-muted">
+                  Choose a site to open its Past reports, hour by hour.
                 </p>
-              ) : (
-                <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
-                  {topShown.map((site) => (
-                    <li key={site.siteId}>
-                      <button
-                        type="button"
-                        onClick={() => onOpenSite(site.siteId, { tab: 'past' })}
-                        className="flex min-h-11 w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-left hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-primary"
-                      >
-                        <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                          <span className="font-medium text-text">
-                            {site.siteName}
-                            {site.region && (
-                              <span className="ml-2 text-xs font-normal text-text-muted">
-                                {site.region}
-                              </span>
-                            )}
-                          </span>
-                          <span className="text-sm text-text-muted">
-                            {formatMinutesTotal(site.downtimeMinutes)} DOWN
-                            {' · '}
-                            {site.outages === 1 ? '1 outage' : `${site.outages} outages`}
-                            {' · '}
-                            {formatPercent(site.availabilityPercent)}
-                          </span>
-                        </span>
-                        <span
-                          className="h-2 w-full rounded-full bg-surface-subtle"
-                          aria-hidden="true"
+                {topSites.length === 0 ? (
+                  <p className="rounded-lg border border-border p-4 text-sm text-text-muted">
+                    No site had any time DOWN on these days.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+                    {topShown.map((site) => (
+                      <li key={site.siteId}>
+                        <button
+                          type="button"
+                          onClick={() => onOpenSite(site.siteId, { tab: 'past' })}
+                          className="flex min-h-11 w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-left hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-primary"
                         >
+                          <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                            <span className="font-medium text-text">
+                              {site.siteName}
+                              {site.region && (
+                                <span className="ml-2 text-xs font-normal text-text-muted">
+                                  {site.region}
+                                </span>
+                              )}
+                            </span>
+                            <span className="text-sm text-text-muted">
+                              {formatMinutesTotal(site.downtimeMinutes)} DOWN
+                              {' · '}
+                              {site.outages === 1 ? '1 outage' : `${site.outages} outages`}
+                              {' · '}
+                              {formatPercent(site.availabilityPercent)}
+                            </span>
+                          </span>
                           <span
-                            className="block h-2 rounded-full bg-danger-600"
-                            style={{ width: `${(site.downtimeMinutes / topMax) * 100}%` }}
-                          />
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {topSites.length > TOP_SITES_SHOWN && (
-                <div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="min-h-11"
-                    onClick={() => setShowAllTop((value) => !value)}
-                  >
-                    {showAllTop ? 'Show fewer sites' : `Show all ${topSites.length} sites`}
-                  </Button>
-                </div>
-              )}
-              {summary?.topSitesCapped && (
-                <p className="text-xs text-text-muted">
-                  Showing the {topSites.length} sites with the most DOWN time of{' '}
-                  {summary.sitesInScope}.
-                </p>
-              )}
-            </section>
+                            className="h-2 w-full rounded-full bg-surface-subtle"
+                            aria-hidden="true"
+                          >
+                            <span
+                              className="block h-2 rounded-full bg-danger-600"
+                              style={{ width: `${(site.downtimeMinutes / topMax) * 100}%` }}
+                            />
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {topSites.length > TOP_SITES_SHOWN && (
+                  <div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="min-h-11"
+                      onClick={() => setShowAllTop((value) => !value)}
+                    >
+                      {showAllTop ? 'Show fewer sites' : `Show all ${topSites.length} sites`}
+                    </Button>
+                  </div>
+                )}
+                {summary?.topSitesCapped && (
+                  <p className="text-xs text-text-muted">
+                    Showing the {topSites.length} sites with the most DOWN time of{' '}
+                    {summary.sitesInScope}.
+                  </p>
+                )}
+              </section>
+            </>
           )}
 
           {single && causes.length > 0 && (

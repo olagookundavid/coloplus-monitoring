@@ -102,13 +102,30 @@ func (s *ApprovalService) Inbox(ctx context.Context, actor domain.Actor, kind, s
 		if err != nil {
 			return nil, err
 		}
+		// A past outage is one decision: its UP half is shown with its DOWN, not
+		// as an item of its own (DECISIONS 093).
+		ups := map[string]domain.RegistryEvent{}
 		for _, e := range list {
-			out = append(out, ApprovalItem{
+			if e.PairID != "" {
+				ups[e.PairID] = e
+			}
+		}
+		for _, e := range list {
+			if e.PairID != "" {
+				continue
+			}
+			item := ApprovalItem{
 				Kind: ApprovalRegistry, ID: e.ID, SiteID: e.SiteID,
 				Title:  fmt.Sprintf("Late entry: %s %s", e.Track, entryValueWords(e.Value)),
 				Detail: fmt.Sprintf("happened %s, entered %s", e.OccurredAt.Format(time.RFC3339), e.EnteredAt.Format(time.RFC3339)),
 				By:     e.EnteredBy, At: e.EnteredAt, CanDecide: e.EnteredBy != actor.UserID,
-			})
+			}
+			if up, ok := ups[e.ID]; ok {
+				item.Title = "Past outage: DOWN, then UP"
+				item.Detail = fmt.Sprintf("down %s, up %s, entered %s", e.OccurredAt.Format(time.RFC3339),
+					up.OccurredAt.Format(time.RFC3339), e.EnteredAt.Format(time.RFC3339))
+			}
+			out = append(out, item)
 		}
 	}
 

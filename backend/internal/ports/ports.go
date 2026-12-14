@@ -760,6 +760,8 @@ type RegistryRepository interface {
 	// FindByClientKey returns the entry a retried request already made.
 	FindByClientKey(ctx context.Context, userID, key string) (domain.RegistryEvent, bool, error)
 	GetEvent(ctx context.Context, id string, forUpdate bool) (domain.RegistryEvent, error)
+	// PairedEvent returns the other half of a past outage, locked for update.
+	PairedEvent(ctx context.Context, e domain.RegistryEvent) (domain.RegistryEvent, bool, error)
 	// ActiveEvents returns the entries that count for the given sites from since
 	// on, plus, for each site and track, the last one before since, so a value
 	// carries into the window.

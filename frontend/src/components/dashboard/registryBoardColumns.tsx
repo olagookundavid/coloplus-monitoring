@@ -28,6 +28,8 @@ export interface RegistryBoardColumnOptions {
   onPending: (mode: PendingFlowMode, site: RegistryBoardSite) => void
   /** Opens "Change power mode": which source is running the site now. */
   onChangePowerMode: (site: RegistryBoardSite) => void
+  /** Opens "Add a past outage": an outage that is already over (DECISIONS 093). */
+  onAddPastOutage: (site: RegistryBoardSite) => void
   onOpenFuel: (site: RegistryBoardSite) => void
   /** Opens the site on its "Who is emailed" tab. */
   onOpenEmails: (site: RegistryBoardSite) => void
@@ -64,6 +66,7 @@ export function buildRegistryBoardColumns(
     onRecord,
     onPending,
     onChangePowerMode,
+    onAddPastOutage,
     onOpenFuel,
     onOpenEmails,
     onReportFault,
@@ -248,6 +251,9 @@ export function buildRegistryBoardColumns(
     const actions: RowAction[] = []
     if (site.canChange && canSeeDetail) {
       actions.push({ label: 'Change power mode', onClick: () => onChangePowerMode(site) })
+    }
+    if (site.canChange) {
+      actions.push({ label: 'Add a past outage', onClick: () => onAddPastOutage(site) })
     }
     if (can('fuel.record')) {
       actions.push({ label: 'Add fuel or tank reading', onClick: () => onOpenFuel(site) })

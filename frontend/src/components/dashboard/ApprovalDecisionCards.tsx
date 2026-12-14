@@ -68,8 +68,16 @@ function CardShell({ item, children }: { item: ApprovalItem; children: ReactNode
   )
 }
 
-// "happened 2026-11-27T03:15:22+01:00, entered 2026-11-27T13:15:22+01:00"
-function describeLateEntry(detail?: string): { happened?: string; entered?: string } {
+// "happened 2026-11-27T03:15:22+01:00, entered 2026-11-27T13:15:22+01:00", or,
+// for a past outage (DECISIONS 093), "down <time>, up <time>, entered <time>".
+function describeLateEntry(detail?: string): {
+  happened?: string
+  entered?: string
+  downAt?: string
+  upAt?: string
+} {
+  const past = detail?.match(/down (\S+), up (\S+), entered (\S+)/)
+  if (past) return { downAt: past[1], upAt: past[2], entered: past[3] }
   const match = detail?.match(/happened (\S+), entered (\S+)/)
   return match ? { happened: match[1], entered: match[2] } : {}
 }
@@ -88,7 +96,9 @@ export function RegistryEntryDecisionCard({ item, onDecided }: DecisionCardProps
   const [reason, setReason] = useState('')
   const [confirm, setConfirm] = useState<ConfirmState>(null)
   const busy = useRef(false)
-  const { happened, entered } = describeLateEntry(item.detail)
+  const { happened, entered, downAt, upAt } = describeLateEntry(item.detail)
+  // A past outage is one decision for its DOWN and its UP.
+  const isPast = Boolean(downAt && upAt)
   const enabled = item.canDecide
   const reasonOk = reason.trim().length >= MIN_REASON
 
@@ -99,7 +109,13 @@ export function RegistryEntryDecisionCard({ item, onDecided }: DecisionCardProps
     try {
       if (kind === 'approve') await approve.mutateAsync(item.id)
       else await reject.mutateAsync({ id: item.id, reason: reason.trim() })
-      toast.success(kind === 'approve' ? 'Approved. The entry now counts.' : 'Turned down.')
+      toast.success(
+        kind === 'approve'
+          ? isPast
+            ? 'Approved. The past outage now counts.'
+            : 'Approved. The entry now counts.'
+          : 'Turned down.'
+      )
       setConfirm(null)
       onDecided('done')
     } catch (error) {
@@ -124,13 +140,16 @@ export function RegistryEntryDecisionCard({ item, onDecided }: DecisionCardProps
   return (
     <CardShell item={item}>
       <dl className="divide-y divide-border rounded-lg border border-border text-sm">
+        {downAt && <Fact label="Went down" value={formatDateTimeWAT(downAt)} />}
+        {upAt && <Fact label="Came back" value={formatDateTimeWAT(upAt)} />}
         {happened && <Fact label="Happened" value={formatDateTimeWAT(happened)} />}
         {entered && <Fact label="Entered" value={formatDateTimeWAT(entered)} />}
-        {!happened && item.detail && <Fact label="Details" value={item.detail} />}
+        {!happened && !downAt && item.detail && <Fact label="Details" value={item.detail} />}
       </dl>
       <p className="text-sm text-text-muted">
-        This entry is older than the backdating window, so it counts for nothing until you approve
-        it. Approving a DOWN opens its incident and sends the alert.
+        {isPast
+          ? 'This past outage began longer ago than the backdating window, so it counts for nothing until you approve it. Approving counts both the DOWN and the UP, and opens and restores its incident. No site-down email is sent.'
+          : 'This entry is older than the backdating window, so it counts for nothing until you approve it. Approving a DOWN opens its incident and sends the alert.'}
       </p>
       {!enabled ? (
         <SelfDecisionNotice />
@@ -171,11 +190,23 @@ export function RegistryEntryDecisionCard({ item, onDecided }: DecisionCardProps
       )}
       <ConfirmDialog
         open={Boolean(confirm)}
-        title={confirm?.kind === 'approve' ? 'Approve this late entry?' : 'Turn this entry down?'}
+        title={
+          confirm?.kind === 'approve'
+            ? isPast
+              ? 'Approve this past outage?'
+              : 'Approve this late entry?'
+            : isPast
+              ? 'Turn this past outage down?'
+              : 'Turn this entry down?'
+        }
         description={
           confirm?.kind === 'approve'
-            ? 'It will count in the site record from the time it says it happened.'
-            : 'It will never count. The person who entered it is not told automatically.'
+            ? isPast
+              ? 'Both the DOWN and the UP will count in the site record.'
+              : 'It will count in the site record from the time it says it happened.'
+            : isPast
+              ? 'Neither the DOWN nor the UP will ever count. The person who entered it is not told automatically.'
+              : 'It will never count. The person who entered it is not told automatically.'
         }
         body={<ConfirmSummary title={item.title} meta={nameOrId(item.siteName, item.siteId)} />}
         confirmLabel={confirm?.kind === 'approve' ? 'Approve' : 'Turn down'}

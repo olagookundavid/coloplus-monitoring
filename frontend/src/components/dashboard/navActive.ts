@@ -22,6 +22,7 @@ export function visibleNavItems(
   for (const group of nav) {
     for (const item of group.items) {
       if (item.permission && !can(item.permission)) continue
+      if (item.alsoRequire && !item.alsoRequire.every((permission) => can(permission))) continue
       if (item.excludePermission && can(item.excludePermission)) continue
       if (seen.has(item.to)) continue
       seen.add(item.to)

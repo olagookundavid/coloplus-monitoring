@@ -14,6 +14,10 @@ export interface NavItem {
       don't show a confusing duplicate section. Same "any of" semantics as
       `permission`. */
   excludePermission?: string | string[]
+  /** Also needed, every one of them ("all of"), on top of `permission`: for an
+      item inside one role's group that needs a permission other roles hold too
+      (the NOC Manager's Audit log needs audit.read as well as reports.review). */
+  alsoRequire?: string[]
   badge?: number
   /** Other paths that belong under this item, so it stays highlighted there.
       Each matches itself and anything beneath it ("/disputes" also covers

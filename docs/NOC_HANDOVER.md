@@ -75,7 +75,8 @@ Order that saves time: create the sites first, then invite the people with their
 - **Marking a site down or up:** Uptime Registry, the site's **Mark DOWN** or **Mark UP**. A site reads UP until someone records it down. Mark DOWN opens an incident and emails the site's recipients.
 - **Not sure it is down yet:** **Mark pending**. The site is not DOWN and is not counted as an outage until someone presses **Confirm DOWN** (with the real cause) or **Mark UP**.
 - **Generator or grid changed:** row menu, **Change power mode**.
-- **An entry older than 6 hours** (a forgotten change): an operator can enter it, but it waits for the NOC Manager to approve it under **Approvals**. The NOC Manager cannot approve their own.
+- **A forgotten outage** (it is already over): row menu, **Add a past outage**, with when it went down, why, and when it came back. It fits in even when later outages are on record. If it began more than 6 hours ago it waits for the NOC Manager under **Approvals**, as one decision for both ends. The NOC Manager cannot approve their own. Voiding either end removes the whole outage.
+- **Any other entry older than 6 hours** (a status or power change): an operator can enter it, but it waits for the NOC Manager to approve it under **Approvals**.
 - **Planned maintenance:** a Field Service Engineer requests it, Head, Ops approves it. Nobody approves their own request.
 
 ## What stays with the administrator

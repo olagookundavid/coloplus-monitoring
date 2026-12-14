@@ -1,5 +1,6 @@
 import type { RegistryDay, RegistryHour } from '../../types'
 import { formatDayHeading } from '../../utils'
+import { HEAT_CELL_CLASS, type HeatCellKind } from './heatCells'
 
 export interface RegistryHeatGridProps {
   /** The days to draw, any order. */
@@ -15,7 +16,7 @@ function pad(hour: number): string {
   return String(hour).padStart(2, '0')
 }
 
-type CellKind = 'up' | 'pending' | 'part' | 'down' | 'none'
+type CellKind = HeatCellKind
 
 interface Cell {
   kind: CellKind
@@ -34,16 +35,6 @@ function cellFor(day: RegistryDay, hour: number): Cell {
     return { kind: 'part', label: `DOWN for ${Math.round(entry.downMinutes)} min of the hour` }
   }
   return { kind: 'up', label: 'UP' }
-}
-
-// Colour is never the only signal: DOWN is solid and dark, part of an hour is a
-// split cell, no record is a dotted outline.
-const CELL_CLASS: Record<CellKind, string> = {
-  up: 'bg-primary-100',
-  pending: 'bg-warning-soft border border-dashed border-warning-700',
-  part: 'bg-[linear-gradient(135deg,var(--color-primary-100)_50%,var(--color-danger-600)_50%)]',
-  down: 'bg-danger-600',
-  none: 'border border-dotted border-border bg-surface-subtle',
 }
 
 // "Down 14:00 to 16:00", the day in a sentence for screen readers.
@@ -70,7 +61,7 @@ export function RegistryHeatGrid({ days, onOpenDay }: RegistryHeatGridProps) {
   return (
     <div className="flex flex-col gap-3">
       <div
-        className="max-h-112 overflow-auto rounded-lg border border-border"
+        className="max-h-112 overflow-auto rounded-lg border border-border print:max-h-none print:overflow-visible"
         role="group"
         aria-label="Hour by hour record of each day, Lagos time"
       >
@@ -107,7 +98,7 @@ export function RegistryHeatGrid({ days, onOpenDay }: RegistryHeatGridProps) {
                       <span
                         key={hour}
                         title={`${formatDayHeading(day.date)} ${pad(hour)}:00, ${cell.label}`}
-                        className={`h-5 rounded-xs ${CELL_CLASS[cell.kind]}`}
+                        className={`h-5 rounded-xs ${HEAT_CELL_CLASS[cell.kind]}`}
                         aria-hidden="true"
                       />
                     ))}
@@ -118,25 +109,32 @@ export function RegistryHeatGrid({ days, onOpenDay }: RegistryHeatGridProps) {
           </ul>
         </div>
       </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted" aria-label="Key">
-        {(
-          [
-            ['up', 'UP'],
-            ['pending', 'Pending confirmation'],
-            ['part', 'Part of the hour DOWN'],
-            ['down', 'DOWN'],
-            ['none', 'No record'],
-          ] as [CellKind, string][]
-        ).map(([kind, label]) => (
-          <li key={kind} className="inline-flex items-center gap-1.5">
-            <span
-              className={`inline-block h-3 w-5 rounded-xs ${CELL_CLASS[kind]}`}
-              aria-hidden="true"
-            />
-            {label}
-          </li>
-        ))}
-      </ul>
+      <HeatKey />
     </div>
+  )
+}
+
+/** The key under every hour-by-day grid: colour is never the only signal. */
+export function HeatKey() {
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted" aria-label="Key">
+      {(
+        [
+          ['up', 'UP'],
+          ['pending', 'Pending confirmation'],
+          ['part', 'Part of the hour DOWN'],
+          ['down', 'DOWN'],
+          ['none', 'No record'],
+        ] as [HeatCellKind, string][]
+      ).map(([kind, label]) => (
+        <li key={kind} className="inline-flex items-center gap-1.5">
+          <span
+            className={`inline-block h-3 w-5 rounded-xs ${HEAT_CELL_CLASS[kind]}`}
+            aria-hidden="true"
+          />
+          {label}
+        </li>
+      ))}
+    </ul>
   )
 }

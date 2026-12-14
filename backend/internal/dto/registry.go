@@ -90,6 +90,32 @@ type RegistryEventDTO struct {
 	VoidReason    string          `json:"void_reason,omitempty"`
 	IncidentID    string          `json:"incident_id,omitempty"`
 	Incident      *IncidentRefDTO `json:"incident,omitempty"`
+	// PairID is set on the UP half of a past outage: the DOWN entered with it.
+	// The two are approved, rejected and voided together.
+	PairID string `json:"pair_id,omitempty"`
+}
+
+// PastOutageRequest is an outage that is already over (DECISIONS 093).
+type PastOutageRequest struct {
+	// From is when the site went down, To when it came back (RFC 3339). To cannot
+	// be in the future, and From has to be within the backdating limit.
+	From       time.Time `json:"from"`
+	To         time.Time `json:"to"`
+	ReasonCode string    `json:"reason_code" example:"grid_outage"`
+	Note       string    `json:"note,omitempty"`
+	// ClientKey is optional: send the same value on a retry to get the same entries back.
+	ClientKey string `json:"client_key,omitempty"`
+}
+
+// PastOutageResponse is the two entries a past outage wrote.
+type PastOutageResponse struct {
+	Down RegistryEventDTO `json:"down"`
+	Up   RegistryEventDTO `json:"up"`
+	// Incident is the incident opened and restored for it; empty while it waits.
+	Incident *IncidentRefDTO `json:"incident,omitempty"`
+	// Pending is set when the outage is late and waits for a supervisor's approval.
+	Pending  bool `json:"pending"`
+	Repeated bool `json:"repeated,omitempty"`
 }
 
 // RegistryRecordResponse says what a change did.
@@ -428,7 +454,8 @@ type RegistryRangeDayDTO struct {
 }
 
 // RegistryRangeHourDTO is one hour across the sites on the registry, sent for a
-// range of at most two days so a short range can be drawn hour by hour. The
+// range of at most 31 days so a short range can be drawn hour by hour and as an
+// hour-by-day grid. The
 // current hour covers only the minutes gone by (partial).
 type RegistryRangeHourDTO struct {
 	At                  time.Time `json:"at"`
@@ -479,7 +506,7 @@ type RegistryRangeSummaryResponse struct {
 	// those on the registry are counted.
 	SitesInScope int                   `json:"sites_in_scope"`
 	Days         []RegistryRangeDayDTO `json:"days"`
-	// Hours is the same figures hour by hour for a range of one or two days, empty
+	// Hours is the same figures hour by hour for a range of up to 31 days, empty
 	// for a longer one.
 	Hours  []RegistryRangeHourDTO `json:"hours"`
 	Totals RegistryRangeTotalsDTO `json:"totals"`

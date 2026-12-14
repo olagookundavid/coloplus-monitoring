@@ -68,7 +68,7 @@ func TestRegistrySummary_StaffCustomerScopeAndFilters(t *testing.T) {
 		t.Fatalf("staff day = %v", sd)
 	}
 
-	// A range of one or two days also comes hour by hour, and the hours add up to
+	// A range of up to 31 days also comes hour by hour, and the hours add up to
 	// the day: 24 hours, 180 minutes down, none counted twice. A longer range has none.
 	oneDay := summary(w.supervisor, "site_id="+w.site+"&from="+dayOf(yesterday)+"&to="+dayOf(yesterday), 200)
 	hoursDown := 0.0
@@ -79,8 +79,12 @@ func TestRegistrySummary_StaffCustomerScopeAndFilters(t *testing.T) {
 		t.Fatalf("the day came as %d hours with %v minutes down, want 24 and 180: %s", n, hoursDown, oneDay.Raw)
 	}
 	threeDays := summary(w.supervisor, "site_id="+w.site+"&from="+dayOf(yesterday.AddDate(0, 0, -2))+"&to="+dayOf(yesterday), 200)
-	if n := len(threeDays.list("hours")); n != 0 {
-		t.Fatalf("a range of more than two days should have no hours, got %d", n)
+	if n := len(threeDays.list("hours")); n != 24 {
+		t.Fatalf("three days, one on the registry, should come as 24 hours, got %d", n)
+	}
+	fortyDays := summary(w.supervisor, "site_id="+w.site+"&from="+dayOf(yesterday.AddDate(0, 0, -39))+"&to="+dayOf(yesterday), 200)
+	if n := len(fortyDays.list("hours")); n != 0 {
+		t.Fatalf("a range of more than 31 days should have no hours, got %d", n)
 	}
 
 	// Staff totals match the site's own day view.

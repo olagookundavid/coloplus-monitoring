@@ -34,6 +34,17 @@ export function downloadDailySummariesCsv(range: ExportDateRange): Promise<void>
   })
 }
 
+/** One row per site and hour from the uptime registry; at most 31 days. */
+export function downloadHourlyUptimeCsv(range: ExportDateRange): Promise<void> {
+  return downloadExport('/exports/hourly-uptime.csv', 'coloplus-hourly-uptime.csv', {
+    from: range.from,
+    to: range.to,
+    region: range.region,
+    site_id: range.siteId,
+    site_ids: range.siteIds?.length ? range.siteIds.join(',') : undefined,
+  })
+}
+
 export function downloadIncidentRegisterCsv(range: ExportDateRange): Promise<void> {
   return downloadExport('/exports/incidents.csv', 'coloplus-incident-register.csv', {
     from: range.from,

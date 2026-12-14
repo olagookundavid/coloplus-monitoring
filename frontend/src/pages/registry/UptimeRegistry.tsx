@@ -17,6 +17,7 @@ import {
   LogIncidentModal,
   PastReports,
   RaiseDisputeModal,
+  PastOutagePanel,
   PowerModePanel,
   RegistryEventPanel,
   RegistryPendingPanel,
@@ -128,6 +129,8 @@ export function UptimeRegistry() {
   const [pendingFlow, setPendingFlow] = useState<PendingFlowState | null>(null)
   // "Change power mode" for one site; keyed by formSeq like the event form.
   const [powerSiteId, setPowerSiteId] = useState<string | null>(null)
+  // "Add a past outage" for one site (DECISIONS 093); keyed by formSeq too.
+  const [pastSiteId, setPastSiteId] = useState<string | null>(null)
   // Each open of the form gets its own number, so the form mounts fresh and
   // makes its own client_key.
   const [formSeq, setFormSeq] = useState(0)
@@ -185,6 +188,7 @@ export function UptimeRegistry() {
     ? (sites.find((site) => site.siteId === pendingFlow.siteId) ?? null)
     : null
   const powerSite = powerSiteId ? (sites.find((site) => site.siteId === powerSiteId) ?? null) : null
+  const pastSite = pastSiteId ? (sites.find((site) => site.siteId === pastSiteId) ?? null) : null
   const fuelSite = fuelSiteId ? (sites.find((site) => site.siteId === fuelSiteId) ?? null) : null
 
   // A stale or mistyped site id in the URL goes back to the board rather than
@@ -210,6 +214,11 @@ export function UptimeRegistry() {
     setPowerSiteId(siteId)
   }
 
+  function openPastOutage(siteId: string) {
+    setFormSeq((seq) => seq + 1)
+    setPastSiteId(siteId)
+  }
+
   function toggleFilter(next: TileFilter) {
     setFilter((current) => (current === next ? null : next))
     setTab('board')
@@ -222,6 +231,7 @@ export function UptimeRegistry() {
     onRecord: (kind, site) => openEventForm(kind, site.siteId),
     onPending: (mode, site) => openPending(mode, site.siteId),
     onChangePowerMode: (site) => openPowerMode(site.siteId),
+    onAddPastOutage: (site) => openPastOutage(site.siteId),
     onOpenFuel: (site) => setFuelSiteId(site.siteId),
     onOpenEmails: (site) => navigate(`${ROUTES.UPTIME_REGISTRY}/${site.siteId}?tab=emails`),
     onReportFault: () => setFaultOpen(true),
@@ -404,6 +414,7 @@ export function UptimeRegistry() {
         onRecord={(kind) => selectedSite && openEventForm(kind, selectedSite.siteId)}
         onPending={(mode) => selectedSite && openPending(mode, selectedSite.siteId)}
         onChangePowerMode={() => selectedSite && openPowerMode(selectedSite.siteId)}
+        onAddPastOutage={() => selectedSite && openPastOutage(selectedSite.siteId)}
         onOpenFuel={() => selectedSite && setFuelSiteId(selectedSite.siteId)}
         onRequest={setRequest}
       />
@@ -431,6 +442,14 @@ export function UptimeRegistry() {
           key={`power-${formSeq}`}
           site={powerSite}
           onClose={() => setPowerSiteId(null)}
+        />
+      )}
+
+      {pastSite && (
+        <PastOutagePanel
+          key={`past-${formSeq}`}
+          site={pastSite}
+          onClose={() => setPastSiteId(null)}
         />
       )}
 

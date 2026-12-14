@@ -16,7 +16,8 @@ import type { NavGroup, NavItem } from './navTypes'
 // The sidebar each role sees (owner direction: a shorter sidebar, every page
 // still reachable). The Uptime Registry is first for everyone.
 //   Reporter:      Uptime Registry, Reports
-//   Supervisor:    Uptime Registry, Approvals, Customer requests, Performance
+//   Supervisor:    Uptime Registry, Approvals, Customer requests, Performance,
+//                  and (the NOC Manager) Sites, Users and Audit log
 //   Administrator: Uptime Registry, Approvals, Customer requests, Performance,
 //                  Sites, Users, Audit log, and Settings under System
 //   Auditor:       Uptime Registry, Performance, Audit log
@@ -136,6 +137,17 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
           to: ROUTES.OPS_USERS,
           icon: UserGroupIcon,
           permission: 'users.manage',
+          excludePermission: 'roles.manage',
+        },
+        {
+          // The NOC Manager reads the audit log (the CEO's table). Gated on this
+          // group's own permission plus audit.read, and hidden from the
+          // administrator, who has it in the administrator group.
+          label: 'Audit log',
+          to: ROUTES.OPS_AUDIT_LOG,
+          icon: ClipboardDocumentListIcon,
+          permission: 'reports.review',
+          alsoRequire: ['audit.read'],
           excludePermission: 'roles.manage',
         },
       ],

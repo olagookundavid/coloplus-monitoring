@@ -16,6 +16,8 @@ export interface DowntimeCauseFieldsProps {
   onReason: (code: string) => void
   onGeneratorRunning: (value: 'yes' | 'no') => void
   onBlur: (field: 'component' | 'reasonCode') => void
+  /** Leave out the generator question (a past outage, which is already over). */
+  hideGenerator?: boolean
 }
 
 // The real cause of an outage: what failed, then which fault, then whether the
@@ -33,6 +35,7 @@ export function DowntimeCauseFields({
   onReason,
   onGeneratorRunning,
   onBlur,
+  hideGenerator = false,
 }: DowntimeCauseFieldsProps) {
   const components = useMemo(
     () => [...new Set(reasons.map((reason) => reason.component))],
@@ -102,20 +105,22 @@ export function DowntimeCauseFields({
         </Select>
       </Field>
 
-      <Field
-        label="Is the generator still running?"
-        hint="Fuel keeps being used while it runs, even with the site down."
-      >
-        <SegmentedToggle
-          aria-label="Is the generator still running?"
-          options={[
-            { value: 'yes', label: 'Yes, running' },
-            { value: 'no', label: 'No, stopped' },
-          ]}
-          value={generatorRunning}
-          onChange={onGeneratorRunning}
-        />
-      </Field>
+      {!hideGenerator && (
+        <Field
+          label="Is the generator still running?"
+          hint="Fuel keeps being used while it runs, even with the site down."
+        >
+          <SegmentedToggle
+            aria-label="Is the generator still running?"
+            options={[
+              { value: 'yes', label: 'Yes, running' },
+              { value: 'no', label: 'No, stopped' },
+            ]}
+            value={generatorRunning}
+            onChange={onGeneratorRunning}
+          />
+        </Field>
+      )}
     </>
   )
 }

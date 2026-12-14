@@ -28,22 +28,23 @@ Tick each box. Where the result is not what is written, note the step and what y
 | [ ] B3 | Operator | Row menu, **Add fuel or tank reading**: 900 L | Fuel shows 900 L |
 | [ ] B4 | Operator | Row menu, **Change power mode**, choose **Generator** | The site shows **Generator running**; fuel starts to fall as an estimate, labelled Estimated |
 | [ ] B5 | Operator | **Mark UP**, time now | The site turns UP; the incident is restored |
-| [ ] B6 | Manager | Open the incident (from the site, or Performance), verify and close it | It cannot be verified by the person who recorded it (the operator); the Manager can |
+| [ ] B6 | Manager | Open the incident (from the site, or Performance), verify it, record the root cause, then close it | Closing needs a root cause. It cannot be verified by the person who recorded it (the operator); the Manager can |
 | [ ] B7 | Operator | Try to verify the same incident | Refused: a second person is needed |
 
 ## Part C: the trust rules (about 10 minutes)
 
 | | Who | Do | Expect |
 |---|---|---|---|
-| [ ] C1 | Operator | **Mark pending** on the site | Amber PENDING; not DOWN; no incident, no email; the Performance figures count it as UP |
-| [ ] C2 | Operator | **Confirm DOWN** with a cause | DOWN from the moment it was first marked pending; incident opens |
-| [ ] C3 | Operator | **Mark UP** | UP again |
-| [ ] C4 | Operator | **Mark DOWN** with the time set **8 hours ago**, then **Mark UP** 7 hours ago | The entries say they wait for approval (more than 6 hours old). They do not count yet. |
-| [ ] C5 | Operator | Try to approve them | Not possible: the operator cannot approve |
-| [ ] C6 | Manager | Approvals, approve the late entries | They now count; the day's downtime shows about 60 minutes |
-| [ ] C7 | Manager | Performance, Past reports, range **Today** | Hourly charts; the downtime matches what you entered; a day with nothing entered reads UP |
-| [ ] C8 | Manager | Try to change the administrator's password or reset their two-step sign-in (Users, open the administrator) | Refused: only an administrator can change this person |
-| [ ] C9 | Admin | Audit log | The invitations, site creation, entries and approvals above are all listed with who did them |
+| [ ] C1 | Operator | Row menu, **Add a past outage**: went down **8 hours ago**, came back **7 hours ago**, cause Grid outage. The outage from Part B is later and stays as it is. | Accepted; it says a supervisor must approve it (more than 6 hours old). It does not count yet. |
+| [ ] C2 | Operator | Try to approve it | Not possible: the operator cannot approve |
+| [ ] C3 | Manager | Approvals: one item, "Past outage". Approve it. | Both the DOWN and the UP count; its incident is opened and restored; no site-down email is sent for it |
+| [ ] C4 | Operator | **Mark pending** | Amber PENDING; not DOWN; no incident, no email; the figures count it as UP |
+| [ ] C5 | Operator | Try **Mark DOWN** while pending | Refused: confirm or clear the pending entry first |
+| [ ] C6 | Operator | **Confirm DOWN** with a cause, then **Mark UP** | DOWN from the moment it was first marked pending, incident opens; then UP |
+| [ ] C7 | Manager | Performance, Past reports, range **Today** | Hourly charts; the downtime matches what you entered (Part B, the past outage, C6) |
+| [ ] C8 | Manager | Void the past outage's UP from the site's change list | Both halves are voided; the outage is gone from the figures |
+| [ ] C9 | Manager | Try to change the administrator's password or reset their two-step sign-in (Users, open the administrator) | Refused: only an administrator can change this person |
+| [ ] C10 | Admin | Audit log | The users, site creation, entries, the past outage and the approval are all listed with who did them |
 
 ## Part D: low fuel (check later, no waiting)
 

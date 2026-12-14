@@ -287,25 +287,8 @@ func (s *RegistryService) afterActive(ctx context.Context, byID string, site dom
 				return err
 			}
 		}
-		if reason.Code == "" {
-			var err error
-			if reason, err = s.repo.Reason(ctx, ev.ReasonCode); err != nil {
-				return err
-			}
-		}
-		detected := ev.EnteredAt
-		if detected.Before(ev.OccurredAt) {
-			detected = ev.OccurredAt
-		}
-		inc, err := s.incidents.OpenFromRegistry(ctx, byID, IncidentInput{
-			SiteID: site.ID, Category: reason.IncidentCategory, Severity: domain.SeverityMajor, Impact: domain.ImpactOutage,
-			Title:       incidentTitle(site.Name, reason.Label),
-			Description: ev.Note, StartedAt: ev.OccurredAt, DetectedAt: &detected,
-		})
+		inc, reason, err := s.openOutageIncident(ctx, byID, site, ev, reason)
 		if err != nil {
-			return err
-		}
-		if err := s.repo.SetIncident(ctx, ev.ID, inc.ID); err != nil {
 			return err
 		}
 		out.Event.IncidentID, out.IncidentID = inc.ID, inc.ID
@@ -339,6 +322,30 @@ func (s *RegistryService) afterActive(ctx context.Context, byID string, site dom
 		return s.tellUp(ctx, site, ev, 0)
 	}
 	return nil
+}
+
+// openOutageIncident opens the incident a DOWN entry stands for and links the
+// entry to it. It sends nothing: the caller decides who is told.
+func (s *RegistryService) openOutageIncident(ctx context.Context, byID string, site domain.Site, ev domain.RegistryEvent, reason domain.DowntimeReason) (domain.Incident, domain.DowntimeReason, error) {
+	if reason.Code == "" {
+		var err error
+		if reason, err = s.repo.Reason(ctx, ev.ReasonCode); err != nil {
+			return domain.Incident{}, reason, err
+		}
+	}
+	detected := ev.EnteredAt
+	if detected.Before(ev.OccurredAt) {
+		detected = ev.OccurredAt
+	}
+	inc, err := s.incidents.OpenFromRegistry(ctx, byID, IncidentInput{
+		SiteID: site.ID, Category: reason.IncidentCategory, Severity: domain.SeverityMajor, Impact: domain.ImpactOutage,
+		Title:       incidentTitle(site.Name, reason.Label),
+		Description: ev.Note, StartedAt: ev.OccurredAt, DetectedAt: &detected,
+	})
+	if err != nil {
+		return domain.Incident{}, reason, err
+	}
+	return inc, reason, s.repo.SetIncident(ctx, ev.ID, inc.ID)
 }
 
 // tellUp mentions how long the site was down, from the entries.
@@ -542,6 +549,25 @@ func (s *RegistryService) Void(ctx context.Context, actor domain.Actor, id, reas
 		} else if !ok {
 			return conflict("this entry was already changed")
 		}
+		// The other half of a past outage goes with it, so no lone DOWN or UP is left.
+		reviseFrom := ev
+		if partner, paired, err := s.repo.PairedEvent(ctx, ev); err != nil {
+			return err
+		} else if paired {
+			switch partner.State {
+			case domain.EventPending:
+				if _, err := s.repo.Decide(ctx, partner.ID, domain.EventRejected, actor.UserID, reason, now); err != nil {
+					return err
+				}
+			case domain.EventActive:
+				if _, err := s.repo.Void(ctx, partner.ID, actor.UserID, reason, now); err != nil {
+					return err
+				}
+				if partner.OccurredAt.Before(reviseFrom.OccurredAt) {
+					reviseFrom.OccurredAt = partner.OccurredAt // revise the closed days from the earlier half
+				}
+			}
+		}
 		if ev.IncidentID != "" && ev.State == domain.EventActive {
 			when := ev.OccurredAt.In(s.loc).Format("2 Jan 15:04")
 			note := fmt.Sprintf("The DOWN entry for %s that opened this incident was voided: %s. If the outage did not happen, record restoration and close the incident as entered in error; if it was entered again with another reason, that entry has its own incident.", when, reason)
@@ -558,7 +584,7 @@ func (s *RegistryService) Void(ctx context.Context, actor domain.Actor, id, reas
 			}
 		}
 		if ev.State == domain.EventActive {
-			if err := s.reviseClosed(ctx, actor.UserID, ev, fmt.Sprintf("A registry entry was voided: %s (%s)", s.entryWords(ev), reason)); err != nil {
+			if err := s.reviseClosed(ctx, actor.UserID, reviseFrom, fmt.Sprintf("A registry entry was voided: %s (%s)", s.entryWords(ev), reason)); err != nil {
 				return err
 			}
 		}
@@ -600,6 +626,18 @@ func (s *RegistryService) Approve(ctx context.Context, actor domain.Actor, id, n
 			return conflict("that month is closed; an administrator has to reopen it first")
 		}
 		if err := s.repo.LockSite(ctx, ev.SiteID); err != nil {
+			return err
+		}
+		// Half of a past outage: both halves are approved together (DECISIONS 093).
+		if partner, paired, err := s.repo.PairedEvent(ctx, ev); err != nil {
+			return err
+		} else if paired {
+			if closed, err := s.periods.IsClosed(ctx, partner.OccurredAt); err != nil {
+				return err
+			} else if closed {
+				return conflict("that month is closed; an administrator has to reopen it first")
+			}
+			out, err = s.approvePastOutage(ctx, actor, ev, partner, note)
 			return err
 		}
 		site, err := s.sites.GetByID(ctx, ev.SiteID)
@@ -669,6 +707,14 @@ func (s *RegistryService) Reject(ctx context.Context, actor domain.Actor, id, no
 			return err
 		} else if !ok {
 			return conflict("this entry was already decided")
+		}
+		// The other half of a past outage goes with it.
+		if partner, paired, err := s.repo.PairedEvent(ctx, ev); err != nil {
+			return err
+		} else if paired && partner.State == domain.EventPending {
+			if _, err := s.repo.Decide(ctx, partner.ID, domain.EventRejected, actor.UserID, note, s.clock.Now()); err != nil {
+				return err
+			}
 		}
 		out, err = s.repo.GetEvent(ctx, id, false)
 		if err != nil {
