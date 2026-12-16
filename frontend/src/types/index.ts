@@ -190,6 +190,8 @@ export type {
   RegistrySummaryTotals,
   RegistryTopSite,
   DowntimeReason,
+  RecordPastOutageInput,
+  RecordPastOutageResult,
   RecordRegistryEventInput,
   PowerChoice,
   ChangePowerModeInput,

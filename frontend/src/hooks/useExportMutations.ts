@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import {
   downloadCommissioningBacklogCsv,
   downloadDailySummariesCsv,
+  downloadHourlyUptimeCsv,
   downloadIncidentRegisterCsv,
   downloadMonthlyPerformanceCsv,
   downloadWeeklyExceptionsCsv,
@@ -17,6 +18,12 @@ import type {
 export function useDownloadDailySummariesMutation() {
   return useMutation({
     mutationFn: (range: ExportDateRange) => downloadDailySummariesCsv(range),
+  })
+}
+
+export function useDownloadHourlyUptimeMutation() {
+  return useMutation({
+    mutationFn: (range: ExportDateRange) => downloadHourlyUptimeCsv(range),
   })
 }
 

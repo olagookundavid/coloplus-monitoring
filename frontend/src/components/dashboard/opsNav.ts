@@ -16,7 +16,8 @@ import type { NavGroup, NavItem } from './navTypes'
 // The sidebar each role sees (owner direction: a shorter sidebar, every page
 // still reachable). The Uptime Registry is first for everyone.
 //   Reporter:      Uptime Registry, Reports
-//   Supervisor:    Uptime Registry, Approvals, Customer requests, Performance
+//   Supervisor:    Uptime Registry, Approvals, Customer requests, Performance,
+//                  and (the NOC Manager) Sites, Users and Audit log
 //   Administrator: Uptime Registry, Approvals, Customer requests, Performance,
 //                  Sites, Users, Audit log, and Settings under System
 //   Auditor:       Uptime Registry, Performance, Audit log
@@ -27,13 +28,16 @@ import type { NavGroup, NavItem } from './navTypes'
 // there.
 //
 // Each role has its own "Workspace" group, gated on a permission only that role
-// holds (users.manage / reports.review / reports.create), so a person sees exactly
-// one group and no item twice. The Sidebar filters each group's items by
+// holds (roles.manage, which marks the administrator / reports.review /
+// reports.create), so a person sees exactly one group and no item twice. The
+// NOC Manager (reports.review plus users.manage, no roles.manage) gets Sites and
+// Users inside its own group, excluded for the administrator, who has them in the
+// administrator group. The Sidebar filters each group's items by
 // permission independently: gating every copy of a shared item on a permission
 // several roles hold would show it once per group. An auditor holds no permission
 // of its own (each of its permissions is also held by another role), so its items
 // carry `excludePermission` instead.
-const AUDITOR_HOME_EXCLUDES = ['users.manage', 'reports.review', 'reports.create']
+const AUDITOR_HOME_EXCLUDES = ['roles.manage', 'users.manage', 'reports.review', 'reports.create']
 
 // Where each hub's old pages now live, for highlighting.
 const PERFORMANCE_PATHS = [
@@ -88,28 +92,28 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
     {
       label: 'Workspace',
       items: [
-        registry({ permission: 'users.manage' }),
-        approvals('users.manage'),
-        customerRequests('users.manage'),
-        performance({ permission: 'users.manage' }),
+        registry({ permission: 'roles.manage' }),
+        approvals('roles.manage'),
+        customerRequests('roles.manage'),
+        performance({ permission: 'roles.manage' }),
         {
           label: 'Sites',
           to: ROUTES.OPS_SITES,
           icon: MapIcon,
           matchPaths: [ROUTES.OPS_SITE_ASSIGNMENTS],
-          permission: 'users.manage',
+          permission: 'roles.manage',
         },
         {
           label: 'Users',
           to: ROUTES.OPS_USERS,
           icon: UserGroupIcon,
-          permission: 'users.manage',
+          permission: 'roles.manage',
         },
         {
           label: 'Audit log',
           to: ROUTES.OPS_AUDIT_LOG,
           icon: ClipboardDocumentListIcon,
-          permission: 'users.manage',
+          permission: 'roles.manage',
         },
       ],
     },
@@ -120,6 +124,32 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
         approvals('reports.review'),
         customerRequests('reports.review'),
         performance({ permission: 'reports.review' }),
+        {
+          label: 'Sites',
+          to: ROUTES.OPS_SITES,
+          icon: MapIcon,
+          matchPaths: [ROUTES.OPS_SITE_ASSIGNMENTS],
+          permission: 'users.manage',
+          excludePermission: 'roles.manage',
+        },
+        {
+          label: 'Users',
+          to: ROUTES.OPS_USERS,
+          icon: UserGroupIcon,
+          permission: 'users.manage',
+          excludePermission: 'roles.manage',
+        },
+        {
+          // The NOC Manager reads the audit log (the CEO's table). Gated on this
+          // group's own permission plus audit.read, and hidden from the
+          // administrator, who has it in the administrator group.
+          label: 'Audit log',
+          to: ROUTES.OPS_AUDIT_LOG,
+          icon: ClipboardDocumentListIcon,
+          permission: 'reports.review',
+          alsoRequire: ['audit.read'],
+          excludePermission: 'roles.manage',
+        },
       ],
     },
     {
@@ -158,7 +188,7 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
           to: ROUTES.OPS_SETTINGS,
           icon: Cog6ToothIcon,
           matchPaths: [ROUTES.OPS_EMAIL_LOG, ROUTES.OPS_PERIODS],
-          permission: 'users.manage',
+          permission: 'roles.manage',
         },
       ],
     },

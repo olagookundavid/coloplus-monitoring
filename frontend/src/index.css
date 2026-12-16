@@ -98,3 +98,16 @@
     background-color: var(--color-primary-600);
   }
 }
+
+/* Printing a report (Past reports): landscape, with the cell and bar colours
+   kept, because a browser leaves backgrounds out of a print by default. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

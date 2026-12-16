@@ -557,9 +557,9 @@ func TestSites_ScopeSearchAndDuplicates(t *testing.T) {
 	w.expect(w.call("GET", "/api/v1/sites?source=wind", nil, w.admin), 400)
 	w.expect(w.call("GET", "/api/v1/sites?assigned_to="+w.reporterID, nil, w.customer), 403)
 
-	// Only administrators write to the register.
+	// Only people who manage sites (the administrator, the NOC Manager) write to the register.
 	w.expect(w.call("POST", "/api/v1/sites", map[string]any{"customer_site_code": "X"}, w.reporter), 403)
-	w.expect(w.call("PUT", "/api/v1/sites/"+w.site, map[string]any{"customer_site_code": "X"}, w.supervisor), 403)
+	w.expect(w.call("PUT", "/api/v1/sites/"+w.site, map[string]any{"customer_site_code": "X"}, w.reporter), 403)
 
 	// Duplicate customer site codes are rejected.
 	site := w.expect(w.call("GET", "/api/v1/sites/"+w.site, nil, w.admin), 200)

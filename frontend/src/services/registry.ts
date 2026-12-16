@@ -9,6 +9,8 @@ import type {
   DowntimeReason,
   GeneratorState,
   GridState,
+  RecordPastOutageInput,
+  RecordPastOutageResult,
   RecordRegistryEventInput,
   RecordRegistryEventResult,
   RegistryBoard,
@@ -286,6 +288,7 @@ interface EventDTO {
   decided_by_name?: string
   void_reason?: string
   incident_id?: string
+  pair_id?: string
 }
 
 interface SiteRegistryDTO {
@@ -372,6 +375,7 @@ function mapEvent(dto: EventDTO): RegistryEvent {
     decidedByName: dto.decided_by_name,
     voidReason: dto.void_reason,
     incidentId: dto.incident_id,
+    pairId: dto.pair_id || undefined,
   }
 }
 
@@ -614,6 +618,39 @@ export async function recordRegistryEvent(
     return mapRecordResponse(data)
   } catch (error) {
     throw mapAxiosError(error, 'Could not record this change.')
+  }
+}
+
+// POST /sites/:id/registry/past-outage answers { down, up, incident?, pending,
+// repeated? }: 201 for a new outage, 200 for a retry already recorded.
+interface PastOutageResponseDTO {
+  incident?: IncidentRefDTO | null
+  pending?: boolean
+  repeated?: boolean
+}
+
+export async function recordPastOutage(
+  input: RecordPastOutageInput
+): Promise<RecordPastOutageResult> {
+  try {
+    const { data } = await getApi().post<PastOutageResponseDTO>(
+      `/sites/${input.siteId}/registry/past-outage`,
+      {
+        from: input.from,
+        to: input.to,
+        reason_code: input.reasonCode,
+        note: input.note,
+        client_key: input.clientKey,
+      }
+    )
+    const incident = data?.incident
+    return {
+      pending: data?.pending ?? false,
+      incident: incident ? { id: incident.id, label: incident.label } : undefined,
+      repeated: data?.repeated ?? false,
+    }
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not add this past outage.')
   }
 }
 

@@ -25,8 +25,8 @@ const (
 	maxSummarySites     = 50
 	maxSummaryPicked    = 50
 	// maxHourlyDays is the longest range that also gets an hour-by-hour series,
-	// for the charts of a short range.
-	maxHourlyDays = 2
+	// for the hour-by-day grid of a month or less.
+	maxHourlyDays = 31
 )
 
 // SummaryInput selects the range, scope and the length of the site list.

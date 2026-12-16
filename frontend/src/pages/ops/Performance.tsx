@@ -37,7 +37,7 @@ export function StaffPerformance() {
   const { can } = usePermissions()
   // An auditor reads the reports here; supervisors and administrators have the
   // Approvals inbox for them.
-  const readsReportsHere = can('reports.read') && !can('reports.review') && !can('users.manage')
+  const readsReportsHere = can('reports.read') && !can('reports.review') && !can('roles.manage')
 
   return (
     <TabbedPage
@@ -51,9 +51,9 @@ export function StaffPerformance() {
         {
           value: 'overview',
           label: 'Overview',
-          permission: ['users.manage', 'reports.review', 'audit.read'],
+          permission: ['roles.manage', 'reports.review', 'audit.read'],
           render: () =>
-            can('users.manage') ? (
+            can('roles.manage') ? (
               <Overview />
             ) : can('reports.review') ? (
               <SupervisorOverview />
@@ -85,7 +85,7 @@ export function StaffPerformance() {
         {
           value: 'runs',
           label: 'Calculation runs',
-          permission: 'users.manage',
+          permission: 'roles.manage',
           followsUrl: true,
           render: () => <CalculationRuns />,
         },

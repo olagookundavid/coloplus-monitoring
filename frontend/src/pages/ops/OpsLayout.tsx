@@ -7,11 +7,11 @@ import { roleLabel } from '../../utils'
 
 export function OpsLayout() {
   // The portal is named by the role the person holds ("NOC Manager portal"), as
-  // the administrator named it; whoever manages users sees "Admin portal". Roles
+  // the administrator named it; whoever manages roles (the administrator) sees "Admin portal". Roles
   // are data (DECISIONS 091), so no role is spelled in this file.
   const { can } = usePermissions()
   const { user } = useAuth()
-  const portalLabel = can('users.manage')
+  const portalLabel = can('roles.manage')
     ? 'Admin portal'
     : user
       ? `${roleLabel(user.role, user.roleName)} portal`

@@ -44,6 +44,7 @@ export {
 export type { AcceptanceFilter, RequestAcceptanceInput } from './acceptance'
 export {
   downloadDailySummariesCsv,
+  downloadHourlyUptimeCsv,
   downloadIncidentRegisterCsv,
   downloadMonthlyPerformanceCsv,
   downloadWeeklyExceptionsCsv,
@@ -144,6 +145,7 @@ export {
   fetchSiteRegistry,
   fetchRegistryOutages,
   fetchRegistrySummary,
+  recordPastOutage,
   recordRegistryEvent,
   voidRegistryEvent,
   approveRegistryEvent,

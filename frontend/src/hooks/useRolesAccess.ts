@@ -76,12 +76,14 @@ export interface RoleChoice {
   customerView: boolean
 }
 
-// The roles to choose from on the Users screens, read from GET /roles. That
-// needs roles.manage (the administrator, who is also the one who manages
-// users); anyone else gets an empty list and the screens fall back to the id.
+// The roles to choose from on the Users screens, read from GET /roles. The
+// administrator (roles.manage) gets every role; a person who only manages people
+// (users.manage, the NOC Manager) gets just the roles they may hand out, so a
+// person whose role is missing from the list is one they may not change. Anyone
+// else gets an empty list and the screens fall back to the id.
 export function useRoleChoices() {
   const { can } = usePermissions()
-  const query = useRolesAccess(can('roles.manage'))
+  const query = useRolesAccess(can(['roles.manage', 'users.manage']))
   const choices = useMemo<RoleChoice[]>(
     () =>
       (query.data?.roles ?? []).map((role) => ({

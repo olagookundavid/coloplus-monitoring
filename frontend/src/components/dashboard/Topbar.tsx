@@ -24,7 +24,7 @@ export function Topbar({ nav, brandMark }: TopbarProps) {
   const breadcrumbLabel = activeItem?.label ?? 'Uptime Registry'
 
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-4 sm:px-6">
+    <header className="flex print:hidden h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-2">
         {/* The sidebar already carries the brand mark at lg+; below that it's
             hidden entirely (frontend/CLAUDE.md §3), so this is the only

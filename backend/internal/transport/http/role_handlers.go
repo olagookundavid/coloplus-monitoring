@@ -95,7 +95,7 @@ func (a *api) deleteRole(c *gin.Context) {
 // listRoles godoc
 //
 //	@Summary		Roles and the permission catalogue
-//	@Description	Every role with how many people hold it, whether it needs two-step sign-in and the permissions it holds, and the catalogue of permissions grouped by area. Only for people who may manage roles (administrators). Locked permissions cannot be moved between roles; required_for names the roles that always keep one.
+//	@Description	Every role with how many people hold it, whether it needs two-step sign-in and the permissions it holds, and the catalogue of permissions grouped by area. Administrators (roles.manage) get everything. A person who manages people but not roles (the NOC Manager) gets only the roles they may hand out, without administrator roles and without the permission catalogue. Locked permissions cannot be moved between roles; required_for names the roles that always keep one.
 //	@Tags			roles
 //	@Produce		json
 //	@Success		200	{object}	dto.RolesResponse

@@ -153,7 +153,11 @@ func TestRegistry_FuelFollowsTheGeneratorAndTheLowAlertGoesToChosenPeople(t *tes
 		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
 	}, w.admin), 200)
 	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10, "voltage_min": 235, "voltage_max": 215}, w.admin), 400)
-	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10}, w.supervisor), 403) // the NOC Manager does not edit sites
+	// The NOC Manager runs the sites too (DECISIONS 092); the same values, so nothing below changes.
+	w.expect(w.call("PUT", ops, map[string]any{
+		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 450,
+		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
+	}, w.supervisor), 200)
 	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10}, w.reporter), 403)
 	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10}, w.customer), 403)
 

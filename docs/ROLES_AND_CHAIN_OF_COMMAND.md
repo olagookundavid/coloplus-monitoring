@@ -58,10 +58,13 @@ The two hold the same set; the one difference is that **Field Service Engineers 
 - Records fuel, and can void a mistaken fuel entry with a reason.
 - Downloads CSV reports, reads the audit log, and chooses who is emailed about a site.
 - Can also mark sites UP or DOWN, log incidents and read maintenance windows.
+- **Runs the people and the sites** (DECISIONS 092): adds the NOC team and the customer's users, changes their name, role (among the roles they may hand out), active state and site scope, resends an invitation and resets a lost two-step sign-in; creates and edits sites (single, or a CSV import) and sets their operating values (fuel rate, tank, threshold, voltage range, start date). A site they create is assigned to them.
 
 **Cannot**
 - Review their own entry, or inspect, accept or reject a site (only the customer decides acceptance).
-- Request or approve planned maintenance, add or edit sites or their operating values, or manage users and roles.
+- Request or approve planned maintenance.
+- Make, change or reset an administrator or anyone whose role can manage people or roles, or hand out such a role (the server refuses). They also cannot make, rename, delete or edit roles, keep the downtime reasons list, sign everyone out, or close months: those stay with the administrator.
+- See sites they were not given: they stay scoped to their own sites, plus the ones they create.
 
 **Hands over to:** the customer (publishing, dispute outcome, ready for inspection), or to a second approver (anything they started themselves).
 

@@ -36,7 +36,7 @@ func TestRoles_AdministratorEditsWhatARoleMayDo(t *testing.T) {
 	})
 
 	// Only the administrator reads or edits roles.
-	w.expect(w.call("GET", "/api/v1/roles", nil, w.supervisor), 403)
+	w.expect(w.call("GET", "/api/v1/roles", nil, w.reporter), 403)
 	w.expect(w.call("PUT", "/api/v1/roles/supervisor/permissions", map[string]any{"permissions": []string{"sites.read"}}, w.supervisor), 403)
 	list := w.expect(w.call("GET", "/api/v1/roles", nil, w.admin), 200)
 	if len(list.list("permissions")) < 30 || roleOf(list, "customer")["user_count"] == nil {
@@ -53,7 +53,7 @@ func TestRoles_AdministratorEditsWhatARoleMayDo(t *testing.T) {
 	}
 
 	// The fixed points.
-	sup := roleOf(list, "supervisor")["permissions"].([]any)
+	sup := roleOf(list, "reporter")["permissions"].([]any)
 	asList := func(extra ...string) []string {
 		out := []string{}
 		for _, v := range sup {
@@ -71,20 +71,20 @@ func TestRoles_AdministratorEditsWhatARoleMayDo(t *testing.T) {
 	put("admin", []string{"sites.read", "sites.all", "roles.manage"}, 400) // loses users.manage
 	w.expect(w.call("PUT", "/api/v1/roles/admin/mfa", map[string]any{"required": false}, w.admin), 400)
 
-	// Effect is immediate: a supervisor cannot create a site, is given
+	// Effect is immediate: an operator cannot create a site, is given
 	// sites.manage, can, and loses it again.
 	site := map[string]any{
 		"customer_site_code": uniq("DYN"), "coloplus_code": uniq("CP"), "name": "Dynamic role site", "state": "Lagos",
 		"power_sources": []string{"grid"}, "status": "pending_acceptance",
 	}
-	w.expect(w.call("POST", "/api/v1/sites", site, w.supervisor), 403)
-	put("supervisor", asList("sites.manage"), 200)
+	w.expect(w.call("POST", "/api/v1/sites", site, w.reporter), 403)
+	put("reporter", asList("sites.manage"), 200)
 	site["customer_site_code"], site["coloplus_code"] = uniq("DYN"), uniq("CP")
-	made := w.expect(w.call("POST", "/api/v1/sites", site, w.supervisor), 201)
-	w.expect(w.call("GET", "/api/v1/sites/"+made.str("id"), nil, w.supervisor), 200) // the creator can open what they made
-	put("supervisor", asList(), 200)
+	made := w.expect(w.call("POST", "/api/v1/sites", site, w.reporter), 201)
+	w.expect(w.call("GET", "/api/v1/sites/"+made.str("id"), nil, w.reporter), 200) // the creator can open what they made
+	put("reporter", asList(), 200)
 	site["customer_site_code"], site["coloplus_code"] = uniq("DYN"), uniq("CP")
-	w.expect(w.call("POST", "/api/v1/sites", site, w.supervisor), 403)
+	w.expect(w.call("POST", "/api/v1/sites", site, w.reporter), 403)
 
 	// A change is in the audit log, with what was added.
 	audit := w.expect(w.call("GET", "/api/v1/audit?action=role.permissions_changed", nil, w.admin), 200)

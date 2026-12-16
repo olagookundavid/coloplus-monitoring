@@ -68,6 +68,9 @@ func (s *UserService) Create(ctx context.Context, actor domain.Actor, in CreateU
 	if err := s.checkRole(ctx, in.Role); err != nil {
 		return UserView{}, err
 	}
+	if err := s.checkManageable(ctx, actor, in.Role); err != nil {
+		return UserView{}, err
+	}
 	if err := s.checkSites(ctx, user.Role, in.SiteIDs); err != nil {
 		return UserView{}, err
 	}
@@ -131,6 +134,27 @@ func (s *UserService) buildUser(in CreateUserInput) (domain.User, []string) {
 		}
 	}
 	return domain.User{Email: email, FullName: in.FullName, Role: in.Role, Active: true}, problems
+}
+
+// checkManageable refuses a person who can manage people but not roles when the
+// person they act on is in a role that can manage people or roles: only an
+// administrator makes, changes or resets one (domain.CanManageRole).
+func (s *UserService) checkManageable(ctx context.Context, actor domain.Actor, role domain.Role) error {
+	if actor.Can(domain.PermRolesManage) {
+		return nil
+	}
+	perms, err := s.users.PermissionsForRole(ctx, role)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, len(perms))
+	for i, p := range perms {
+		ids[i] = string(p)
+	}
+	if !domain.CanManageRole(actor, ids) {
+		return fmt.Errorf("%w: only an administrator can add or change people who can manage people or roles", apperrors.ErrForbidden)
+	}
+	return nil
 }
 
 // checkSites makes sure every assigned site exists. A role that holds sites.all
@@ -233,6 +257,9 @@ func (s *UserService) Update(ctx context.Context, actor domain.Actor, id string,
 		if err != nil {
 			return err
 		}
+		if err := s.checkManageable(ctx, actor, user.Role); err != nil {
+			return err
+		}
 		changed := map[string]any{}
 
 		if in.FullName != nil {
@@ -243,6 +270,9 @@ func (s *UserService) Update(ctx context.Context, actor domain.Actor, id string,
 		}
 		if in.Role != nil {
 			if err := s.checkRole(ctx, *in.Role); err != nil {
+				return err
+			}
+			if err := s.checkManageable(ctx, actor, *in.Role); err != nil {
 				return err
 			}
 			user.Role = *in.Role
@@ -360,6 +390,9 @@ func (s *UserService) ResendInvite(ctx context.Context, actor domain.Actor, id s
 		if err != nil {
 			return err
 		}
+		if err := s.checkManageable(ctx, actor, user.Role); err != nil {
+			return err
+		}
 		if !user.Invited() {
 			return conflict("this person has already chosen a password; they can use \"forgot password\" if they are locked out")
 		}
@@ -394,6 +427,9 @@ func (s *UserService) ResetMFA(ctx context.Context, actor domain.Actor, id strin
 	if err != nil {
 		return err
 	}
+	if err := s.checkManageable(ctx, actor, user.Role); err != nil {
+		return err
+	}
 	return s.resetMFA(ctx, user, actor.UserID, "api")
 }
 
@@ -411,7 +447,7 @@ func (s *UserService) ResetMFAByEmail(ctx context.Context, email string) (domain
 // everybody signs in again. Use it after a change that alters what people may
 // see or do, or when a token may have leaked.
 func (s *UserService) LogoutEveryone(ctx context.Context, actor domain.Actor) (int64, error) {
-	if !actor.Can(domain.PermUsersManage) {
+	if !actor.Can(domain.PermRolesManage) {
 		return 0, apperrors.ErrForbidden
 	}
 	return s.logoutEveryone(ctx, actor.UserID, "api")

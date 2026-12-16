@@ -46,6 +46,8 @@ export interface SiteRegistryPanelProps {
   onPending: (mode: PendingFlowMode) => void
   /** Opens "Change power mode" for this site. */
   onChangePowerMode: () => void
+  /** Opens "Add a past outage" for this site (DECISIONS 093). */
+  onAddPastOutage: () => void
   onOpenFuel: () => void
   /** A customer chooses to dispute or ask about a day or an outage. */
   onRequest?: RequestHandler
@@ -211,6 +213,7 @@ export function SiteRegistryPanel({
   onRecord,
   onPending,
   onChangePowerMode,
+  onAddPastOutage,
   onOpenFuel,
   onRequest,
 }: SiteRegistryPanelProps) {
@@ -390,6 +393,9 @@ export function SiteRegistryPanel({
                     Change power mode
                   </Button>
                 )}
+                <Button variant="outline" onClick={onAddPastOutage}>
+                  Add a past outage
+                </Button>
               </div>
             )}
           </section>

@@ -31,6 +31,7 @@ export { useTransitionAcceptanceMutation } from './useTransitionAcceptanceMutati
 export { useRequestAcceptanceMutation } from './useRequestAcceptanceMutation'
 export {
   useDownloadDailySummariesMutation,
+  useDownloadHourlyUptimeMutation,
   useDownloadIncidentRegisterMutation,
   useDownloadMonthlyPerformanceMutation,
   useDownloadWeeklyExceptionsMutation,
@@ -129,6 +130,7 @@ export { useSiteRegistry } from './useSiteRegistry'
 export { useRegistryOutages } from './useRegistryOutages'
 export { useRegistrySummary } from './useRegistrySummary'
 export { useRecordRegistryEventMutation } from './useRecordRegistryEventMutation'
+export { useRecordPastOutageMutation } from './useRecordPastOutageMutation'
 export { useConfirmRegistryEventMutation } from './useConfirmRegistryEventMutation'
 export { useChangePowerModeMutation } from './useChangePowerModeMutation'
 export { useVoidRegistryEventMutation } from './useVoidRegistryEventMutation'

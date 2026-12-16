@@ -19,14 +19,14 @@ func NewRegistryRepository(db *DB) *RegistryRepository { return &RegistryReposit
 const registryColumns = `id::text, seq, site_id::text, track, value, occurred_at, entered_at, entered_by::text,
 	coalesce(reason_code, ''), note, state, coalesce(decided_by::text, ''), decided_at, decision_note,
 	coalesce(voided_by::text, ''), voided_at, void_reason, coalesce(incident_id::text, ''),
-	coalesce(maintenance_id::text, ''), client_key`
+	coalesce(maintenance_id::text, ''), client_key, coalesce(pair_id::text, '')`
 
 func scanRegistryEvent(row pgx.Row) (domain.RegistryEvent, error) {
 	var e domain.RegistryEvent
 	var track, state string
 	err := row.Scan(&e.ID, &e.Seq, &e.SiteID, &track, &e.Value, &e.OccurredAt, &e.EnteredAt, &e.EnteredBy,
 		&e.ReasonCode, &e.Note, &state, &e.DecidedBy, &e.DecidedAt, &e.DecisionNote,
-		&e.VoidedBy, &e.VoidedAt, &e.VoidReason, &e.IncidentID, &e.MaintenanceID, &e.ClientKey)
+		&e.VoidedBy, &e.VoidedAt, &e.VoidReason, &e.IncidentID, &e.MaintenanceID, &e.ClientKey, &e.PairID)
 	e.Track = domain.RegistryTrack(track)
 	e.State = domain.EventState(state)
 	return e, err
@@ -53,11 +53,12 @@ func (r *RegistryRepository) LockSite(ctx context.Context, siteID string) error 
 func (r *RegistryRepository) Insert(ctx context.Context, e domain.RegistryEvent) (domain.RegistryEvent, error) {
 	out, err := scanRegistryEvent(r.db.q(ctx).QueryRow(ctx,
 		`INSERT INTO registry_events (site_id, track, value, occurred_at, entered_at, entered_by, reason_code, note, state,
-		                              decided_by, decided_at, maintenance_id, client_key)
-		 VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, $9, NULLIF($10, '')::uuid, $11, NULLIF($12, '')::uuid, $13)
+		                              decided_by, decided_at, maintenance_id, client_key, pair_id)
+		 VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, $9, NULLIF($10, '')::uuid, $11, NULLIF($12, '')::uuid, $13,
+		         NULLIF($14, '')::uuid)
 		 RETURNING `+registryColumns,
 		e.SiteID, string(e.Track), e.Value, e.OccurredAt.UTC(), e.EnteredAt.UTC(), e.EnteredBy, e.ReasonCode, e.Note,
-		string(e.State), e.DecidedBy, e.DecidedAt, e.MaintenanceID, e.ClientKey))
+		string(e.State), e.DecidedBy, e.DecidedAt, e.MaintenanceID, e.ClientKey, e.PairID))
 	return out, mapErr(err, "that entry was already recorded")
 }
 
@@ -77,6 +78,19 @@ func (r *RegistryRepository) GetEvent(ctx context.Context, id string, forUpdate 
 	}
 	e, err := scanRegistryEvent(r.db.q(ctx).QueryRow(ctx, q, id))
 	return e, mapErr(err, "")
+}
+
+// PairedEvent returns the other half of a past outage: the DOWN an UP names, or
+// the UP that names a DOWN. Locked for update, since the two are decided together.
+func (r *RegistryRepository) PairedEvent(ctx context.Context, e domain.RegistryEvent) (domain.RegistryEvent, bool, error) {
+	out, err := scanRegistryEvent(r.db.q(ctx).QueryRow(ctx,
+		`SELECT `+registryColumns+` FROM registry_events
+		  WHERE ($2 <> '' AND id = NULLIF($2, '')::uuid) OR pair_id = $1
+		  ORDER BY seq LIMIT 1 FOR UPDATE`, e.ID, e.PairID))
+	if err == pgx.ErrNoRows {
+		return domain.RegistryEvent{}, false, nil
+	}
+	return out, err == nil, mapErr(err, "")
 }
 
 func (r *RegistryRepository) ActiveEvents(ctx context.Context, siteIDs []string, since time.Time) ([]domain.RegistryEvent, error) {

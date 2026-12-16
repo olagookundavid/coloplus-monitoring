@@ -254,6 +254,9 @@ export function voltageStats(day: RegistryDay): { min: number; avg: number; max:
 /** A range this short is drawn hour by hour, not day by day. */
 export const MAX_HOURLY_DAYS = 2
 
+/** The longest run of days that is also drawn as an hour-by-day grid, and offered as an hourly file. */
+export const MAX_HOUR_GRID_DAYS = 31
+
 /** One hour on the charts of a short range. Null values are a gap, never zero. */
 export interface HourPoint {
   /** Start of the hour, in milliseconds. */

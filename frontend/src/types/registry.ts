@@ -200,6 +200,9 @@ export interface RegistryEvent {
   decidedByName?: string
   voidReason?: string
   incidentId?: string
+  /** Set on the UP half of a past outage: the id of the DOWN entered with it.
+      The two are approved, rejected and voided together (DECISIONS 093). */
+  pairId?: string
 }
 
 export interface SiteRegistry {
@@ -293,7 +296,7 @@ export interface RegistryTopSite {
   siteDays: number
 }
 
-/** One hour across the sites, for a range of one or two days. */
+/** One hour across the sites, for a range of up to 31 days. */
 export interface RegistrySummaryHour {
   /** Start of the hour, ISO. */
   at: string
@@ -309,7 +312,7 @@ export interface RegistrySummary {
   to: string
   sitesInScope: number
   days: RegistrySummaryDay[]
-  /** Empty for a range longer than two days. */
+  /** Empty for a range longer than 31 days. */
   hours: RegistrySummaryHour[]
   totals: RegistrySummaryTotals
   /** The sites with the most downtime first. */
@@ -360,6 +363,27 @@ export interface RecordRegistryEventResult {
   /** The incident a DOWN opened or an UP restored. */
   incident?: RegistryIncidentRef
   /** The same client_key had already been recorded. */
+  repeated: boolean
+}
+
+/** An outage that is already over, entered as one DOWN and one UP (DECISIONS 093). */
+export interface RecordPastOutageInput {
+  siteId: string
+  /** ISO timestamp the site went down. */
+  from: string
+  /** ISO timestamp it came back; never in the future. */
+  to: string
+  reasonCode: string
+  note?: string
+  /** One uuid per form open, so a double tap never records twice. */
+  clientKey: string
+}
+
+export interface RecordPastOutageResult {
+  /** True when the outage waits for a supervisor; both entries are decided together. */
+  pending: boolean
+  /** The incident opened and restored for it; absent while it waits. */
+  incident?: RegistryIncidentRef
   repeated: boolean
 }
 

@@ -1854,6 +1854,72 @@
                 }
             }
         },
+        "/api/v1/exports/hourly-uptime.csv": {
+            "get": {
+                "description": "One row per site and local hour, from the uptime registry's entries, for charting the day-by-hour uptime outside the system. Each row has the day, the hour (0 to 23), status (up, down, partly_down, and pending_confirmation for Coloplus staff only; a customer is sent up), minutes down, minutes counted (60, less for the current hour) and availability. Only sites on the registry, and each only from its registry start date. At most 31 days; at most 100000 rows. Needs export access; the file is entered in the register of issued exports and audited.",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "exports"
+                ],
+                "summary": "Export the uptime registry hour by hour as CSV",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "First day, 2026-12-01",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last day (not in the future); at most 31 days",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "One site; default every site in scope",
+                        "name": "site_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Several sites, separated by commas",
+                        "name": "site_ids",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only sites in this region",
+                        "name": "region",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/exports/incidents.csv": {
             "get": {
                 "description": "One row per reported fault that started in the period, with its site, severity, impact, status and observed times. The customer gets published incidents only, as everywhere else. Duration is blank until restoration is recorded; a restoration target is a plan and is shown apart. Faults with no outage are told apart by impact. Needs export access; an export is recorded in the audit log.",
@@ -3343,7 +3409,7 @@
         },
         "/api/v1/registry/summary": {
             "get": {
-                "description": "The registry's days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day (and, for a range of one or two days, per hour), the totals for the range and the sites with the most downtime. Today is included as a day still going (live and partial: figures up to the current minute); every role reads the same figures, the same as a site's day view. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches (restored_outages ended inside the day, open_outages were still down at its end); totals.outages counts each outage once (by incident). totals.mttr_minutes is the mean whole duration, DOWN entry to UP entry, of the outages restored inside the range; an outage still down is not restored and is left out of it, so one restored outage makes MTTR equal to that outage's time down. generator_hours needs registry.detail. At most 92 days, sites are read 200 at a time.",
+                "description": "The registry's days added up across the sites the person can see (one region or one site if asked), for the Past reports view: a series per day (and, for a range of up to 31 days, per hour), the totals for the range and the sites with the most downtime. Today is included as a day still going (live and partial: figures up to the current minute); every role reads the same figures, the same as a site's day view. Only sites on the registry are counted, and each one only from its registry start date; a day with no such site has sites 0 and a null availability, a gap and not a zero. availability_percent is weighted by site-minutes: 100 x (minutes counted - minutes down) / minutes counted. A day's outages count an outage on every day it touches (restored_outages ended inside the day, open_outages were still down at its end); totals.outages counts each outage once (by incident). totals.mttr_minutes is the mean whole duration, DOWN entry to UP entry, of the outages restored inside the range; an outage still down is not restored and is left out of it, so one restored outage makes MTTR equal to that outage's time down. generator_hours needs registry.detail. At most 92 days, sites are read 200 at a time.",
                 "produces": [
                     "application/json"
                 ],
@@ -3415,7 +3481,7 @@
         },
         "/api/v1/roles": {
             "get": {
-                "description": "Every role with how many people hold it, whether it needs two-step sign-in and the permissions it holds, and the catalogue of permissions grouped by area. Only for people who may manage roles (administrators). Locked permissions cannot be moved between roles; required_for names the roles that always keep one.",
+                "description": "Every role with how many people hold it, whether it needs two-step sign-in and the permissions it holds, and the catalogue of permissions grouped by area. Administrators (roles.manage) get everything. A person who manages people but not roles (the NOC Manager) gets only the roles they may hand out, without administrator roles and without the permission catalogue. Locked permissions cannot be moved between roles; required_for names the roles that always keep one.",
                 "produces": [
                     "application/json"
                 ],
@@ -4590,6 +4656,59 @@
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/dto.RegistryRecordResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/sites/{id}/registry/past-outage": {
+            "post": {
+                "description": "One DOWN (from, with the cause) and one UP (to), written together and checked as a pair (DECISIONS 093), so a forgotten outage can be added even when a later outage is already on record. The site has to be UP at from and no status entry may fall between from and to (409 otherwise, naming the entry). to cannot be in the future. When from is older than the backdating window, both entries wait as pending_approval for a supervisor, who approves or rejects them as one decision (approving or rejecting either id decides both). Its incident is opened and restored at once; no site-down or site-back-up alert is sent for an outage that is already over. Voiding either half voids both. Send a client_key so a retry returns the same entries (200 instead of 201).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Add an outage that is already over",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The outage",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.PastOutageRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.PastOutageResponse"
                         }
                     },
                     "400": {
@@ -7497,6 +7616,55 @@
                 }
             }
         },
+        "dto.PastOutageRequest": {
+            "type": "object",
+            "properties": {
+                "client_key": {
+                    "description": "ClientKey is optional: send the same value on a retry to get the same entries back.",
+                    "type": "string"
+                },
+                "from": {
+                    "description": "From is when the site went down, To when it came back (RFC 3339). To cannot\nbe in the future, and From has to be within the backdating limit.",
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "reason_code": {
+                    "type": "string",
+                    "example": "grid_outage"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.PastOutageResponse": {
+            "type": "object",
+            "properties": {
+                "down": {
+                    "$ref": "#/definitions/dto.RegistryEventDTO"
+                },
+                "incident": {
+                    "description": "Incident is the incident opened and restored for it; empty while it waits.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.IncidentRefDTO"
+                        }
+                    ]
+                },
+                "pending": {
+                    "description": "Pending is set when the outage is late and waits for a supervisor's approval.",
+                    "type": "boolean"
+                },
+                "repeated": {
+                    "type": "boolean"
+                },
+                "up": {
+                    "$ref": "#/definitions/dto.RegistryEventDTO"
+                }
+            }
+        },
         "dto.PeriodClosureDTO": {
             "type": "object",
             "properties": {
@@ -8107,6 +8275,10 @@
                 "occurred_at": {
                     "type": "string"
                 },
+                "pair_id": {
+                    "description": "PairID is set on the UP half of a past outage: the DOWN entered with it.\nThe two are approved, rejected and voided together.",
+                    "type": "string"
+                },
                 "reason": {
                     "$ref": "#/definitions/dto.RegistryReasonDTO"
                 },
@@ -8429,7 +8601,7 @@
                     "example": "2026-11-01"
                 },
                 "hours": {
-                    "description": "Hours is the same figures hour by hour for a range of one or two days, empty\nfor a longer one.",
+                    "description": "Hours is the same figures hour by hour for a range of up to 31 days, empty\nfor a longer one.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/dto.RegistryRangeHourDTO"

@@ -102,6 +102,9 @@ type RegistryEvent struct {
 	IncidentID    string
 	MaintenanceID string
 	ClientKey     string
+	// PairID is set on the UP half of a past outage (DECISIONS 093): it names the
+	// DOWN entered with it. The two are approved, rejected and voided together.
+	PairID string
 }
 
 // Counts reports whether the entry takes part in the record.
@@ -449,16 +452,55 @@ func ConflictWith(events []RegistryEvent, track RegistryTrack, value string, occ
 		}
 	}
 	if before.Value == value {
+		if track == TrackStatus && value == StatusUp {
+			// Usually the end of a late DOWN that is still waiting for approval, or
+			// of an outage nobody entered: both go in whole as a past outage.
+			return "it is already UP at that time; " + pastOutageHint
+		}
 		return fmt.Sprintf("it is already %s at that time", strings.ToUpper(value))
 	}
 	for _, e := range forTrack(events, track) {
 		if e.OccurredAt.After(occurred) {
 			if e.Value == value {
-				return fmt.Sprintf("an entry at %s already records it as %s; void that one first",
-					e.OccurredAt.In(loc).Format("2 Jan 15:04"), strings.ToUpper(value))
+				at := e.OccurredAt.In(loc).Format("2 Jan 15:04")
+				if track == TrackStatus && value == StatusDown {
+					return fmt.Sprintf("a later DOWN at %s is already on record; %s", at, pastOutageHint)
+				}
+				return fmt.Sprintf("an entry at %s already records it as %s; void that one first", at, strings.ToUpper(value))
 			}
 			break
 		}
+	}
+	return ""
+}
+
+// pastOutageHint points a refused status entry to the past outage (DECISIONS
+// 093), the way to add an outage that is already over.
+const pastOutageHint = "if the outage is already over, use Add a past outage and give the time it went down and the time it came back"
+
+// PastOutageConflict says why an outage from from to to cannot be added to the
+// record as one DOWN and one UP (DECISIONS 093), or "" when it can. The site has
+// to be UP at the start, and no status entry may fall inside the outage, its two
+// ends included. Nothing after it changes: the site is UP again at to, as it was.
+func PastOutageConflict(events []RegistryEvent, from, to time.Time, loc *time.Location) string {
+	if !to.After(from) {
+		return "the end of the outage has to be after its start"
+	}
+	switch StateAt(events, TrackStatus, from).Value {
+	case StatusDown:
+		return "the site is already DOWN at the start of that outage; void that entry first, or choose other times"
+	case StatusPendingConfirmation:
+		return "the site is pending confirmation at the start of that outage; confirm or clear it first"
+	}
+	for _, e := range forTrack(events, TrackStatus) {
+		if e.OccurredAt.Before(from) {
+			continue
+		}
+		if e.OccurredAt.After(to) {
+			break
+		}
+		return fmt.Sprintf("an entry at %s (%s) falls inside that outage; void it first, or choose other times",
+			e.OccurredAt.In(loc).Format("2 Jan 15:04"), strings.ToUpper(strings.ReplaceAll(e.Value, "_", " ")))
 	}
 	return ""
 }
@@ -468,16 +510,18 @@ func ConflictWith(events []RegistryEvent, track RegistryTrack, value string, occ
 // it is completed (with a DOWN carrying the cause) or cleared (an UP) before
 // anything else, and a DOWN is never entered while one is waiting.
 func pendingConflict(events []RegistryEvent, before TrackState, value string, occurred time.Time) string {
-	laterPending := false
-	laterAny := false
+	// Only the next status entry matters: a pending confirmation further on, with
+	// an UP between, is not touched by an entry here.
+	var next *RegistryEvent
 	for _, e := range forTrack(events, TrackStatus) {
 		if e.OccurredAt.After(occurred) {
-			laterAny = true
-			if e.Value == StatusPendingConfirmation {
-				laterPending = true
-			}
+			e := e
+			next = &e
+			break
 		}
 	}
+	laterAny := next != nil
+	nextPending := next != nil && next.Value == StatusPendingConfirmation
 	switch value {
 	case StatusPendingConfirmation:
 		switch {
@@ -489,8 +533,11 @@ func pendingConflict(events []RegistryEvent, before TrackState, value string, oc
 			return "a later status entry is already on record; a pending confirmation has to come after it"
 		}
 	case StatusDown:
-		if before.Value == StatusPendingConfirmation || laterPending {
+		if before.Value == StatusPendingConfirmation {
 			return "the site is pending confirmation: confirm or clear the pending entry first, and give the cause when you confirm it"
+		}
+		if nextPending {
+			return "a pending confirmation comes right after that time, and it can only follow an UP; enter it as a past outage with its end time instead"
 		}
 	}
 	return ""

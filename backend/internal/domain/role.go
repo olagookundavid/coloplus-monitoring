@@ -242,3 +242,20 @@ func toSet(ids []string) map[string]bool {
 	}
 	return out
 }
+
+// CanManageRole says whether actor may create, change or reset people in a role
+// that holds the given permissions. Whoever can manage roles (the administrator)
+// may do it for every role; whoever can only manage people may not touch anyone
+// whose role can itself manage people or roles, so they can never make an
+// administrator, reset one's password or take over their account.
+func CanManageRole(actor Actor, rolePerms []string) bool {
+	if actor.Can(PermRolesManage) {
+		return true
+	}
+	for _, p := range rolePerms {
+		if p == string(PermUsersManage) || p == string(PermRolesManage) {
+			return false
+		}
+	}
+	return true
+}

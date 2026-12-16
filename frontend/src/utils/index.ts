@@ -105,6 +105,7 @@ export type { SiteOperationsFormValues } from './registryValidation'
 export { tabForPath } from './hubTabs'
 export {
   MAX_HOURLY_DAYS,
+  MAX_HOUR_GRID_DAYS,
   MAX_RANGE_DAYS,
   RANGE_PRESETS,
   RANGE_PRESET_LABELS,
