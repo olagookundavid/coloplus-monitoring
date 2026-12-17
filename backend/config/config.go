@@ -265,7 +265,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		Auth: Auth{
 			TokenKey:       r.str("TOKEN_SYMMETRIC_KEY", ""),
 			CookieName:     r.str("AUTH_COOKIE_NAME", ""),
-			AccessTokenTTL: r.duration("ACCESS_TOKEN_TTL", 12*time.Hour),
+			AccessTokenTTL: r.duration("ACCESS_TOKEN_TTL", 168*time.Hour),
 			SecretsKey:     r.str("SECRETS_KEY", ""),
 			CookieSameSite: strings.ToLower(r.str("AUTH_COOKIE_SAMESITE", "lax")),
 			CookieSecure:   r.boolean("AUTH_COOKIE_SECURE", env == EnvProduction),

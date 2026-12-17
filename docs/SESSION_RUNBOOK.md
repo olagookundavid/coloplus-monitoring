@@ -40,7 +40,7 @@ login() {
 call() { curl -sS -b "$JAR" -c "$JAR" -H 'Content-Type: application/json' "$@"; }
 ```
 
-Run `login` once; the session lasts about twelve hours. Every write needs the JSON header, which `call` adds.
+Run `login` once; the session lasts a week. Every write needs the JSON header, which `call` adds.
 
 ### C8: a dispute, Coloplus's side
 

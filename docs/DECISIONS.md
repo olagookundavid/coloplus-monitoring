@@ -72,7 +72,7 @@ Why things are the way they are. Append-only: to change a decision, add an entry
 
 ## 011: Pools and sizes
 - **Type:** Fusewall standard · **Status:** Accepted
-- **Decision:** one pgxpool (8 max, 1 min; lifetime 1h, idle 5m, health check 30s, connect timeout 5s). One bounded worker pool (8 workers, 64 waiting submitters, then `ErrPoolOverloaded`). Rate limit 10 requests/s per client IP with burst 30. Access token lifetime 12h.
+- **Decision:** one pgxpool (8 max, 1 min; lifetime 1h, idle 5m, health check 30s, connect timeout 5s). One bounded worker pool (8 workers, 64 waiting submitters, then `ErrPoolOverloaded`). Rate limit 10 requests/s per client IP with burst 30. Access token lifetime 12h (7 days since decision 095).
 - **Consequences:** revisit the numbers after the pilot with real traffic; they are config, not code.
 
 ## 015: No payments, no Paystack adapter
@@ -132,7 +132,7 @@ Why things are the way they are. Append-only: to change a decision, add an entry
 ## 024: Sign-in
 - **Type:** Product decision · **Status:** Accepted
 - **Context:** the PRD requires two-step verification for privileged and the customer users, revocation, session expiry and an audit of sign-ins. The standard names PASETO and bcrypt but no TOTP library.
-- **Decision:** email + password (bcrypt, cost 12, 12 to 72 characters, one letter and one number). Optional authenticator-app step using RFC 6238 TOTP written with the standard library in `pkg-common/totp` (tested against the RFC vectors), so no new dependency. TOTP seeds are stored encrypted (AES-256-GCM, `SECRETS_KEY`). The PASETO access token (12h) is set as an HttpOnly cookie named by `AUTH_COOKIE_NAME` and also returned for API clients. Every authenticated request reloads the user, so deactivation takes effect immediately. Five failed attempts lock the account for 15 minutes; sign-in also has its own per-IP limit. State-changing requests must be `application/json`, which doubles as a CSRF guard.
+- **Decision:** email + password (bcrypt, cost 12, 12 to 72 characters, one letter and one number). Optional authenticator-app step using RFC 6238 TOTP written with the standard library in `pkg-common/totp` (tested against the RFC vectors), so no new dependency. TOTP seeds are stored encrypted (AES-256-GCM, `SECRETS_KEY`). The PASETO access token (12h at first, 7 days since decision 095) is set as an HttpOnly cookie named by `AUTH_COOKIE_NAME` and also returned for API clients. Every authenticated request reloads the user, so deactivation takes effect immediately. Five failed attempts lock the account for 15 minutes; sign-in also has its own per-IP limit. State-changing requests must be `application/json`, which doubles as a CSRF guard.
 - **Consequences:** (enforcement and recovery codes were added later, see 038) two-step was available but **not enforced**: a policy that requires it for the customer and privileged roles, and recovery codes for lost phones, are still to build. Losing `SECRETS_KEY` disables everyone's two-step login.
 - **Revisit when:** before the pilot (enforce two-step), or when the customer SSO is agreed.
 
@@ -688,3 +688,13 @@ Why things are the way they are. Append-only: to change a decision, add an entry
 - **Cost of deviating:** one preview endpoint with genuinely no CSV sibling at all, unlike every other `/exports/*` read, including 095's two.
 - **Consequences:** `backend/internal/domain/power.go` and `registry.go` gain the two pure functions above; `ports.RegistryRepository` and its postgres adapter gain `AllEvents`; `ExportService` gains optional `registry`/`fuel`/`approvals` dependencies wired in `cmd/api/main.go`; `dto/export_previews.go` and `export_preview_handlers.go` gain the new fields and handler; `frontend/src/utils/reportInsights.ts` gains about twenty new pure builder functions, documented at their definitions rather than here.
 - **Revisit when:** approval turnaround time is wanted badly enough to justify a consistent `requested_at` across approval kinds, or fuel episode history is wanted badly enough to justify replaying the estimate.
+=======
+
+## 098: Sign-in lasts seven days, so a code is asked once a week and not every day
+- **Type:** Product decision · **Status:** Accepted (owner direction, 17 December 2026; amends 012 and 024)
+- **Context:** The access token lasted 12 hours, so people at the NOC and the customer entered a password and an authenticator code every working day.
+- **Decision:** `ACCESS_TOKEN_TTL` now defaults to `168h` (7 days; Go durations have no `d` unit). The cookie `Expires` follows the token, so the browser keeps it the same seven days. Still no refresh token and no sliding renewal: the seven days run from the sign-in, and then the person signs in again with their code.
+- **What does not change:** every request still reloads the user, so deactivation, a role or permission change, a site-scope change and the two-step policy take effect on the next request, whatever the token's age. A password change or reset, a two-step reset and `logout-all` still end every older session. A wrong code still counts towards the lockout. Making a new set of recovery codes still asks for a current authenticator code.
+- **What gets weaker:** a stolen cookie or token is good for up to seven days, not twelve hours. Logging out only clears the browser's cookie; the token itself is stateless and stays valid until it expires or one of the cut-offs above is used. Rotating `TOKEN_SYMMETRIC_KEY` remains the emergency switch.
+- **Alternatives considered:** a short token with a refresh token (needs a token table and a rotation rule, which 024 deliberately avoided); a sliding window (an open tab would never expire); a longer life only for some roles (can be added later if the administrator should be stricter).
+- **Consequences:** the live server's `.env` must be changed to `ACCESS_TOKEN_TTL=168h` and the API container recreated (the new default only applies where the variable is unset). Tokens already issued keep their old 12-hour expiry until people sign in again. The front end's section 15 still says "12h"; its behaviour is unchanged, since an expired token is still a 401 and the "session expired" toast.
