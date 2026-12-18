@@ -19,6 +19,7 @@ import {
   usePermissions,
   useRegistryOutages,
   useRegistrySummary,
+  useSiteOperations,
   useSiteRegistry,
   useTickets,
 } from '../../hooks'
@@ -39,17 +40,25 @@ import {
   RANGE_PRESETS,
   RANGE_PRESET_LABELS,
   causeBreakdown,
+  causeDonutSlices,
   datesInRange,
   dayRequestRule,
   disputeForDay,
+  downtimeConcentrationSlices,
   formatDayHeading,
   formatMinutesTotal,
   formatPercent,
   generatorMinutesOnDay,
   hourPoints,
   isInProgress,
+  portfolioOutageCallouts,
+  previousRange,
+  reportTrend,
   resolveRange,
   restoreFigures,
+  singleSiteOutageCallouts,
+  topSitesBars,
+  voltageExcursionCallout,
   voltageStats,
   weightedAvailability,
   shiftDate,
@@ -75,6 +84,10 @@ import { PastReportsHourGrid } from './PastReportsHourGrid'
 import { PastReportsUptimeBar } from './PastReportsUptimeBar'
 import { RegistryDayBadges } from './RegistryDayBadges'
 import { RegistryHeatGrid } from './RegistryHeatGrid'
+import { ReportBarChart } from './ReportBarChart'
+import { ReportCallouts } from './ReportCallouts'
+import { ReportDonutChart } from './ReportDonutChart'
+import { ReportSectionHeader } from './ReportSectionHeader'
 import { SitePicker } from './SitePicker'
 import { VoltageChart } from './VoltageChart'
 import type { RequestHandler } from './RequestActions'
@@ -208,23 +221,15 @@ interface RestoreCounts {
   open: number
 }
 
-// What the mean-time-to-restore card says it is: an average over the outages
-// that have been restored, which is why one restored outage equals its own time.
+// What the mean-time-to-restore card says it is, as a short phrase, not a
+// sentence: an average over the outages that have been restored, which is
+// why one restored outage equals its own time.
 function mttrCaption(restore: RestoreCounts | null, minutes: number | null): string {
-  if (restore === null) {
-    return 'Average time to restore the outages that have been restored; open outages are not counted yet'
-  }
-  const openNote =
-    restore.open > 0
-      ? ` ${restore.open} ${restore.open === 1 ? 'outage is' : 'outages are'} still open and not counted until restored.`
-      : ''
-  if (restore.restored === 0 || minutes === null) {
-    return `No outage has been restored in this period yet.${openNote}`
-  }
-  if (restore.restored === 1) {
-    return `Only 1 outage has been restored, so this is that outage's own time to restore.${openNote}`
-  }
-  return `Average time to restore the ${restore.restored} outages that have been restored.${openNote}`
+  if (restore === null) return 'Restored outages only'
+  const openPart = restore.open > 0 ? `, ${restore.open} open` : ''
+  if (restore.restored === 0 || minutes === null) return `None restored yet${openPart}`
+  if (restore.restored === 1) return `1 outage${openPart}`
+  return `${restore.restored} restored${openPart}`
 }
 
 // The Past reports box: a run of days for one site or for all of them, as
@@ -294,6 +299,37 @@ export function PastReports({
     hasRange && single,
     refreshMs
   )
+
+  // The same span immediately before this one, fully in the past, so the
+  // stat cards can show a real "vs the period before" change -- never a
+  // second poll, since a past period never moves.
+  const prevRange = range ? previousRange(range) : null
+  const prevRegistryQuery = useSiteRegistry(activeSiteId, prevRange?.from ?? '', prevRange?.to ?? '', {
+    poll: false,
+    enabled: hasRange && single && Boolean(prevRange),
+  })
+  const prevOutagesQuery = useRegistryOutages(
+    { from: prevRange?.from ?? '', to: prevRange?.to ?? '', siteId: activeSiteId, limit: 200 },
+    hasRange && single && Boolean(prevRange)
+  )
+  const prevSummaryAllQuery = useRegistrySummary(
+    { from: prevRange?.from ?? '', to: prevRange?.to ?? '', limit: TOP_SITES_LIMIT },
+    { enabled: portfolioOn && !multi && Boolean(prevRange), staleTime: REUSE_MS }
+  )
+  const prevSummaryPickedQuery = useRegistrySummary(
+    { from: prevRange?.from ?? '', to: prevRange?.to ?? '', siteIds: pickedSites, limit: TOP_SITES_LIMIT },
+    { enabled: portfolioOn && multi && Boolean(prevRange), staleTime: REUSE_MS }
+  )
+  const prevSummaryRegionQuery = useRegistrySummary(
+    { from: prevRange?.from ?? '', to: prevRange?.to ?? '', region, limit: TOP_SITES_LIMIT },
+    { enabled: portfolioOn && Boolean(region) && Boolean(prevRange), staleTime: REUSE_MS }
+  )
+  const prevSummaryQuery = multi
+    ? prevSummaryPickedQuery
+    : region
+      ? prevSummaryRegionQuery
+      : prevSummaryAllQuery
+  const prevTotals = prevSummaryQuery.data?.totals
 
   // A customer's own open disputes and questions for the one site on screen.
   const customerRequests =
@@ -427,13 +463,85 @@ export function PastReports({
   const showVoltage =
     showVoltageChart &&
     closedDays.some((d) => d.hours.some((h) => h.volts !== undefined && h.volts !== null))
+  const operationsQuery = useSiteOperations(activeSiteId, showVoltageChart)
+  const voltageRange =
+    showVoltageChart &&
+    operationsQuery.data &&
+    operationsQuery.data.voltageMin !== null &&
+    operationsQuery.data.voltageMax !== null
+      ? { min: operationsQuery.data.voltageMin, max: operationsQuery.data.voltageMax }
+      : null
   const causes = useMemo(() => causeBreakdown(outages), [outages])
+  const causeSlices = causeDonutSlices(causes)
+  const voltageCallout = showVoltageChart ? voltageExcursionCallout(closedDays, voltageRange) : null
+  const calloutItems = single
+    ? voltageCallout
+      ? [...singleSiteOutageCallouts(outages), voltageCallout]
+      : singleSiteOutageCallouts(outages)
+    : portfolioOutageCallouts(topSites, downtimeTotal, restore, restoreMinutes)
+  const concentrationSlices = downtimeConcentrationSlices(topSites, downtimeTotal)
+  const topBars = topSitesBars(topSites)
   const generatorTotal = single
     ? closedDays.reduce((sum, d) => sum + (generatorMinutesOnDay(d) ?? 0), 0)
     : null
   const showGenerator =
     canSeeDetail && single && closedDays.some((d) => generatorMinutesOnDay(d) !== null)
   const restoreCaption = mttrCaption(restore, restoreMinutes)
+
+  // The same figures, for the period immediately before this one -- a real
+  // comparison instead of a sentence (owner direction: more charts, deltas
+  // where there's a natural previous period to compare against).
+  const prevClosedDays = (prevRegistryQuery.data?.days ?? NO_DAYS).filter((d) => d.totals)
+  const prevTotalsForTrend = {
+    availability: single
+      ? weightedAvailability(prevClosedDays, today, nowMs)
+      : (prevTotals?.availabilityPercent ?? null),
+    downtime: single
+      ? prevClosedDays.reduce((sum, d) => sum + (d.totals?.downtimeMinutes ?? 0), 0)
+      : (prevTotals?.downtimeMinutes ?? null),
+    outages: single ? (prevOutagesQuery.data?.total ?? null) : (prevTotals?.outages ?? null),
+    restoreMinutes: single
+      ? restoreFigures(prevOutagesQuery.data?.outages ?? NO_OUTAGES).meanMinutes
+      : (prevTotals?.mttrMinutes ?? null),
+  }
+  const trendLabel = dayCount === 1 ? 'vs yesterday' : `vs the ${dayCount} days before`
+  const availabilityTrend = reportTrend(availability, prevTotalsForTrend.availability, {
+    higherIsBetter: true,
+    label: trendLabel,
+  })
+  const downtimeTrend = reportTrend(downtimeTotal, prevTotalsForTrend.downtime, {
+    higherIsBetter: false,
+    label: trendLabel,
+  })
+  const outagesTrend = reportTrend(outageCount, prevTotalsForTrend.outages, {
+    higherIsBetter: false,
+    label: trendLabel,
+  })
+  const mttrTrend = reportTrend(restoreMinutes, prevTotalsForTrend.restoreMinutes, {
+    higherIsBetter: false,
+    label: trendLabel,
+  })
+
+  // Two facts that used to be sentence fragments in a paragraph, now chips
+  // beside the rest -- a figure, not a story.
+  const finalCallouts = [...calloutItems]
+  if (stillClosing > 0) {
+    finalCallouts.push({
+      label: stillClosing === 1 ? 'Site-day still closing' : 'Site-days still closing',
+      value: String(stillClosing),
+      tone: 'neutral' as const,
+    })
+  }
+  if (showGenerator && generatorTotal !== null) {
+    finalCallouts.push({ label: 'Generator ran', value: hoursLabel(generatorTotal), tone: 'neutral' as const })
+  }
+  if (summaryGeneratorHours !== null) {
+    finalCallouts.push({
+      label: 'Generators ran',
+      value: `${summaryGeneratorHours.toFixed(1)} h`,
+      tone: 'neutral' as const,
+    })
+  }
 
   async function download() {
     if (!range) return
@@ -592,18 +700,10 @@ export function PastReports({
           <h2 className="text-lg font-semibold text-text">Uptime report: {subjectLabel}</h2>
           <p className="text-sm text-text">
             {formatDayHeading(from)} to {formatDayHeading(to)} ({dayCount}{' '}
-            {dayCount === 1 ? 'day' : 'days'}). Times are Lagos time (WAT, UTC+1). Printed{' '}
-            {new Date(nowMs).toLocaleString('en-GB', {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-              timeZone: 'Africa/Lagos',
-            })}
-            .
+            {dayCount === 1 ? 'day' : 'days'}) · Lagos time (WAT, UTC+1)
           </p>
           <p className="text-sm text-text-muted">
-            Figures come from the Uptime Registry. Availability is the share of the time the sites
-            were UP, added up by minutes across the sites counted. A day with no figure is a gap,
-            not zero.
+            From the Uptime Registry. A day with no figure is a gap, not zero.
           </p>
         </section>
       )}
@@ -751,65 +851,42 @@ export function PastReports({
 
       {hasRange && !loading && !failed && (
         <>
+          <ReportSectionHeader title="Overview" />
           <div
-            className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${compact ? '' : 'lg:grid-cols-4'}`}
+            className={`grid grid-cols-1 gap-4 sm:grid-cols-2 print:break-inside-avoid ${compact ? '' : 'lg:grid-cols-4'}`}
           >
             <StatCard
               label="Availability"
               value={formatPercent(availability)}
               icon={SignalIcon}
-              caption={
-                includesToday
-                  ? 'Share of the time the site was UP, today so far included'
-                  : 'Share of the time the site was UP'
-              }
+              trend={availabilityTrend}
+              caption={includesToday ? 'Today so far included' : undefined}
             />
             <StatCard
               label="Time DOWN"
               value={downtimeTotal === null ? '—' : formatMinutesTotal(downtimeTotal)}
               icon={ClockIcon}
-              caption={includesToday ? 'Today so far included' : 'Over these days'}
+              trend={downtimeTrend}
+              caption={includesToday ? 'Today so far included' : undefined}
             />
             <StatCard
               label="Outages"
               value={outageCount ?? '—'}
               icon={ExclamationTriangleIcon}
-              caption={
-                restore && restore.open > 0
-                  ? `${restore.open} still open. Each outage counted once`
-                  : 'Each outage counted once'
-              }
+              trend={outagesTrend}
+              caption={restore && restore.open > 0 ? `${restore.open} still open` : undefined}
             />
             <StatCard
               label="Mean time to restore"
               value={restoreMinutes === null ? '—' : formatMinutesTotal(restoreMinutes)}
               icon={ArrowPathIcon}
+              trend={mttrTrend}
               caption={restoreCaption}
             />
           </div>
-          <p className="text-sm text-text-muted">
-            From the Uptime Registry.
-            {includesToday
-              ? ' Today is still going: its figures are live and can change before midnight, and it is marked in progress on the charts and in the table.'
-              : ''}{' '}
-            A day closes by itself at midnight.
-            {stillClosing > 0 && (
-              <>
-                {' '}
-                {stillClosing} site-{stillClosing === 1 ? 'day is' : 'days are'} still closing.
-              </>
-            )}
-            {showGenerator && generatorTotal !== null && (
-              <> The generator ran {hoursLabel(generatorTotal)} on these days.</>
-            )}
-            {summaryGeneratorHours !== null && (
-              <> The generators ran {summaryGeneratorHours.toFixed(1)} h on these days.</>
-            )}{' '}
-            The outage count and the mean time to restore count each outage once, even when it ran
-            past midnight. The mean time to restore averages only the outages that have been
-            restored, so it is not the same as the minutes DOWN unless one outage has been restored.
-          </p>
+          <ReportCallouts items={finalCallouts} />
 
+          <ReportSectionHeader title="Daily trend" />
           {points.length > 0 && <PastReportsUptimeBar points={points} />}
 
           {hourly && hasHourFigures ? (
@@ -832,30 +909,45 @@ export function PastReports({
 
           {single ? (
             <>
-              {showVoltageChart && (
-                <VoltageChart
-                  siteId={activeSiteId as string}
-                  days={closedDays}
-                  canSetRange={permissions.can('sites.configure')}
-                  onSetRange={siteId ? () => onOpenSite(siteId, { tab: 'settings' }) : undefined}
-                />
+              {(causeSlices.length > 0 || showVoltageChart) && (
+                <>
+                  <ReportSectionHeader title="Downtime breakdown" />
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    {causeSlices.length > 0 && (
+                      <ReportDonutChart
+                        title="Cause of downtime"
+                        slices={causeSlices}
+                        formatValue={(value) => formatMinutesTotal(value)}
+                      />
+                    )}
+                    {showVoltageChart && (
+                      <VoltageChart
+                        siteId={activeSiteId as string}
+                        days={closedDays}
+                        canSetRange={permissions.can('sites.configure')}
+                        onSetRange={siteId ? () => onOpenSite(siteId, { tab: 'settings' }) : undefined}
+                      />
+                    )}
+                  </div>
+                </>
               )}
               {closedDays.some((d) => d.hours.length > 0) && (
-                <section className="flex flex-col gap-2" aria-label="Hour by hour">
-                  <h3 className="text-sm font-semibold text-text">Hour by hour</h3>
-                  <p className="text-sm text-text-muted">
-                    Each row is a day and each cell an hour, so you can see from what time to what
-                    time the site was DOWN. Press a row to open the day.
-                  </p>
-                  <RegistryHeatGrid
-                    days={closedDays}
-                    onOpenDay={(date) => onOpenSite(activeSiteId as string, { day: date })}
-                    nowMs={nowMs}
-                  />
-                </section>
+                <>
+                  <ReportSectionHeader title="Hour by hour" />
+                  <section className="flex flex-col gap-2" aria-label="Hour by hour">
+                    <p className="text-xs text-text-muted print:hidden">
+                      Press a row to open the day.
+                    </p>
+                    <RegistryHeatGrid
+                      days={closedDays}
+                      onOpenDay={(date) => onOpenSite(activeSiteId as string, { day: date })}
+                      nowMs={nowMs}
+                    />
+                  </section>
+                </>
               )}
+              <ReportSectionHeader title="Detail" />
               <section className="flex flex-col gap-2" aria-label="Every day">
-                <h3 className="text-sm font-semibold text-text">Every day</h3>
                 <DataTable
                   data={rows}
                   columns={dayColumns}
@@ -868,19 +960,43 @@ export function PastReports({
             </>
           ) : (
             <>
-              {showPortfolioGrid && (
-                <section className="flex flex-col gap-2" aria-label="Hour by hour">
-                  <h3 className="text-sm font-semibold text-text">Hour by hour</h3>
-                  <p className="text-sm text-text-muted">
-                    Each row is a day and each cell an hour, for all the sites counted together. A
-                    solid DOWN cell means every site was DOWN that hour; a split cell means part of
-                    the sites or part of the hour. Hover a cell for the figures.
-                  </p>
-                  <PastReportsHourGrid dates={datesInRange(range)} hours={summary?.hours ?? []} />
-                </section>
+              {(topBars.length > 0 || concentrationSlices.length > 0) && (
+                <>
+                  <ReportSectionHeader title="Downtime breakdown" />
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    {topBars.length > 0 && (
+                      <section className="flex flex-col gap-2" aria-label="Sites with the most downtime">
+                        <h3 className="text-sm font-semibold text-text">Sites with the most DOWN time</h3>
+                        <ReportBarChart
+                          items={topBars}
+                          formatValue={(value) => formatMinutesTotal(value)}
+                          ariaLabel="Sites with the most downtime, in minutes"
+                        />
+                      </section>
+                    )}
+                    {concentrationSlices.length > 0 && (
+                      <ReportDonutChart
+                        title="Downtime concentration"
+                        slices={concentrationSlices}
+                        formatValue={(value) => formatMinutesTotal(value)}
+                      />
+                    )}
+                  </div>
+                </>
               )}
-              <section className="flex flex-col gap-2" aria-label="Sites with the most downtime">
-                <h3 className="text-sm font-semibold text-text">Sites with the most DOWN time</h3>
+              {showPortfolioGrid && (
+                <>
+                  <ReportSectionHeader title="Hour by hour" />
+                  <section className="flex flex-col gap-2" aria-label="Hour by hour">
+                    <PastReportsHourGrid dates={datesInRange(range)} hours={summary?.hours ?? []} />
+                  </section>
+                </>
+              )}
+              <section
+                className="flex flex-col gap-2 print:hidden"
+                aria-label="Sites with the most downtime, detail"
+              >
+                <h3 className="text-sm font-semibold text-text">Every site with downtime</h3>
                 <p className="text-sm text-text-muted">
                   Choose a site to open its Past reports, hour by hour.
                 </p>
@@ -951,7 +1067,7 @@ export function PastReports({
           )}
 
           {single && causes.length > 0 && (
-            <section className="flex flex-col gap-2" aria-label="Causes of outages">
+            <section className="flex flex-col gap-2 print:hidden" aria-label="Causes of outages">
               <h3 className="text-sm font-semibold text-text">
                 What caused the outages{!outageListComplete && ' (the latest 200)'}
               </h3>

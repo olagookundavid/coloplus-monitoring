@@ -9,14 +9,17 @@ import {
 } from '@heroicons/react/24/outline'
 
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 import {
   DashboardFilterBar,
   DashboardPageHeader,
   periodToDateRange,
+  periodToTrendRange,
   ReportCard,
 } from '../../components/dashboard'
 import { AlertBanner, DataTable, Input, RowActions, type Column } from '../../components/ui'
+import { exportPrintPath } from '../../constants'
 import {
   useAdminSites,
   useDownloadCommissioningBacklogMutation,
@@ -47,6 +50,7 @@ const EXPORT_DETAILS = [
 ]
 
 export function Reports() {
+  const navigate = useNavigate()
   const { region, period, setRegion, setPeriod } = useDashboardFilters()
   const sitesQuery = useAdminSites()
   const regionOptions = useMemo(
@@ -58,6 +62,7 @@ export function Reports() {
 
   const { date, from, to } = periodToDateRange(period)
   const range = { from: from ?? date ?? '', to: to ?? date ?? '', region: region || undefined }
+  const trendRange = periodToTrendRange(period)
 
   async function handleDownload(mutation: typeof dailySummariesMutation, label: string) {
     try {
@@ -196,12 +201,16 @@ export function Reports() {
           title="Daily summaries"
           description="One row per site/day: minutes, coverage, reported availability, provenance and review state."
           onDownload={() => handleDownload(dailySummariesMutation, 'Daily summaries')}
+          onPreview={() => navigate(exportPrintPath('daily_summaries', { region, period }))}
         />
         <ReportCard
           icon={ClipboardDocumentListIcon}
           title="Incident register"
           description="Published incidents in the period — category, severity, times and restoration status."
           onDownload={() => handleDownload(incidentRegisterMutation, 'Incident register')}
+          onPreview={() =>
+            navigate(exportPrintPath('incident_register', { from: trendRange.from, to: trendRange.to }))
+          }
         />
         <ReportCard
           icon={ChartBarIcon}
@@ -217,6 +226,7 @@ export function Reports() {
           }
           disabled={!month}
           onDownload={() => void handleDownloadMonthly()}
+          onPreview={() => navigate(exportPrintPath('monthly_performance', { month, region }))}
         />
         <ReportCard
           icon={CalendarDaysIcon}
@@ -235,12 +245,16 @@ export function Reports() {
           }
           disabled={!weekDate}
           onDownload={() => void handleDownloadWeekly()}
+          onPreview={() =>
+            navigate(exportPrintPath('weekly_exceptions', { weekStart: mondayOf(weekDate), region }))
+          }
         />
         <ReportCard
           icon={ClipboardDocumentCheckIcon}
           title="Commissioning backlog"
           description="Sites still awaiting acceptance today, longest waiting first."
           onDownload={() => void handleDownloadBacklog()}
+          onPreview={() => navigate(exportPrintPath('commissioning_backlog'))}
         />
       </div>
 

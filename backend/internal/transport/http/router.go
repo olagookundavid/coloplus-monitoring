@@ -286,6 +286,9 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.GET("/exports/monthly-performance.csv", h.exportMonthly)
 	authed.GET("/exports/weekly-exceptions.csv", h.exportWeekly)
 	authed.GET("/exports/commissioning-backlog.csv", h.exportBacklog)
+	authed.GET("/exports/monthly-performance/preview", h.previewMonthly)
+	authed.GET("/exports/weekly-exceptions/preview", h.previewWeekly)
+	authed.GET("/exports/operations-health/preview", h.previewOperationsHealth)
 
 	authed.GET("/audit", h.searchAudit)
 

@@ -27,6 +27,12 @@ type ExportService struct {
 	snapshots ports.ObjectStore
 	// runs keeps stored calculation runs; set with WithRuns.
 	runs ports.CalculationRunRepository
+	// registry, fuel and approvals are set with their With* methods, for the
+	// Operations health preview only (DECISIONS 097).
+	registry      ports.RegistryRepository
+	registryRules domain.RegistryRules
+	fuel          ports.FuelRepository
+	approvals     *ApprovalService
 	// sla is the availability target shown in the monthly pack; zero judges nothing.
 	sla domain.SLA
 	// adjust adds planned maintenance and the midnight carry-over to the figures.

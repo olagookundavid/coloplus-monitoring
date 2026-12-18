@@ -88,6 +88,8 @@ func newSeeder(ctx context.Context, cfg config.Config, log *slog.Logger, silent 
 	alertRepo := postgres.NewAlertRepository(db)
 	periodRepo := postgres.NewPeriodClosureRepository(db)
 	calcRunRepo := postgres.NewCalculationRunRepository(db)
+	registryRepo := postgres.NewRegistryRepository(db)
+	roleRepo := postgres.NewRoleRepository(db)
 
 	mailer, err := newMailer(cfg, log)
 	if err != nil {
@@ -103,6 +105,13 @@ func newSeeder(ctx context.Context, cfg config.Config, log *slog.Logger, silent 
 	exportService := services.NewExportService(siteRepo, reportRepo, disputeRepo, incidentRepo, txManager, audit, clock, loc).
 		WithRuns(calcRunRepo)
 
+	incidentsService := services.NewIncidentService(incidentRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL)
+	reportsService := services.NewReportService(reportRepo, siteRepo, txManager, audit, clock, loc).
+		WithRegistry(registryRepo, userRepo)
+	registryService := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidentsService, reportRepo, periodRepo, txManager, audit, clock, notifications, loc,
+		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).
+		WithFuel(fuelRepo, cfg.Fuel.LowHours).WithRoles(roleRepo).WithReportService(reportsService)
+
 	sd := &seeder{
 		log: log, clock: clock, loc: loc,
 		siteRepo: siteRepo, userRepo: userRepo, reportRepo: reportRepo,
@@ -111,8 +120,8 @@ func newSeeder(ctx context.Context, cfg config.Config, log *slog.Logger, silent 
 
 		users:       services.NewUserService(userRepo, siteRepo, hasher, txManager, audit, clock, nil, recoveryRepo, notifications),
 		sites:       services.NewSiteService(siteRepo, txManager, audit),
-		reports:     services.NewReportService(reportRepo, siteRepo, txManager, audit, clock, loc),
-		incidents:   services.NewIncidentService(incidentRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL),
+		reports:     reportsService,
+		incidents:   incidentsService,
 		corrections: services.NewCorrectionService(incidentCorrectionRepo, incidentRepo, txManager, audit, clock),
 		disputes:    services.NewDisputeService(disputeRepo, reportRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL),
 		tickets:     services.NewTicketService(ticketRepo, incidentRepo, siteRepo, userRepo, txManager, audit, clock, notifications, cfg.Mail.BaseURL),
@@ -122,9 +131,10 @@ func newSeeder(ctx context.Context, cfg config.Config, log *slog.Logger, silent 
 				NoticeHours: cfg.Figures.MaintenanceNoticeHours, MaxHours: cfg.Figures.MaintenanceMaxHours,
 				MonthlyCapHours: cfg.Figures.MaintenanceMonthlyCapHours,
 			}),
-		fuel:    services.NewFuelService(fuelRepo, siteRepo, reportRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL, cfg.Fuel.LowHours),
-		periods: services.NewPeriodService(periodRepo, exportService, txManager, audit, clock, loc, cfg.Periods.CloseGraceDays),
-		runs:    exportService,
+		fuel:     services.NewFuelService(fuelRepo, siteRepo, reportRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL, cfg.Fuel.LowHours),
+		periods:  services.NewPeriodService(periodRepo, exportService, txManager, audit, clock, loc, cfg.Periods.CloseGraceDays),
+		runs:     exportService,
+		registry: registryService,
 	}
 	return sd, pool.Close, nil
 }
@@ -156,6 +166,7 @@ type seeder struct {
 	fuel        *services.FuelService
 	periods     *services.PeriodService
 	runs        *services.ExportService
+	registry    *services.RegistryService
 }
 
 // allPermissions is every permission the domain defines. A console seed tool
@@ -197,6 +208,10 @@ func allPermissions() map[domain.Permission]struct{} {
 		domain.PermAcceptanceReview:   {},
 		domain.PermRegistryDetail:     {},
 		domain.PermRolesManage:        {},
+		domain.PermRegistryRead:       {},
+		domain.PermRegistryRecord:     {},
+		domain.PermRegistryApprove:    {},
+		domain.PermSitesConfigure:     {},
 	}
 }
 
@@ -287,10 +302,17 @@ func atLocalHour(date time.Time, hour int, loc *time.Location) time.Time {
 // rest of the (possibly capped) day. endCap is the day's end for a past day,
 // or "now" for today, since an observation can never end in the future.
 func dailyIntervals(date time.Time, loc *time.Location, primary, backup domain.PowerSource, endCap time.Time) []domain.PowerInterval {
+	return dailyIntervalsOutage(date, loc, primary, backup, endCap, 30)
+}
+
+// dailyIntervalsOutage is dailyIntervals with the morning outage's length
+// chosen by the caller, so one site's sample history can read healthier or
+// rougher than another's instead of the same fixed 30-minute dip everywhere.
+func dailyIntervalsOutage(date time.Time, loc *time.Location, primary, backup domain.PowerSource, endCap time.Time, outageMinutes int) []domain.PowerInterval {
 	y, m, d := date.Date()
 	dayStart := time.Date(y, m, d, 0, 0, 0, 0, loc)
 	outageStart := time.Date(y, m, d, 6, 0, 0, 0, loc)
-	outageEnd := time.Date(y, m, d, 6, 30, 0, 0, loc)
+	outageEnd := outageStart.Add(time.Duration(outageMinutes) * time.Minute)
 
 	capAt := func(t time.Time) time.Time {
 		if t.After(endCap) {
@@ -1023,12 +1045,22 @@ func (sd *seeder) run(ctx context.Context) error {
 	phcLat, phcLng := 4.7719, 7.0134
 	kanoLat, kanoLng := 12.0022, 8.5411
 	enuguLat, enuguLng := 6.4483, 7.5139
+	ibadanLat, ibadanLng := 7.3775, 3.9470
+	kadunaLat, kadunaLng := 10.4894, 7.4383
+	josLat, josLng := 9.9285, 8.8921
+	beninLat, beninLng := 6.4139, 5.6342
+	warriLat, warriLng := 5.5616, 5.7303
 	lekkiCommissioned := time.Date(2022, time.March, 14, 0, 0, 0, 0, time.UTC)
 	ikejaCommissioned := time.Date(2022, time.June, 2, 0, 0, 0, 0, time.UTC)
 	garkiCommissioned := time.Date(2022, time.September, 20, 0, 0, 0, 0, time.UTC)
 	phcCommissioned := time.Date(2023, time.January, 11, 0, 0, 0, 0, time.UTC)
 	kanoCommissioned := time.Date(2023, time.April, 30, 0, 0, 0, 0, time.UTC)
 	enuguCommissioned := time.Date(2023, time.July, 8, 0, 0, 0, 0, time.UTC)
+	ibadanCommissioned := time.Date(2023, time.September, 5, 0, 0, 0, 0, time.UTC)
+	kadunaCommissioned := time.Date(2023, time.November, 2, 0, 0, 0, 0, time.UTC)
+	josCommissioned := time.Date(2024, time.January, 18, 0, 0, 0, 0, time.UTC)
+	beninCommissioned := time.Date(2024, time.March, 22, 0, 0, 0, 0, time.UTC)
+	warriCommissioned := time.Date(2024, time.May, 9, 0, 0, 0, 0, time.UTC)
 	siteSpecs := []domain.Site{
 		{
 			CustomerSiteCode: "CUS-LEK-001", ColoplusCode: "CPL-LEK-001", Name: "Lekki Toll Gate Mast",
@@ -1084,6 +1116,50 @@ func (sd *seeder) run(ctx context.Context) error {
 			AccessContactName: "Chukwuemeka Nwosu", AccessContactPhone: "+234 808 678 9012", SupervisorName: "Tunde Supervisor",
 			CommissioningDate: &enuguCommissioned, Latitude: &enuguLat, Longitude: &enuguLng,
 		},
+		// Five more sites, walked straight to Active below (unlike the six
+		// above, whose acceptance stages stay as they are): real portfolio
+		// depth for the Uptime Registry's own views, which only ever show
+		// Active sites.
+		{
+			CustomerSiteCode: "CUS-IBD-007", ColoplusCode: "CPL-IBD-007", Name: "Ibadan Dugbe Hub",
+			Address: "Dugbe Market Road", Region: "South West", State: "Oyo", SiteType: "Hub",
+			PowerSources:   []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
+			ResponsibleTeam: "South West Field Team", GeneratorCapacity: "45 kVA diesel generator",
+			AccessContactName: "Kunle Adeyemi", AccessContactPhone: "+234 809 789 0123", SupervisorName: "Sam Supervisor",
+			CommissioningDate: &ibadanCommissioned, Latitude: &ibadanLat, Longitude: &ibadanLng,
+		},
+		{
+			CustomerSiteCode: "CUS-KAD-008", ColoplusCode: "CPL-KAD-008", Name: "Kaduna Barnawa Node",
+			Address: "Barnawa Low Cost", Region: "North West", State: "Kaduna", SiteType: "Node",
+			PowerSources:   []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
+			ResponsibleTeam: "North West Field Team", GeneratorCapacity: "35 kVA diesel generator",
+			AccessContactName: "Hauwa Bello", AccessContactPhone: "+234 810 890 1234", SupervisorName: "Tunde Supervisor",
+			CommissioningDate: &kadunaCommissioned, Latitude: &kadunaLat, Longitude: &kadunaLng,
+		},
+		{
+			CustomerSiteCode: "CUS-JOS-009", ColoplusCode: "CPL-JOS-009", Name: "Jos Terminus Mast",
+			Address: "Terminus Market Road", Region: "North Central", State: "Plateau", SiteType: "Mast",
+			PowerSources:   []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator, domain.SourceSolar},
+			ResponsibleTeam: "FCT Field Team", GeneratorCapacity: "40 kVA diesel generator",
+			AccessContactName: "Dalyop Pam", AccessContactPhone: "+234 811 901 2345", SupervisorName: "Sam Supervisor",
+			CommissioningDate: &josCommissioned, Latitude: &josLat, Longitude: &josLng,
+		},
+		{
+			CustomerSiteCode: "CUS-BEN-010", ColoplusCode: "CPL-BEN-010", Name: "Benin City Ugbowo Hub",
+			Address: "Ugbowo Lagos Road", Region: "South South", State: "Edo", SiteType: "Hub",
+			PowerSources:   []domain.PowerSource{domain.SourceGenerator, domain.SourceBattery},
+			ResponsibleTeam: "South South Field Team", GeneratorCapacity: "50 kVA diesel generator",
+			AccessContactName: "Osaretin Igbinedion", AccessContactPhone: "+234 812 012 3456", SupervisorName: "Tunde Supervisor",
+			CommissioningDate: &beninCommissioned, Latitude: &beninLat, Longitude: &beninLng,
+		},
+		{
+			CustomerSiteCode: "CUS-WAR-011", ColoplusCode: "CPL-WAR-011", Name: "Warri Effurun Node",
+			Address: "Effurun Roundabout", Region: "South South", State: "Delta", SiteType: "Node",
+			PowerSources:   []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
+			ResponsibleTeam: "South South Field Team", GeneratorCapacity: "35 kVA diesel generator",
+			AccessContactName: "Efe Oghenejobo", AccessContactPhone: "+234 813 123 4567", SupervisorName: "Sam Supervisor",
+			CommissioningDate: &warriCommissioned, Latitude: &warriLat, Longitude: &warriLng,
+		},
 	}
 	siteIDs := make([]string, len(siteSpecs))
 	for i, spec := range siteSpecs {
@@ -1094,6 +1170,7 @@ func (sd *seeder) run(ctx context.Context) error {
 		siteIDs[i] = site.ID
 	}
 	lekkiID, ikejaID, garkiID, phcID, kanoID, enuguID := siteIDs[0], siteIDs[1], siteIDs[2], siteIDs[3], siteIDs[4], siteIDs[5]
+	ibadanID, kadunaID, josID, beninID, warriID := siteIDs[6], siteIDs[7], siteIDs[8], siteIDs[9], siteIDs[10]
 
 	// Users: two per role. The first of each pair keeps the original email so
 	// a database seeded before this change still matches by email and is left
@@ -1213,6 +1290,158 @@ func (sd *seeder) run(ctx context.Context) error {
 		return fmt.Errorf("seeding superseded report: %w", err)
 	}
 
+	// calculation_runs.created_by and period_closures.closed_by/reopened_by
+	// are real foreign keys to users(id) -- declared once, here, and reused
+	// below and much further down for the calculation run and period closures.
+	adminActor := seedActor(admin.ID)
+	newSiteIDs := []string{ibadanID, kadunaID, josID, beninID, warriID}
+
+	// Five more sites go straight to Active, so the Uptime Registry's own
+	// portfolio views (which only ever show Active sites) have more than one
+	// site to compare -- the existing six keep their acceptance-stage variety
+	// exactly as it is, in the acceptance block further down.
+	coloplusAcceptance, customerAcceptance := coloplusAcceptanceActor(supervisor.ID), customerAcceptanceActor(customer.ID)
+	for _, id := range newSiteIDs {
+		if err := sd.ensureAcceptanceAccepted(ctx, coloplusAcceptance, customerAcceptance, id); err != nil {
+			return fmt.Errorf("seeding acceptance for new site %s: %w", id, err)
+		}
+	}
+
+	// Deeper daily-report history for five of the original six sites, which
+	// are never put on the registry: Monthly performance, Weekly exceptions
+	// and Daily summaries all read real approved days on record, and today,
+	// yesterday, the day before and the supersede day (above) are the only
+	// ones special-cased -- ensureReportDay's own existing-day check leaves
+	// them alone. Each site gets its own typical morning-outage length
+	// instead of the fixed 30 minutes, so availability and the SLA split
+	// actually differ site to site instead of near-identical rows. Enugu is
+	// left out: CreateDraft refuses any new report, past or present, once a
+	// site is suspended (reports.go), and Enugu is suspended further down --
+	// on a database that already carries an earlier full seed run, it is
+	// suspended before this code ever runs again, so including it here would
+	// make a rerun fail rather than stay idempotent.
+	type reportHistorySite struct {
+		id              string
+		primary, backup domain.PowerSource
+		outageMinutes   int
+	}
+	historySites := []reportHistorySite{
+		{lekkiID, domain.SourceGrid, domain.SourceGenerator, 20},
+		{ikejaID, domain.SourceGrid, domain.SourceSolar, 25},
+		{garkiID, domain.SourceGenerator, domain.SourceBattery, 45},
+		{phcID, domain.SourceGrid, domain.SourceGenerator, 70},
+		{kanoID, domain.SourceGrid, domain.SourceGenerator, 130},
+	}
+	const historyDaysBack = 90
+	for _, hs := range historySites {
+		for back := historyDaysBack; back >= 3; back-- {
+			d := addDays(today, -back)
+			intervals := dailyIntervalsOutage(d, sd.loc, hs.primary, hs.backup, localDayEnd(d, sd.loc), hs.outageMinutes)
+			if _, err := sd.ensureReportDay(ctx, reporterActor, supervisorActor, hs.id, d, intervals, domain.ReportApproved); err != nil {
+				return fmt.Errorf("seeding report history %s %s: %w", hs.id, d.Format("2006-01-02"), err)
+			}
+		}
+	}
+
+	// Registry history for the five new Active sites: a real past-outage
+	// record so Past Reports' cause-of-downtime donut, downtime bar chart and
+	// concentration donut all have real, varied data to show, then
+	// CloseRegistryDaysSince turns that whole window into approved daily
+	// reports too, so Monthly performance and Weekly exceptions see it as well.
+	const registryDaysBack = 75
+	registryStart := addDays(today, -registryDaysBack)
+	voltageRanges := map[string][2]float64{
+		ibadanID: {215, 230}, kadunaID: {210, 235}, josID: {212, 232}, beninID: {218, 238}, warriID: {208, 240},
+	}
+	// freshSite tracks which of the five just had their operations set for
+	// the first time this run. Past outages are only ever recorded for a
+	// fresh site: RecordPastOutage checks the month isn't closed before it
+	// checks ClientKey (registry_past.go), so once the seeded period closure
+	// below closes a month some of these outages fall in, a plain rerun
+	// would recheck that same month and fail even though the outage (and its
+	// incident) is already on record from the first run.
+	freshSite := map[string]bool{}
+	for _, id := range newSiteIDs {
+		ops, err := sd.registry.Operations(ctx, adminActor, id)
+		if err != nil {
+			return fmt.Errorf("reading operations for new site %s: %w", id, err)
+		}
+		if ops.RegistryStartedOn != nil {
+			sd.log.Info("site operations already seeded", "site_id", id)
+			continue
+		}
+		freshSite[id] = true
+		min, max := voltageRanges[id][0], voltageRanges[id][1]
+		if _, err := sd.registry.SaveOperations(ctx, adminActor, id, services.OperationsView{
+			RegistryStartedOn: &registryStart, VoltageMin: &min, VoltageMax: &max,
+		}); err != nil {
+			return fmt.Errorf("seeding operations for new site %s: %w", id, err)
+		}
+	}
+
+	type pastOutageSpec struct {
+		siteCode                        string
+		siteID                          string
+		daysBack, hour, durationMinutes int
+		reasonCode                      string
+	}
+	pastOutages := []pastOutageSpec{
+		// Ibadan -- light.
+		{"ibd", ibadanID, 65, 8, 20, "grid_outage"},
+		{"ibd", ibadanID, 30, 14, 35, "rect_tripped"},
+		// Kaduna -- light to moderate.
+		{"kad", kadunaID, 70, 7, 30, "grid_gen_no_switch"},
+		{"kad", kadunaID, 45, 11, 45, "gen_fuel_blockage"},
+		{"kad", kadunaID, 20, 16, 60, "cable_fault"},
+		// Jos -- moderate.
+		{"jos", josID, 68, 9, 60, "gen_overheating"},
+		{"jos", josID, 38, 13, 90, "grid_outage"},
+		{"jos", josID, 12, 10, 45, "gen_alternator"},
+		// Benin City -- moderate to heavy.
+		{"ben", beninID, 72, 6, 60, "gen_no_start"},
+		{"ben", beninID, 50, 12, 120, "grid_gen_no_start"},
+		{"ben", beninID, 25, 15, 90, "rect_module"},
+		{"ben", beninID, 8, 19, 150, "theft_vandalism"},
+		// Warri -- heaviest of the five, plus the one open outage below.
+		{"war", warriID, 70, 5, 90, "gen_out_of_fuel"},
+		{"war", warriID, 55, 10, 150, "access_denied"},
+		{"war", warriID, 33, 14, 180, "gen_oil_coolant"},
+		{"war", warriID, 15, 17, 60, "grid_outage"},
+	}
+	for i, spec := range pastOutages {
+		if !freshSite[spec.siteID] {
+			continue
+		}
+		from := atLocalHour(addDays(today, -spec.daysBack), spec.hour, sd.loc)
+		to := from.Add(time.Duration(spec.durationMinutes) * time.Minute)
+		if _, err := sd.registry.RecordPastOutage(ctx, adminActor, spec.siteID, services.PastOutageInput{
+			From: from, To: to, ReasonCode: spec.reasonCode,
+			ClientKey: fmt.Sprintf("seed-outage-%s-%d", spec.siteCode, i),
+		}); err != nil {
+			return fmt.Errorf("seeding past outage %s #%d: %w", spec.siteCode, i, err)
+		}
+	}
+
+	// Warri's most recent outage is left open, so "still open" reads true
+	// somewhere in the portfolio.
+	if freshSite[warriID] {
+		if _, err := sd.registry.Record(ctx, adminActor, warriID, services.RecordInput{
+			Track: domain.TrackStatus, Value: domain.StatusDown, ReasonCode: "gen_engine_damage",
+			ClientKey: "seed-open-outage-warri",
+		}); err != nil {
+			return fmt.Errorf("seeding Warri's open outage: %w", err)
+		}
+	}
+
+	for _, id := range newSiteIDs {
+		if _, err := sd.registry.BackfillVoltage(ctx, id); err != nil {
+			return fmt.Errorf("backfilling voltage for new site %s: %w", id, err)
+		}
+	}
+	if _, err := sd.reports.CloseRegistryDaysSince(ctx, adminActor, registryStart); err != nil {
+		return fmt.Errorf("closing registry days for the new sites: %w", err)
+	}
+
 	// Incidents: one per reachable status, across the six sites.
 	incidentSpecs := []incidentSpec{
 		{
@@ -1255,6 +1484,77 @@ func (sd *seeder) run(ctx context.Context) error {
 			siteID: lekkiID, title: "Electrical fault at the Lekki Toll Gate Mast feeder panel", category: domain.CategoryElectricalFault,
 			severity: domain.SeverityCritical, impact: domain.ImpactOutage, startedAt: now.Add(-48 * time.Hour),
 			target: domain.IncidentClosed, publish: true, ownerID: supervisor2.ID,
+			reporter: reporterActor, reporter2: reporter2Actor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
+		},
+		// A wider spread over the last couple of months, across both the
+		// original six sites and the five new ones, so the Incident register
+		// preview's by-category bar chart has real variety instead of seven
+		// incidents clustered in the last two days -- including the one
+		// IncidentCategory no downtime reason or spec above reaches.
+		{
+			siteID: ibadanID, title: "Grid tripped at Ibadan Dugbe Hub", category: domain.CategoryGridLoss,
+			severity: domain.SeverityMinor, impact: domain.ImpactNoOutage, startedAt: now.Add(-5 * 24 * time.Hour),
+			target: domain.IncidentClosed, publish: true, ownerID: supervisor.ID,
+			reporter: reporterActor, reporter2: reporter2Actor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
+		},
+		{
+			siteID: kadunaID, title: "Generator fuel line blocked at Kaduna Barnawa Node", category: domain.CategoryGeneratorFailure,
+			severity: domain.SeverityMajor, impact: domain.ImpactOutage, startedAt: now.Add(-10 * 24 * time.Hour),
+			target: domain.IncidentRestored, ownerID: supervisor2.ID,
+			reporter: reporter2Actor, reporter2: reporterActor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
+		},
+		{
+			siteID: josID, title: "Alternator fault at Jos Terminus Mast", category: domain.CategoryGeneratorFailure,
+			severity: domain.SeverityMinor, impact: domain.ImpactNoOutage, startedAt: now.Add(-15 * 24 * time.Hour),
+			target: domain.IncidentInProgress, ownerID: supervisor.ID,
+			reporter: reporterActor, reporter2: reporter2Actor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
+		},
+		{
+			siteID: beninID, title: "Site fence breached at Benin City Ugbowo Hub", category: domain.CategoryAccessRestriction,
+			severity: domain.SeverityMajor, impact: domain.ImpactOutage, startedAt: now.Add(-20 * 24 * time.Hour),
+			target: domain.IncidentClosed, publish: true, ownerID: supervisor2.ID,
+			reporter: reporter2Actor, reporter2: reporterActor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
+		},
+		{
+			siteID: warriID, title: "Generator out of fuel at Warri Effurun Node", category: domain.CategoryLowFuel,
+			severity: domain.SeverityMinor, impact: domain.ImpactNoOutage, startedAt: now.Add(-25 * 24 * time.Hour),
+			target: domain.IncidentClosed, publish: true, ownerID: supervisor.ID,
+			reporter: reporterActor, reporter2: reporter2Actor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
+		},
+		{
+			siteID: lekkiID, title: "Building supply failed at the Lekki Toll Gate Mast annex", category: domain.CategoryBuildingSupplyLoss,
+			severity: domain.SeverityMinor, impact: domain.ImpactNoOutage, startedAt: now.Add(-35 * 24 * time.Hour),
+			target: domain.IncidentAcknowledged, ownerID: supervisor2.ID,
+			reporter: reporter2Actor, reporter2: reporterActor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
+		},
+		{
+			siteID: garkiID, title: "Rectifier tripped at Abuja Garki Node", category: domain.CategoryRectifierFault,
+			severity: domain.SeverityMinor, impact: domain.ImpactNoOutage, startedAt: now.Add(-40 * 24 * time.Hour),
+			target: domain.IncidentAssigned, ownerID: supervisor.ID,
+			reporter: reporterActor, reporter2: reporter2Actor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
+		},
+		{
+			siteID: enuguID, title: "Battery bank fault in the Enugu Independence Layout Hub store room", category: domain.CategoryBatteryFailure,
+			severity: domain.SeverityMinor, impact: domain.ImpactNoOutage, startedAt: now.Add(-45 * 24 * time.Hour),
+			target: domain.IncidentReported, ownerID: supervisor2.ID,
+			reporter: reporter2Actor, reporter2: reporterActor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
+		},
+		{
+			siteID: phcID, title: "Cable fault at Port Harcourt Trans-Amadi Site", category: domain.CategoryElectricalFault,
+			severity: domain.SeverityMajor, impact: domain.ImpactOutage, startedAt: now.Add(-50 * 24 * time.Hour),
+			target: domain.IncidentClosed, publish: true, ownerID: supervisor.ID,
+			reporter: reporterActor, reporter2: reporter2Actor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
+		},
+		{
+			siteID: kanoID, title: "Theft reported at Kano Sabon Gari Node", category: domain.CategoryOther,
+			severity: domain.SeverityMinor, impact: domain.ImpactNoOutage, startedAt: now.Add(-60 * 24 * time.Hour),
+			target: domain.IncidentClosed, ownerID: supervisor2.ID,
+			reporter: reporter2Actor, reporter2: reporterActor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
+		},
+		{
+			siteID: ibadanID, title: "Access denied at the Ibadan Dugbe Hub gate", category: domain.CategoryAccessRestriction,
+			severity: domain.SeverityMinor, impact: domain.ImpactNoOutage, startedAt: now.Add(-70 * 24 * time.Hour),
+			target: domain.IncidentInProgress, ownerID: supervisor.ID,
 			reporter: reporterActor, reporter2: reporter2Actor, supervisor: supervisorActor, supervisor2: supervisor2Actor,
 		},
 	}
@@ -1327,7 +1627,8 @@ func (sd *seeder) run(ctx context.Context) error {
 
 	// Acceptance: the full spread across six sites -- accepted (activates the
 	// site), requested, built, ready for inspection, rejected and on hold.
-	coloplusAcceptance, customerAcceptance := coloplusAcceptanceActor(supervisor.ID), customerAcceptanceActor(customer.ID)
+	// coloplusAcceptance and customerAcceptance were already declared above,
+	// where the five new sites walk the same path straight to accepted.
 	if err := sd.ensureAcceptanceAccepted(ctx, coloplusAcceptance, customerAcceptance, lekkiID); err != nil {
 		return fmt.Errorf("seeding Lekki acceptance: %w", err)
 	}
@@ -1419,8 +1720,7 @@ func (sd *seeder) run(ctx context.Context) error {
 	// calculation_runs.created_by and period_closures.closed_by/reopened_by
 	// are real foreign keys to users(id) -- the synthetic "system-seed"
 	// bootstrap actor works for audit_log (a plain text column) but not here,
-	// so these two use a real seeded admin instead.
-	adminActor := seedActor(admin.ID)
+	// so these two use adminActor (declared above), a real seeded admin.
 	if _, err := sd.ensureCalculationRun(ctx, adminActor, reportingDate(now, sd.loc), "Seeded sample run"); err != nil {
 		return fmt.Errorf("seeding calculation run: %w", err)
 	}

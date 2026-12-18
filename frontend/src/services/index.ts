@@ -57,6 +57,12 @@ export type {
   CommissioningBacklogParams,
 } from './exports'
 export {
+  fetchMonthlyPerformancePreview,
+  fetchWeeklyExceptionsPreview,
+  fetchOperationsHealthPreview,
+} from './exportPreviews'
+export type { OperationsHealthParams } from './exportPreviews'
+export {
   fetchUsers,
   createUser,
   updateUserSites,

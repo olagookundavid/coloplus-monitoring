@@ -219,7 +219,8 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	dashboard.WithRegistry(registryRepo)
 	disputes.WithRegistry(registryRepo)
 	tickets.WithRegistry(registryRepo, loc)
-	exportService := services.NewExportService(siteRepo, reportRepo, disputeRepo, incidentRepo, txManager, audit, clock, loc).WithAcceptances(acceptanceRepo).WithSnapshots(postgres.NewIssuedExportRepository(db), objectStore).WithRuns(postgres.NewCalculationRunRepository(db)).WithSLA(sla).WithAdjustments(adjustments)
+	approvals := services.NewApprovalService(reportRepo, incidentRepo, maintenanceRepo, registryRepo, siteRepo)
+	exportService := services.NewExportService(siteRepo, reportRepo, disputeRepo, incidentRepo, txManager, audit, clock, loc).WithAcceptances(acceptanceRepo).WithSnapshots(postgres.NewIssuedExportRepository(db), objectStore).WithRuns(postgres.NewCalculationRunRepository(db)).WithSLA(sla).WithAdjustments(adjustments).WithRegistry(registryRepo, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).WithFuel(fuelRepo).WithApprovals(approvals)
 	periods := services.NewPeriodService(periodRepo, exportService, txManager, audit, clock, loc, cfg.Periods.CloseGraceDays)
 	anomalies := services.NewAnomalyService(siteRepo, reportRepo, incidentRepo, userRepo, notifications, clock, loc, cfg.Mail.BaseURL)
 	reportService := services.NewReportService(reportRepo, siteRepo, txManager, audit, clock, loc).WithPeriods(periodRepo).WithAdjustments(adjustments).WithRegistry(registryRepo, userRepo)
@@ -377,7 +378,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Reports:       reportService,
 		Incidents:     incidents,
 		Registry:      registryService,
-		Approvals:     services.NewApprovalService(reportRepo, incidentRepo, maintenanceRepo, registryRepo, siteRepo),
+		Approvals:     approvals,
 		Roles:         services.NewRoleService(roleRepo, txManager, audit),
 		Corrections:   corrections,
 		Disputes:      disputes,

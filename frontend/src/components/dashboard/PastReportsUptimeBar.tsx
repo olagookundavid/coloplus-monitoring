@@ -73,7 +73,6 @@ export function PastReportsUptimeBar({ points }: PastReportsUptimeBarProps) {
         <span>{formatDayHeading(first.date)}</span>
         <span>{formatDayHeading(last.date)}</span>
       </div>
-      <p className="text-sm text-text-muted">{summary}</p>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted" aria-label="Key">
         {(
           [

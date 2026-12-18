@@ -766,6 +766,10 @@ type RegistryRepository interface {
 	// on, plus, for each site and track, the last one before since, so a value
 	// carries into the window.
 	ActiveEvents(ctx context.Context, siteIDs []string, since time.Time) ([]domain.RegistryEvent, error)
+	// AllEvents returns every entry of several sites, in any state, that
+	// happened in [from, to) -- for reporting across a portfolio that needs
+	// late, voided or rejected entries too, not only the ones that count.
+	AllEvents(ctx context.Context, siteIDs []string, from, to time.Time) ([]domain.RegistryEvent, error)
 	// OutageStats counts the outage incidents that touch the filter's period and
 	// scope (the same set Outages lists) and the whole duration of those restored
 	// inside it. Status, limit and offset are ignored.

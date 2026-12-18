@@ -34,6 +34,9 @@ const CustomerPerformance = lazyNamed(
   'CustomerPerformance'
 )
 const Requests = lazyNamed(() => import('./pages/customer/Requests'), 'Requests')
+// The Exports tab's PDF preview, for both portals, is its own route with no
+// portal layout at all -- see ROUTES.EXPORT_PRINT_PATTERN below.
+const ExportPrintView = lazyNamed(() => import('./pages/exports/ExportPrintView'), 'ExportPrintView')
 
 const OpsLayout = lazyNamed(() => import('./pages/ops/OpsLayout'), 'OpsLayout')
 const OpsUsers = lazyNamed(() => import('./pages/ops/Users'), 'Users')
@@ -385,6 +388,24 @@ export function App() {
         >
           <Route path={ROUTES.OPS_ISSUED_EXPORTS} element={<StaffPerformance />} />
         </Route>
+
+        {/* The Exports tab's "Preview & download PDF", for both portals
+            (DECISIONS 096): its own page, outside CustomerLayout/OpsLayout,
+            so it carries no sidebar, topbar or hub tab bar to leak into a
+            print. exports.create is the staff Exports tab's own permission;
+            published.read lets the customer Reports tab's cards reach it too. */}
+        <Route
+          path={ROUTES.EXPORT_PRINT_PATTERN}
+          element={
+            <RequireAuth>
+              <RequireRole permission={['exports.create', 'published.read']}>
+                <Suspense fallback={<MainLoader />}>
+                  <ExportPrintView />
+                </Suspense>
+              </RequireRole>
+            </RequireAuth>
+          }
+        />
 
         <Route path="*" element={<NotFound />} />
       </Routes>

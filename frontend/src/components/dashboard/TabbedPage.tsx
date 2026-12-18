@@ -94,10 +94,12 @@ export function TabbedPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <DashboardPageHeader eyebrow={eyebrow} title={title} subtitle={subtitle} />
+      <div className="print:hidden">
+        <DashboardPageHeader eyebrow={eyebrow} title={title} subtitle={subtitle} />
+      </div>
 
       {allowed.length > 1 && (
-        <div className="min-w-0 -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <div className="min-w-0 -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 print:hidden">
           <Tabs
             aria-label={ariaLabel}
             value={active.value}

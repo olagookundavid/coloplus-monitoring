@@ -2090,6 +2090,101 @@
                 }
             }
         },
+        "/api/v1/exports/monthly-performance/preview": {
+            "get": {
+                "description": "The same monthly performance pack as the CSV export, as JSON, for the Exports tab's on-screen PDF preview. Not entered in the issued-exports register and not audited (DECISIONS 095): the preview feeds a dashboard, not the export itself. Needs export access.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "exports"
+                ],
+                "summary": "Monthly performance pack (JSON preview)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Month, 2026-12",
+                        "name": "month",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only sites in this region",
+                        "name": "region",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.PerformancePreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/exports/operations-health/preview": {
+            "get": {
+                "description": "Late and backdated registry entries, voids, silent gaps and power mode mix; the approvals queue's open volume and ageing, with decided counts where the caller also holds audit.read; and fuel delivery frequency. Staff only (DECISIONS 097): refused to the customer role even though it needs nothing else published.read gates. No CSV export backs this preview.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "exports"
+                ],
+                "summary": "Operations health pack (JSON preview)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "First day, 2026-12-01",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last day, 2026-12-07",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only sites in this region",
+                        "name": "region",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.OperationsHealthPreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/exports/weekly-exceptions.csv": {
             "get": {
                 "description": "For the week starting on the given Monday (the current week runs to today), only the sites with something to look at: an outage, a day with no report, a late report, a correction, or an open or overdue incident or dispute. A site with nothing to report is left out and counted in sites_in_view, so a short list is not mistaken for a short portfolio. The open counts are as of when the report is made. Needs export access and is audited.",
@@ -2120,6 +2215,47 @@
                         "description": "OK",
                         "schema": {
                             "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/exports/weekly-exceptions/preview": {
+            "get": {
+                "description": "The same weekly exception report as the CSV export, as JSON, for the Exports tab's on-screen PDF preview. Not entered in the issued-exports register and not audited (DECISIONS 095): the preview feeds a dashboard, not the export itself. Needs export access.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "exports"
+                ],
+                "summary": "Weekly exception report (JSON preview)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The Monday, 2026-12-07",
+                        "name": "week_start",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only sites in this region",
+                        "name": "region",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ExceptionPreviewResponse"
                         }
                     },
                     "400": {
@@ -6401,6 +6537,76 @@
                 }
             }
         },
+        "dto.ExceptionPreviewResponse": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string"
+                },
+                "generated_at": {
+                    "type": "string"
+                },
+                "region": {
+                    "type": "string"
+                },
+                "sites": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.ExceptionPreviewSiteDTO"
+                    }
+                },
+                "sites_in_view": {
+                    "type": "integer"
+                },
+                "timezone": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                },
+                "week_start": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.ExceptionPreviewSiteDTO": {
+            "type": "object",
+            "properties": {
+                "days_without_report": {
+                    "type": "integer"
+                },
+                "open_disputes": {
+                    "type": "integer"
+                },
+                "open_incidents": {
+                    "type": "integer"
+                },
+                "outage_minutes": {
+                    "type": "integer"
+                },
+                "overdue_incidents": {
+                    "type": "integer"
+                },
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "region": {
+                    "type": "string"
+                },
+                "short_outages": {
+                    "type": "integer"
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "site_name": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.ForgotPasswordRequest": {
             "type": "object",
             "properties": {
@@ -7448,6 +7654,133 @@
                 }
             }
         },
+        "dto.OperationsHealthPreviewResponse": {
+            "type": "object",
+            "properties": {
+                "approvals": {
+                    "$ref": "#/definitions/dto.OpsHealthApprovalsDTO"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "fuel": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.OpsHealthFuelSiteDTO"
+                    }
+                },
+                "generated_at": {
+                    "type": "string"
+                },
+                "region": {
+                    "type": "string"
+                },
+                "sites": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.OpsHealthSiteDTO"
+                    }
+                },
+                "to": {
+                    "type": "string"
+                },
+                "voids_by_user": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.OpsHealthActorCountDTO"
+                    }
+                }
+            }
+        },
+        "dto.OpsHealthActorCountDTO": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "user_id": {
+                    "type": "string"
+                },
+                "user_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.OpsHealthApprovalsDTO": {
+            "type": "object",
+            "properties": {
+                "has_decision_counts": {
+                    "type": "boolean"
+                },
+                "maintenance_approved": {
+                    "type": "integer"
+                },
+                "maintenance_rejected": {
+                    "type": "integer"
+                },
+                "oldest_open_hours": {
+                    "type": "number"
+                },
+                "open_count": {
+                    "type": "integer"
+                },
+                "registry_approved": {
+                    "type": "integer"
+                },
+                "registry_rejected": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.OpsHealthFuelSiteDTO": {
+            "type": "object",
+            "properties": {
+                "deliveries": {
+                    "type": "integer"
+                },
+                "mean_days_between": {
+                    "type": "number"
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "site_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.OpsHealthSiteDTO": {
+            "type": "object",
+            "properties": {
+                "late_entries": {
+                    "type": "integer"
+                },
+                "power_mode_minutes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "region": {
+                    "type": "string"
+                },
+                "silent_gap_hours": {
+                    "type": "number"
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "site_name": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "voids": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.OutageItemDTO": {
             "type": "object",
             "properties": {
@@ -7662,6 +7995,87 @@
                 },
                 "up": {
                     "$ref": "#/definitions/dto.RegistryEventDTO"
+                }
+            }
+        },
+        "dto.PerformancePreviewResponse": {
+            "type": "object",
+            "properties": {
+                "average_availability_percent": {
+                    "type": "number"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "generated_at": {
+                    "type": "string"
+                },
+                "incidents_started": {
+                    "type": "integer"
+                },
+                "month": {
+                    "type": "string"
+                },
+                "region": {
+                    "type": "string"
+                },
+                "sites": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PerformancePreviewSiteDTO"
+                    }
+                },
+                "sites_assessed": {
+                    "type": "integer"
+                },
+                "sites_below_target": {
+                    "type": "integer"
+                },
+                "timezone": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.PerformancePreviewSiteDTO": {
+            "type": "object",
+            "properties": {
+                "availability_percent": {
+                    "type": "number"
+                },
+                "below_target": {
+                    "type": "boolean"
+                },
+                "generator_hours": {
+                    "type": "number"
+                },
+                "incidents_started": {
+                    "type": "integer"
+                },
+                "power_mode_minutes": {
+                    "description": "PowerModeMinutes is how long each power mode ran in the month (grid,\ngenerator, battery), read from the registry; omitted when the site has\nno registry history in the month.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "region": {
+                    "type": "string"
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "site_name": {
+                    "type": "string"
+                },
+                "sla_status": {
+                    "type": "string",
+                    "example": "met"
+                },
+                "sla_target_percent": {
+                    "type": "number"
                 }
             }
         },

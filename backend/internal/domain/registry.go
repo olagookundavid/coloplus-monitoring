@@ -441,6 +441,35 @@ func GeneratorMinutes(events []RegistryEvent, from, to time.Time) float64 {
 	return total.Minutes()
 }
 
+// LongestGapHours is the longest stretch inside [from, to) with no status
+// entry at all -- not even one later voided or rejected still shows a human
+// was looking (silent-gap detection: time with no entry counts as up, 085,
+// so a long quiet stretch could just as well hide an unrecorded outage). to
+// counts as the end of the last gap when nothing was ever entered after the
+// window's last entry.
+func LongestGapHours(events []RegistryEvent, from, to time.Time) float64 {
+	list := forTrack(events, TrackStatus)
+	longest := 0 * time.Second
+	last := from
+	for _, e := range list {
+		if e.OccurredAt.Before(from) {
+			last = from
+			continue
+		}
+		if e.OccurredAt.After(to) {
+			break
+		}
+		if gap := e.OccurredAt.Sub(last); gap > longest {
+			longest = gap
+		}
+		last = e.OccurredAt
+	}
+	if gap := to.Sub(last); gap > longest {
+		longest = gap
+	}
+	return longest.Hours()
+}
+
 // ConflictWith says why a new entry cannot be added to the record as it stands,
 // or "" when it can. An entry must change the track, and must not make the next
 // entry pointless.

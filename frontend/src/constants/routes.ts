@@ -63,6 +63,10 @@ export const ROUTES = {
   OPS_SUPERVISOR_TICKETS: '/ticket-management',
   // Disputes and tickets as one section for the staff who work them.
   OPS_CUSTOMER_REQUESTS: '/customer-requests',
+  // The Exports tab's "Preview & download PDF" opens this on its own, outside
+  // every portal layout: no sidebar, topbar or hub tab bar, so printing it
+  // never leaks the dashboard chrome. Shared by both portals, like /registry.
+  EXPORT_PRINT_PATTERN: '/exports/print/:kind',
 } as const
 
 export function siteDetailPath(id: string): string {
@@ -83,4 +87,21 @@ export function calculationRunDetailPath(id: string): string {
 
 export function registrySitePath(siteId: string): string {
   return `/registry/${siteId}`
+}
+
+/** `/exports/print/:kind`, plus whichever of these params the kind needs
+    (region/period for daily summaries, from/to for the incident register,
+    month/region for monthly performance, weekStart/region for weekly
+    exceptions, none for the commissioning backlog) -- blank or absent values
+    are left out of the query string rather than sent as "". */
+export function exportPrintPath(
+  kind: string,
+  params: Record<string, string | undefined> = {}
+): string {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value) query.set(key, value)
+  }
+  const qs = query.toString()
+  return `/exports/print/${kind}${qs ? `?${qs}` : ''}`
 }

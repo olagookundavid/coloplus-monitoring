@@ -154,6 +154,18 @@ export type {
   CreateCalculationRunInput,
 } from './calculationRun'
 export type { IssuedExport, IssuedExportListResult, IssuedExportDownload } from './issuedExport'
+export type {
+  ExportPreviewKind,
+  MonthlyPerformancePreview,
+  MonthlyPerformancePreviewSite,
+  WeeklyExceptionsPreview,
+  WeeklyExceptionsPreviewSite,
+  OpsHealthSite,
+  OpsHealthActorCount,
+  OpsHealthApprovals,
+  OpsHealthFuelSite,
+  OperationsHealthPreview,
+} from './exportPreview'
 export { ALERT_KIND_LABELS, ALERT_KIND_TITLES, ALERT_KINDS, ALERT_MODE_LABELS } from './registry'
 export type {
   RegistryStatus,

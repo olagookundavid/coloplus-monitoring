@@ -1,5 +1,10 @@
 package domain
 
+import (
+	"sort"
+	"time"
+)
+
 // A site's power mode is what is running it right now (DECISIONS 089). It is
 // not stored: the registry keeps two tracks, the generator and the grid, and the
 // mode is read from them. Changing the mode writes the track entries that
@@ -65,4 +70,55 @@ func (s Site) DerivePowerMode(generator, grid string) (PowerMode, bool) {
 		return PowerModeByCode(SourceBattery)
 	}
 	return PowerMode{}, false
+}
+
+// PowerModeMinutes adds up, in whole minutes, how long each power mode ran
+// inside [from, to), read from the generator and grid tracks together, the
+// same way a live mode is (DerivePowerMode): a mode is never stored on its
+// own, so the time share has to be worked out from the two tracks' spans. A
+// stretch the registry cannot read as any mode (both off, no battery) is left
+// out of the result, never guessed.
+func PowerModeMinutes(events []RegistryEvent, site Site, from, to time.Time) map[PowerSource]int {
+	out := map[PowerSource]int{}
+	if !to.After(from) {
+		return out
+	}
+	gen := RegistrySpans(events, TrackGenerator, from, to)
+	grid := RegistrySpans(events, TrackGrid, from, to)
+
+	// Every point either track changes, plus the window's own ends, cuts the
+	// window into stretches where both tracks hold one value throughout.
+	seen := map[int64]struct{}{from.Unix(): {}, to.Unix(): {}}
+	addCuts := func(spans []RegistrySpan) {
+		for _, s := range spans {
+			seen[s.From.Unix()] = struct{}{}
+			seen[s.To.Unix()] = struct{}{}
+		}
+	}
+	addCuts(gen)
+	addCuts(grid)
+	points := make([]time.Time, 0, len(seen))
+	for u := range seen {
+		points = append(points, time.Unix(u, 0).UTC())
+	}
+	sort.Slice(points, func(i, j int) bool { return points[i].Before(points[j]) })
+
+	valueAt := func(spans []RegistrySpan, t time.Time) string {
+		for _, s := range spans {
+			if !t.Before(s.From) && t.Before(s.To) {
+				return s.Value
+			}
+		}
+		return ""
+	}
+	for i := 0; i+1 < len(points); i++ {
+		start, end := points[i], points[i+1]
+		if !end.After(start) {
+			continue
+		}
+		if mode, ok := site.DerivePowerMode(valueAt(gen, start), valueAt(grid, start)); ok {
+			out[mode.Code] += int(end.Sub(start) / time.Minute)
+		}
+	}
+	return out
 }

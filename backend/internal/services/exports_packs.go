@@ -20,6 +20,29 @@ func (s *ExportService) WithAcceptances(a ports.AcceptanceRepository) *ExportSer
 	return s
 }
 
+// WithRegistry lets the Operations health preview read registry entries and
+// judge them against the same backdating window the registry itself enforces
+// (DECISIONS 097).
+func (s *ExportService) WithRegistry(r ports.RegistryRepository, rules domain.RegistryRules) *ExportService {
+	s.registry, s.registryRules = r, rules
+	return s
+}
+
+// WithFuel lets the Operations health preview read fuel entries across a
+// portfolio (DECISIONS 097).
+func (s *ExportService) WithFuel(f ports.FuelRepository) *ExportService {
+	s.fuel = f
+	return s
+}
+
+// WithApprovals lets the Operations health preview reuse the same approvals
+// inbox the Approvals screen shows, for the open queue's volume and ageing
+// (DECISIONS 097).
+func (s *ExportService) WithApprovals(a *ApprovalService) *ExportService {
+	s.approvals = a
+	return s
+}
+
 // PerformanceRow is one site's month: the pooled figures and the facts the
 // figures rest on.
 type PerformanceRow struct {
@@ -33,6 +56,10 @@ type PerformanceRow struct {
 	Fingerprint string
 	// SLA judges the month's figure against the target; nil when none is set.
 	SLA *domain.SLAResult
+	// PowerModeMinutes is how long each power mode ran in the month, read from
+	// the registry (domain.PowerModeMinutes); nil when the site is not on the
+	// registry or the registry is not wired in.
+	PowerModeMinutes map[domain.PowerSource]int
 }
 
 // PerformancePack is the monthly performance pack: one row per site.
@@ -62,6 +89,15 @@ func (s *ExportService) MonthlyPerformance(ctx context.Context, actor domain.Act
 		return PerformancePack{}, err
 	}
 	return out, nil
+}
+
+// PreviewMonthlyPerformance works the same pack as MonthlyPerformance, for an
+// on-screen PDF preview rather than an export: it is not entered in the
+// issued-exports register and not audited (Deviation from 058, DECISIONS 095
+// -- the preview feeds a dashboard, not the export itself; only the CSV
+// endpoint is the export).
+func (s *ExportService) PreviewMonthlyPerformance(ctx context.Context, actor domain.Actor, month time.Time, region string) (PerformancePack, error) {
+	return s.performance(ctx, actor, month, region)
 }
 
 // performance works the month out without recording anything; the export and
@@ -108,6 +144,22 @@ func (s *ExportService) performance(ctx context.Context, actor domain.Actor, mon
 	if err != nil {
 		return PerformancePack{}, err
 	}
+	powerModes := map[string]map[domain.PowerSource]int{}
+	if s.registry != nil {
+		events, err := s.registry.AllEvents(ctx, ids, from, to.AddDate(0, 0, 1))
+		if err != nil {
+			return PerformancePack{}, err
+		}
+		bySiteEvents := map[string][]domain.RegistryEvent{}
+		for _, e := range events {
+			bySiteEvents[e.SiteID] = append(bySiteEvents[e.SiteID], e)
+		}
+		for _, site := range sites {
+			if minutes := domain.PowerModeMinutes(bySiteEvents[site.ID], site, from, to.AddDate(0, 0, 1)); len(minutes) > 0 {
+				powerModes[site.ID] = minutes
+			}
+		}
+	}
 
 	out := PerformancePack{
 		From: from, To: to, Timezone: s.loc.String(), GeneratedAt: s.clock.Now(),
@@ -136,6 +188,7 @@ func (s *ExportService) performance(ctx context.Context, actor domain.Actor, mon
 		sum := sha256.Sum256([]byte(strings.Join(ids, ",")))
 		row.Fingerprint = hex.EncodeToString(sum[:])
 		row.SLA = s.sla.Assess(pooled)
+		row.PowerModeMinutes = powerModes[site.ID]
 		out.Rows = append(out.Rows, row)
 	}
 	return out, nil
@@ -174,9 +227,19 @@ type ExceptionRow struct {
 	OpenIncidents    int
 	OverdueIncidents int
 	OpenDisputes     int
+	// ShortOutages counts outages under shortOutageMinutes in the week: a
+	// flapping site shows up here even when its total downtime is small.
+	ShortOutages int
 	// Reasons names why the site is listed.
 	Reasons []string
 }
+
+// shortOutageMinutes and repeatShortOutages set what counts as flapping: short
+// outages below this length, more than this many in the week.
+const (
+	shortOutageMinutes = 15
+	repeatShortOutages = 3
+)
 
 type ExceptionReport struct {
 	From, To    time.Time
@@ -191,6 +254,26 @@ type ExceptionReport struct {
 // or an open incident or dispute. A site with nothing to report is left out and
 // counted in SitesInView, so a short list is not mistaken for a short portfolio.
 func (s *ExportService) WeeklyExceptions(ctx context.Context, actor domain.Actor, weekStart time.Time, region string) (ExceptionReport, error) {
+	out, err := s.weeklyExceptions(ctx, actor, weekStart, region)
+	if err != nil {
+		return ExceptionReport{}, err
+	}
+	if err := s.auditExport(ctx, actor, "weekly_exceptions", out.From, out.To, region, len(out.Rows)); err != nil {
+		return ExceptionReport{}, err
+	}
+	return out, nil
+}
+
+// PreviewWeeklyExceptions works the same report as WeeklyExceptions, for an
+// on-screen PDF preview rather than an export: it is not entered in the
+// issued-exports register and not audited (Deviation from 058, DECISIONS 095
+// -- the preview feeds a dashboard, not the export itself; only the CSV
+// endpoint is the export).
+func (s *ExportService) PreviewWeeklyExceptions(ctx context.Context, actor domain.Actor, weekStart time.Time, region string) (ExceptionReport, error) {
+	return s.weeklyExceptions(ctx, actor, weekStart, region)
+}
+
+func (s *ExportService) weeklyExceptions(ctx context.Context, actor domain.Actor, weekStart time.Time, region string) (ExceptionReport, error) {
 	if !actor.Can(domain.PermExportsCreate) {
 		return ExceptionReport{}, apperrors.ErrForbidden
 	}
@@ -257,7 +340,13 @@ func (s *ExportService) WeeklyExceptions(ctx context.Context, actor domain.Actor
 		}
 		for _, r := range bySite[site.ID] {
 			row.OutageMinutes += domain.Summarise(site, r.Date, r.Intervals, s.loc).OutageMinutes
-			row.OutageEvents += len(domain.OutageSpans(site, r.Date, r.Intervals, s.loc))
+			spans := domain.OutageSpans(site, r.Date, r.Intervals, s.loc)
+			row.OutageEvents += len(spans)
+			for _, span := range spans {
+				if span.End.Sub(span.Start) < shortOutageMinutes*time.Minute {
+					row.ShortOutages++
+				}
+			}
 			if r.LateReason != "" {
 				row.LateReports++
 			}
@@ -277,14 +366,12 @@ func (s *ExportService) WeeklyExceptions(ctx context.Context, actor domain.Actor
 		add(row.OpenIncidents > 0, "open_incident")
 		add(row.OverdueIncidents > 0, "overdue_incident")
 		add(row.OpenDisputes > 0, "open_dispute")
+		add(row.ShortOutages >= repeatShortOutages, "repeat_short_outages")
 		if len(row.Reasons) > 0 {
 			out.Rows = append(out.Rows, row)
 		}
 	}
 	sort.SliceStable(out.Rows, func(i, j int) bool { return len(out.Rows[i].Reasons) > len(out.Rows[j].Reasons) })
-	if err := s.auditExport(ctx, actor, "weekly_exceptions", from, to, region, len(out.Rows)); err != nil {
-		return ExceptionReport{}, err
-	}
 	return out, nil
 }
 

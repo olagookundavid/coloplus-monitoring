@@ -5,4 +5,5 @@ export {
   calculationRunDetailPath,
   incidentDetailPath,
   registrySitePath,
+  exportPrintPath,
 } from './routes'

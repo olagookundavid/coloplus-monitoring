@@ -372,6 +372,35 @@ func (c *CloseSummary) add(o closeOutcome) {
 // report yet, and it finalises any registry draft left from before days closed
 // themselves. It is safe to run twice and to run late.
 func (s *ReportService) CloseRegistryDays(ctx context.Context) (CloseSummary, error) {
+	return s.closeRegistryDaysFrom(ctx, nil)
+}
+
+// CloseRegistryDaysNow runs the nightly close on request, for an administrator,
+// for example after a site's registry start date was moved earlier. It does the
+// same as the job and is just as safe to repeat.
+func (s *ReportService) CloseRegistryDaysNow(ctx context.Context, actor domain.Actor) (CloseSummary, error) {
+	if !actor.Can(domain.PermPeriodsManage) {
+		return CloseSummary{}, apperrors.ErrForbidden
+	}
+	return s.CloseRegistryDays(ctx)
+}
+
+// CloseRegistryDaysSince closes every day from since through yesterday that has
+// no report yet, for every site on the registry -- not just the nightly job's
+// usual week of catch-up. For an administrator, after a site's registry start
+// date moved back by more than that week (the ordinary catch-up cannot reach
+// that far on its own).
+func (s *ReportService) CloseRegistryDaysSince(ctx context.Context, actor domain.Actor, since time.Time) (CloseSummary, error) {
+	if !actor.Can(domain.PermPeriodsManage) {
+		return CloseSummary{}, apperrors.ErrForbidden
+	}
+	return s.closeRegistryDaysFrom(ctx, &since)
+}
+
+// closeRegistryDaysFrom closes every site's finished, unreported registry days
+// from since onward (never before that site's own registry start date); since
+// nil means the nightly job's own catch-up window.
+func (s *ReportService) closeRegistryDaysFrom(ctx context.Context, since *time.Time) (CloseSummary, error) {
 	var sum CloseSummary
 	if s.registry == nil {
 		return sum, nil
@@ -407,6 +436,9 @@ func (s *ReportService) CloseRegistryDays(ctx context.Context) (CloseSummary, er
 			continue
 		}
 		first := yesterday.AddDate(0, 0, -(closeCatchUpDays - 1))
+		if since != nil && dateString(*since) < dateString(first) {
+			first = *since
+		}
 		if dateString(first) < dateString(*from) {
 			first = time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.UTC)
 		}
@@ -445,16 +477,6 @@ func (s *ReportService) CloseRegistryDays(ctx context.Context) (CloseSummary, er
 		sum.add(o)
 	}
 	return sum, nil
-}
-
-// CloseRegistryDaysNow runs the nightly close on request, for an administrator,
-// for example after a site's registry start date was moved earlier. It does the
-// same as the job and is just as safe to repeat.
-func (s *ReportService) CloseRegistryDaysNow(ctx context.Context, actor domain.Actor) (CloseSummary, error) {
-	if !actor.Can(domain.PermPeriodsManage) {
-		return CloseSummary{}, apperrors.ErrForbidden
-	}
-	return s.CloseRegistryDays(ctx)
 }
 
 // ReviseClosedDays is called, inside the transaction of a registry change, with

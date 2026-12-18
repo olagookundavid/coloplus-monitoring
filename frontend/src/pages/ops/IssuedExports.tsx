@@ -6,15 +6,19 @@ import {
   ClipboardDocumentCheckIcon,
   ClipboardDocumentListIcon,
   DocumentTextIcon,
+  ShieldExclamationIcon,
 } from '@heroicons/react/24/outline'
+import { useNavigate } from 'react-router-dom'
 
 import {
   DashboardFilterBar,
   DashboardPageHeader,
   periodToDateRange,
+  periodToTrendRange,
   ReportCard,
 } from '../../components/dashboard'
 import { DataTable, Input, RowActions, type Column } from '../../components/ui'
+import { exportPrintPath } from '../../constants'
 import { useAuth } from '../../contexts'
 import {
   useAdminSites,
@@ -41,6 +45,7 @@ const NO_EXPORTS: IssuedExport[] = []
 const NO_SITES: AdminSite[] = []
 
 export function IssuedExports() {
+  const navigate = useNavigate()
   const { user } = useAuth()
   const exportsQuery = useIssuedExports()
   const exports = exportsQuery.data?.exports ?? NO_EXPORTS
@@ -54,6 +59,7 @@ export function IssuedExports() {
   const [period, setPeriod] = useState('Today')
   const { date, from, to } = periodToDateRange(period)
   const range = { from: from ?? date ?? '', to: to ?? date ?? '', region: region || undefined }
+  const trendRange = periodToTrendRange(period)
 
   const dailySummariesMutation = useDownloadDailySummariesMutation()
   const incidentRegisterMutation = useDownloadIncidentRegisterMutation()
@@ -194,12 +200,16 @@ export function IssuedExports() {
           title="Daily summaries"
           description="One row per site/day: minutes, coverage, reported availability, provenance and review state."
           onDownload={() => void handleDownloadRange(dailySummariesMutation, 'Daily summaries')}
+          onPreview={() => navigate(exportPrintPath('daily_summaries', { region, period }))}
         />
         <ReportCard
           icon={ClipboardDocumentListIcon}
           title="Incident register"
           description="Published incidents in the period — category, severity, times and restoration status."
           onDownload={() => void handleDownloadRange(incidentRegisterMutation, 'Incident register')}
+          onPreview={() =>
+            navigate(exportPrintPath('incident_register', { from: trendRange.from, to: trendRange.to }))
+          }
         />
         <ReportCard
           icon={ChartBarIcon}
@@ -215,6 +225,7 @@ export function IssuedExports() {
           }
           disabled={!month}
           onDownload={() => void handleDownloadMonthly()}
+          onPreview={() => navigate(exportPrintPath('monthly_performance', { month, region }))}
         />
         <ReportCard
           icon={CalendarDaysIcon}
@@ -233,12 +244,24 @@ export function IssuedExports() {
           }
           disabled={!weekDate}
           onDownload={() => void handleDownloadWeekly()}
+          onPreview={() =>
+            navigate(exportPrintPath('weekly_exceptions', { weekStart: mondayOf(weekDate), region }))
+          }
         />
         <ReportCard
           icon={ClipboardDocumentCheckIcon}
           title="Commissioning backlog"
           description="Sites still awaiting acceptance today, longest waiting first."
           onDownload={() => void handleDownloadBacklog()}
+          onPreview={() => navigate(exportPrintPath('commissioning_backlog'))}
+        />
+        <ReportCard
+          icon={ShieldExclamationIcon}
+          title="Operations health"
+          description="Late and backdated entries, voids, silent gaps, power mode mix, the approvals queue and fuel delivery frequency. Staff only; no CSV export."
+          onPreview={() =>
+            navigate(exportPrintPath('operations_health', { from: trendRange.from, to: trendRange.to, region }))
+          }
         />
       </div>
 

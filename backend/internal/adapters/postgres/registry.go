@@ -124,6 +124,24 @@ func (r *RegistryRepository) SiteEvents(ctx context.Context, siteID string, from
 	return scanRegistryRows(rows)
 }
 
+// AllEvents is SiteEvents for several sites at once, in any state, oldest
+// first (reporting reads a whole period in order, unlike the change list
+// SiteEvents backs).
+func (r *RegistryRepository) AllEvents(ctx context.Context, siteIDs []string, from, to time.Time) ([]domain.RegistryEvent, error) {
+	siteIDs = uuidsOnly(siteIDs)
+	if len(siteIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := r.db.q(ctx).Query(ctx,
+		`SELECT `+registryColumns+` FROM registry_events
+		  WHERE site_id = ANY($1::uuid[]) AND occurred_at >= $2 AND occurred_at < $3
+		  ORDER BY site_id, occurred_at, seq`, siteIDs, from.UTC(), to.UTC())
+	if err != nil {
+		return nil, fmt.Errorf("reading registry entries: %w", err)
+	}
+	return scanRegistryRows(rows)
+}
+
 func (r *RegistryRepository) PendingCounts(ctx context.Context, siteIDs []string) (map[string]int, error) {
 	out := map[string]int{}
 	siteIDs = uuidsOnly(siteIDs)

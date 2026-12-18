@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { ArrowDownTrayIcon } from '@heroicons/react/24/outline'
+import { ArrowDownTrayIcon, ChartBarSquareIcon } from '@heroicons/react/24/outline'
 
 import { Button } from '../ui'
 
@@ -12,7 +12,13 @@ export interface ReportCardProps {
   control?: ReactNode
   /** Disables the download button, e.g. while a required control is empty. */
   disabled?: boolean
-  onDownload: () => void
+  /** Omitted for a preview with no CSV export behind it (DECISIONS 097's
+      Operations health pack) -- the Download CSV button is left out rather
+      than wired to nothing. */
+  onDownload?: () => void
+  /** Swaps the page's content area for this report's analytics preview
+      (DECISIONS 095) -- omitted where no preview is built for this card yet. */
+  onPreview?: () => void
 }
 
 export function ReportCard({
@@ -22,6 +28,7 @@ export function ReportCard({
   control,
   disabled = false,
   onDownload,
+  onPreview,
 }: ReportCardProps) {
   return (
     <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-5">
@@ -31,9 +38,30 @@ export function ReportCard({
       <h2 className="text-base font-semibold text-text">{title}</h2>
       <p className="flex-1 text-sm text-text-muted">{description}</p>
       {control}
-      <Button variant="outline" icon={ArrowDownTrayIcon} onClick={onDownload} disabled={disabled}>
-        Download CSV
-      </Button>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        {onDownload && (
+          <Button
+            variant="outline"
+            icon={ArrowDownTrayIcon}
+            onClick={onDownload}
+            disabled={disabled}
+            fullWidth
+          >
+            Download CSV
+          </Button>
+        )}
+        {onPreview && (
+          <Button
+            variant="secondary"
+            icon={ChartBarSquareIcon}
+            onClick={onPreview}
+            disabled={disabled}
+            fullWidth
+          >
+            Preview & download PDF
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
