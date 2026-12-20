@@ -151,6 +151,9 @@ func (a *api) registryBoard(c *gin.Context) {
 		if r.Voltage != nil {
 			row.Voltage = &dto.RegistryVoltageDTO{Hour: r.Voltage.Hour.In(a.loc), Volts: r.Voltage.Volts, Simulated: true}
 		}
+		if r.Power != nil {
+			row.Power = &dto.RegistryPowerDTO{At: r.Power.At.In(a.loc), Period: string(r.Power.Period), KW: r.Power.KW, Amps: r.Power.Amps, Source: domain.ReadingGenerated}
+		}
 		row.Generator, row.GeneratorSince = trackString(r.Generator)
 		row.Grid, row.GridSince = trackString(r.Grid)
 		if r.Generator != nil {
@@ -562,7 +565,7 @@ func (a *api) siteOperations(c *gin.Context) {
 // saveSiteOperations godoc
 //
 //	@Summary		Set a site's operating values
-//	@Description	Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. A live (active) site must keep its voltage range: clearing it answers 400 (DECISIONS 099). Recorded in the audit log.
+//	@Description	Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. The voltage range is the old input and no longer needed to go live; the kW ranges (`/power-ranges`) are (DECISIONS 101). Recorded in the audit log.
 //	@Tags			registry
 //	@Accept			json
 //	@Produce		json
@@ -825,4 +828,102 @@ func siteIDsFromQuery(c *gin.Context) []string {
 		ids = append(ids, strings.Split(v, ",")...)
 	}
 	return ids
+}
+
+func powerRangesDTO(v services.PowerProfileView, tz string) dto.PowerRangesDTO {
+	out := dto.PowerRangesDTO{Timezone: tz, Complete: v.Complete, Periods: make([]dto.PowerRangeDTO, len(v.Periods))}
+	for i, p := range v.Periods {
+		out.Periods[i] = dto.PowerRangeDTO{
+			Period: string(p.Period), Label: p.Label, StartHour: p.StartHour, EndHour: p.EndHour, Hours: p.Hours,
+			MinKW: p.MinKW, MaxKW: p.MaxKW, MinAmps: p.MinAmps, MaxAmps: p.MaxAmps,
+		}
+	}
+	return out
+}
+
+// sitePowerRanges godoc
+//
+//	@Summary		A site's kW ranges for the five operating periods
+//	@Description	Overnight 00:00-07:00, Ramp-up 07:00-11:00, Peak 11:00-17:00, Traffic 17:00-21:00 and Cooldown 21:00-24:00 (Africa/Lagos), each with the minimum and maximum kW the site owner set and the amps worked out from them. The periods and hours are fixed by the system. A site needs all five before it can go live (DECISIONS 101). For Coloplus staff.
+//	@Tags			registry
+//	@Produce		json
+//	@Param			id	path		string	true	"Site id"
+//	@Success		200	{object}	dto.PowerRangesDTO
+//	@Router			/api/v1/sites/{id}/power-ranges [get]
+func (a *api) sitePowerRanges(c *gin.Context) {
+	v, err := a.registry.PowerProfile(c.Request.Context(), actorFrom(c), c.Param("id"))
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, powerRangesDTO(v, a.loc.String()))
+}
+
+// saveSitePowerRanges godoc
+//
+//	@Summary		Set a site's kW ranges
+//	@Description	Replaces all five ranges; every period is required, with 0 <= min_kw <= max_kw <= 1000. Only the kW values can be set: the period names, hours and the amps conversion are not editable, and amps are never entered. For supervisors on their own sites and administrators. Recorded in the audit log.
+//	@Tags			registry
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		string					true	"Site id"
+//	@Param			body	body		dto.PowerRangesRequest	true	"The five ranges"
+//	@Success		200		{object}	dto.PowerRangesDTO
+//	@Failure		400		{object}	dto.ErrorResponse
+//	@Router			/api/v1/sites/{id}/power-ranges [put]
+func (a *api) saveSitePowerRanges(c *gin.Context) {
+	var req dto.PowerRangesRequest
+	if err := bindJSON(c, &req); err != nil {
+		a.fail(c, err)
+		return
+	}
+	bands := make([]domain.PowerBand, 0, len(req.Periods))
+	for _, p := range req.Periods {
+		if p.MinKW == nil || p.MaxKW == nil {
+			a.fail(c, fmt.Errorf("%w: %s: set both the minimum and the maximum kW", apperrors.ErrInvalidInput, p.Period))
+			return
+		}
+		bands = append(bands, domain.PowerBand{Period: domain.OperatingPeriod(p.Period), MinKW: *p.MinKW, MaxKW: *p.MaxKW})
+	}
+	v, err := a.registry.SavePowerProfile(c.Request.Context(), actorFrom(c), c.Param("id"), bands)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, powerRangesDTO(v, a.loc.String()))
+}
+
+// sitePower godoc
+//
+//	@Summary		A day of five-minute kW readings, with the day's totals
+//	@Description	Every reading of the local day (at most 288) with its period, kW, amps (kW x 1000 / 48) and kWh (kW x 5 / 60), and the day's total kWh (the sum of the readings' own kWh) and highest amps. The readings are generated, never metered (source says so). A day still in progress, or with readings missing, has complete false and is not a finished day. Needs registry.detail.
+//	@Tags			registry
+//	@Produce		json
+//	@Param			id		path		string	true	"Site id"
+//	@Param			date	query		string	true	"Local day, 2026-12-20"
+//	@Success		200		{object}	dto.PowerDayDTO
+//	@Router			/api/v1/sites/{id}/power [get]
+func (a *api) sitePower(c *gin.Context) {
+	date, err := services.ParseDate(c.Query("date"))
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	v, err := a.registry.PowerDay(c.Request.Context(), actorFrom(c), c.Param("id"), date)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	out := dto.PowerDayDTO{
+		Date: date.Format("2006-01-02"),
+		Summary: dto.PowerDaySummaryDTO{
+			Readings: v.Summary.Readings, Expected: v.Summary.Expected, TotalKWh: v.Summary.KWh,
+			MaxAmps: v.Summary.MaxAmps, Complete: v.Summary.Complete,
+		},
+		Readings: make([]dto.PowerReadingDTO, len(v.Readings)),
+	}
+	for i, r := range v.Readings {
+		out.Readings[i] = dto.PowerReadingDTO{At: r.At.In(a.loc), Period: string(r.Period), KW: r.KW, Amps: r.Amps, KWh: r.KWh, Source: r.Source}
+	}
+	c.JSON(http.StatusOK, out)
 }

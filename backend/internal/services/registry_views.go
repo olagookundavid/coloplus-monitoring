@@ -50,6 +50,9 @@ type BoardSite struct {
 	// Fuel is an estimate; Voltage has no reading while the site is down.
 	Fuel    *BoardFuel
 	Voltage *BoardVoltage
+	// Power is the last five-minute kW reading; its figures are nil while the
+	// site is down. Needs registry.detail.
+	Power *BoardPower
 }
 
 // BoardFuel is the site's estimated tank level.
@@ -65,6 +68,14 @@ type BoardFuel struct {
 type BoardVoltage struct {
 	Hour  time.Time
 	Volts *float64
+}
+
+// BoardPower is the last generated five-minute reading (DECISIONS 101).
+type BoardPower struct {
+	At     time.Time
+	Period domain.OperatingPeriod
+	KW     *float64
+	Amps   *float64
 }
 
 // BoardSummary counts what the tiles show.
@@ -164,6 +175,7 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 	detail := actor.Can(domain.PermRegistryDetail)
 	var fuels map[string]siteFuel
 	var voltage map[string]domain.VoltageReading
+	var power map[string]domain.PowerReading
 	if detail {
 		if actor.Can(domain.PermFuelRead) && s.fuel != nil {
 			if fuels, err = fuelEstimates(ctx, s.fuel, s.reports, s.repo, sites, now, s.loc); err != nil {
@@ -171,6 +183,9 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 			}
 		}
 		if voltage, err = s.repo.LatestVoltage(ctx, ids); err != nil {
+			return Board{}, err
+		}
+		if power, err = s.repo.LatestPower(ctx, ids); err != nil {
 			return Board{}, err
 		}
 	}
@@ -226,6 +241,14 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 					bv.Volts = &volts
 				}
 				row.Voltage = bv
+			}
+			if p, ok := power[site.ID]; ok {
+				bp := &BoardPower{At: p.At, Period: p.Period}
+				if st.Value != domain.StatusDown && !slotWasDown(ev, p.At) {
+					kw, amps := p.KW, p.Amps
+					bp.KW, bp.Amps = &kw, &amps
+				}
+				row.Power = bp
 			}
 		}
 		switch row.Status {

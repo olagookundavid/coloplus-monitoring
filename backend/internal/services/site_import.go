@@ -130,17 +130,17 @@ func (s *SiteService) ImportCSV(ctx context.Context, actor domain.Actor, data []
 			}
 			seenCustomerCode[key] = rec.line
 		}
-		// A site goes live only with a voltage range (DECISIONS 099).
+		// A site goes live only with its kW ranges (DECISIONS 099, 101).
 		if len(problems) == 0 && site.Status == domain.SiteActive {
 			switch {
 			case action == ImportCreate:
-				problems = append(problems, "status: a new site starts as pending acceptance and goes live once its voltage range is set")
+				problems = append(problems, "status: a new site starts as pending acceptance and goes live once its kW ranges are set")
 			case current[site.ID].Status != domain.SiteActive:
-				if _, err := s.gate.RequireRange(ctx, site.ID); err != nil {
+				if _, err := s.gate.RequireRanges(ctx, site.ID); err != nil {
 					if !errors.Is(err, apperrors.ErrInvalidInput) {
 						return SiteImportResult{}, err
 					}
-					problems = append(problems, "status: set the site's voltage range (minimum and maximum) before it goes live")
+					problems = append(problems, "status: set the site's minimum and maximum kW for all five periods before it goes live")
 				}
 			}
 		}

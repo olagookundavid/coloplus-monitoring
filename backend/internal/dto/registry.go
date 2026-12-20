@@ -180,7 +180,9 @@ type RegistryBoardSiteDTO struct {
 	PowerSources []PowerChoiceDTO    `json:"power_sources"`
 	Fuel         *RegistryFuelDTO    `json:"fuel"`
 	Voltage      *RegistryVoltageDTO `json:"voltage"`
-	Today        RegistryFiguresDTO  `json:"today"`
+	// Power is the last generated five-minute kW reading, for registry.detail.
+	Power *RegistryPowerDTO  `json:"power"`
+	Today RegistryFiguresDTO `json:"today"`
 	// Live is always true on the board: today is live and not yet approved.
 	Live           bool `json:"live"`
 	PendingEntries int  `json:"pending_entries"`
@@ -204,6 +206,16 @@ type RegistryVoltageDTO struct {
 	Hour      time.Time `json:"hour"`
 	Volts     *float64  `json:"volts"`
 	Simulated bool      `json:"simulated"`
+}
+
+// RegistryPowerDTO is the last five-minute kW reading. kw and amps are null
+// while the site is down. It is always generated, never metered (DECISIONS 101).
+type RegistryPowerDTO struct {
+	At     time.Time `json:"at"`
+	Period string    `json:"period" example:"peak"`
+	KW     *float64  `json:"kw"`
+	Amps   *float64  `json:"amps"`
+	Source string    `json:"source" example:"generated"`
 }
 
 // RegistrySummaryDTO feeds the tiles above the board.

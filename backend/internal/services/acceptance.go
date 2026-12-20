@@ -28,15 +28,15 @@ type AcceptanceService struct {
 	baseURL     string
 	// escalateAfter is how long overdue before the administrators are told too.
 	escalateAfter time.Duration
-	// gate: a site goes live only with a voltage range and a first reading
-	// (DECISIONS 099).
-	gate *VoltageGate
+	// gate: a site goes live only with its kW ranges and a first reading
+	// (DECISIONS 099, 101).
+	gate *LiveGate
 }
 
 func NewAcceptanceService(
 	acceptances ports.AcceptanceRepository, sites ports.SiteRepository, users ports.UserRepository,
 	tx ports.TxManager, audit *AuditService, clock ports.Clock, notifier *NotificationService,
-	loc *time.Location, baseURL string, gate *VoltageGate,
+	loc *time.Location, baseURL string, gate *LiveGate,
 ) *AcceptanceService {
 	return &AcceptanceService{
 		acceptances: acceptances, sites: sites, users: users, tx: tx, audit: audit, clock: clock,
@@ -194,10 +194,10 @@ func (s *AcceptanceService) Transition(ctx context.Context, actor domain.Actor, 
 		if problems := a.CheckStep(party, step, now); len(problems) > 0 {
 			return invalidProblems(problems)
 		}
-		// Coloplus cannot hand a site over for inspection without its voltage
-		// range, so the customer is never asked to accept one that cannot go live.
+		// Coloplus cannot hand a site over for inspection without its kW
+		// ranges, so the customer is never asked to accept one that cannot go live.
 		if party == domain.PartyColoplus && step.To == domain.StageReadyForInspection {
-			if _, err := s.gate.RequireRange(ctx, siteID); err != nil {
+			if _, err := s.gate.RequireRanges(ctx, siteID); err != nil {
 				return err
 			}
 		}
@@ -237,7 +237,7 @@ func (s *AcceptanceService) activate(ctx context.Context, actor domain.Actor, a 
 	if site.Status != domain.SitePendingAcceptance {
 		return nil
 	}
-	// The backstop: only the voltage range and a first reading let a site go
+	// The backstop: only the kW ranges and a first reading let a site go
 	// live. The customer's own acceptance is refused in plain words if it is
 	// still missing, never with Coloplus's set-up detail.
 	if err := s.gate.AdmitLive(ctx, a.SiteID); err != nil {

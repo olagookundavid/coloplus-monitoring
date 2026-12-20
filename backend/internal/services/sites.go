@@ -16,9 +16,9 @@ type SiteService struct {
 	// users lets a site created by someone who does not reach every site be
 	// assigned to its creator, so they can see what they just made.
 	users ports.UserRepository
-	// gate is the rule that a site goes live only with a voltage range set and
-	// a first reading made (DECISIONS 099).
-	gate *VoltageGate
+	// gate is the rule that a site goes live only with its kW ranges set and
+	// a first reading made (DECISIONS 099, 101).
+	gate *LiveGate
 }
 
 // WithCreatorScope assigns a new site to a creator whose reach is limited to
@@ -29,14 +29,14 @@ func (s *SiteService) WithCreatorScope(users ports.UserRepository) *SiteService 
 	return s
 }
 
-func NewSiteService(sites ports.SiteRepository, tx ports.TxManager, audit *AuditService, gate *VoltageGate) *SiteService {
+func NewSiteService(sites ports.SiteRepository, tx ports.TxManager, audit *AuditService, gate *LiveGate) *SiteService {
 	return &SiteService{sites: sites, tx: tx, audit: audit, gate: gate}
 }
 
 // errNewSiteNotActive is the answer to a new site asked to start active. It
-// starts pending acceptance and goes live once its voltage range is set.
+// starts pending acceptance and goes live once its kW ranges are set.
 func errNewSiteNotActive() error {
-	return invalid("a new site starts as pending acceptance; set its voltage range, then it goes live through acceptance")
+	return invalid("a new site starts as pending acceptance; set its kW ranges, then it goes live through acceptance")
 }
 
 const (
@@ -154,7 +154,7 @@ func (s *SiteService) Update(ctx context.Context, actor domain.Actor, id string,
 		if err != nil {
 			return err
 		}
-		// Becoming active needs the voltage range and a first reading.
+		// Becoming active needs the kW ranges and a first reading.
 		if site.Status == domain.SiteActive && before.Status != domain.SiteActive {
 			if err := s.gate.AdmitLive(ctx, id); err != nil {
 				return err

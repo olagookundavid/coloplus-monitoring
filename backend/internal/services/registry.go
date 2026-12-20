@@ -39,6 +39,8 @@ type RegistryService struct {
 	fuel         ports.FuelRepository
 	fuelLowHours float64
 	random       func() float64
+	// ampsDivisor turns kW into amps (default 48; DECISIONS 101).
+	ampsDivisor float64
 	// reportSvc revises a closed day when an entry changes it (DECISIONS 083).
 	reportSvc *ReportService
 	// roles lets an alert go to whole roles and checks the roles named.
@@ -991,11 +993,6 @@ func (s *RegistryService) SaveOperations(ctx context.Context, actor domain.Actor
 		site, err := s.sites.GetByID(ctx, siteID)
 		if err != nil {
 			return err
-		}
-		// A live site keeps its voltage range (DECISIONS 099): saving the
-		// values without it would leave the site active and never read.
-		if site.Status == domain.SiteActive && in.VoltageMin == nil {
-			return invalid("a live site needs its voltage range; set the minimum and maximum")
 		}
 		if err := s.repo.SetFuelRate(ctx, siteID, in.ConsumptionLPH, in.TankCapacityLitres); err != nil {
 			return err

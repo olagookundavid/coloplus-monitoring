@@ -110,9 +110,9 @@ func newSeeder(ctx context.Context, cfg config.Config, log *slog.Logger, silent 
 		WithRegistry(registryRepo, userRepo)
 	registryService := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidentsService, reportRepo, periodRepo, txManager, audit, clock, notifications, loc,
 		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).
-		WithFuel(fuelRepo, cfg.Fuel.LowHours).WithRoles(roleRepo).WithReportService(reportsService)
+		WithFuel(fuelRepo, cfg.Fuel.LowHours).WithRoles(roleRepo).WithReportService(reportsService).WithAmpsDivisor(cfg.Figures.AmpsDivisor)
 
-	voltageGate := services.NewVoltageGate(registryRepo, clock)
+	liveGate := services.NewLiveGate(registryRepo, clock, loc, cfg.Figures.AmpsDivisor)
 	sd := &seeder{
 		registryRepo: registryRepo,
 		log:          log, clock: clock, loc: loc,
@@ -121,13 +121,13 @@ func newSeeder(ctx context.Context, cfg config.Config, log *slog.Logger, silent 
 		ticketRepo: ticketRepo, maintenanceRepo: maintenanceRepo, notificationRepo: notificationRepo,
 
 		users:       services.NewUserService(userRepo, siteRepo, hasher, txManager, audit, clock, nil, recoveryRepo, notifications),
-		sites:       services.NewSiteService(siteRepo, txManager, audit, voltageGate),
+		sites:       services.NewSiteService(siteRepo, txManager, audit, liveGate),
 		reports:     reportsService,
 		incidents:   incidentsService,
 		corrections: services.NewCorrectionService(incidentCorrectionRepo, incidentRepo, txManager, audit, clock),
 		disputes:    services.NewDisputeService(disputeRepo, reportRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL),
 		tickets:     services.NewTicketService(ticketRepo, incidentRepo, siteRepo, userRepo, txManager, audit, clock, notifications, cfg.Mail.BaseURL),
-		acceptance:  services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL, voltageGate),
+		acceptance:  services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL, liveGate),
 		maintenance: services.NewMaintenanceService(maintenanceRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL,
 			domain.MaintenanceRules{
 				NoticeHours: cfg.Figures.MaintenanceNoticeHours, MaxHours: cfg.Figures.MaintenanceMaxHours,
@@ -370,20 +370,24 @@ func (sd *seeder) ensureSite(ctx context.Context, actor domain.Actor, site domai
 	return created, nil
 }
 
-// ensureVoltageRange gives a site the sample voltage range a site needs before
-// it can be handed over for inspection, keeping any other operating values.
-func (sd *seeder) ensureVoltageRange(ctx context.Context, siteID, byUserID string) error {
-	ops, err := sd.registryRepo.Operations(ctx, []string{siteID})
+// ensurePowerRanges gives a site the sample kW ranges it needs before it can be
+// handed over for inspection (DECISIONS 101), keeping any it already has.
+func (sd *seeder) ensurePowerRanges(ctx context.Context, siteID, byUserID string) error {
+	have, err := sd.registryRepo.PowerRanges(ctx, []string{siteID})
 	if err != nil {
 		return err
 	}
-	o := ops[siteID]
-	if o.VoltageMin != nil {
+	if len(have[siteID]) > 0 {
 		return nil
 	}
-	lo, hi := 215.0, 235.0
-	o.SiteID, o.VoltageMin, o.VoltageMax = siteID, &lo, &hi
-	return sd.registryRepo.SaveOperations(ctx, o, byUserID, sd.clock.Now())
+	bands := []domain.PowerBand{
+		{Period: domain.PeriodOvernight, MinKW: 2.0, MaxKW: 3.0},
+		{Period: domain.PeriodRampUp, MinKW: 2.8, MaxKW: 4.2},
+		{Period: domain.PeriodPeak, MinKW: 3.5, MaxKW: 8.0},
+		{Period: domain.PeriodTraffic, MinKW: 3.1, MaxKW: 6.2},
+		{Period: domain.PeriodCooldown, MinKW: 2.1, MaxKW: 4.0},
+	}
+	return sd.registryRepo.SavePowerRanges(ctx, siteID, bands, byUserID, sd.clock.Now())
 }
 
 // ensureSiteSuspended puts a site into the one SiteStatus the acceptance
@@ -1322,6 +1326,9 @@ func (sd *seeder) run(ctx context.Context) error {
 	// exactly as it is, in the acceptance block further down.
 	coloplusAcceptance, customerAcceptance := coloplusAcceptanceActor(supervisor.ID), customerAcceptanceActor(customer.ID)
 	for _, id := range newSiteIDs {
+		if err := sd.ensurePowerRanges(ctx, id, supervisor.ID); err != nil {
+			return fmt.Errorf("setting kW ranges for new site %s: %w", id, err)
+		}
 		if err := sd.ensureAcceptanceAccepted(ctx, coloplusAcceptance, customerAcceptance, id); err != nil {
 			return fmt.Errorf("seeding acceptance for new site %s: %w", id, err)
 		}
@@ -1649,10 +1656,10 @@ func (sd *seeder) run(ctx context.Context) error {
 	// site), requested, built, ready for inspection, rejected and on hold.
 	// coloplusAcceptance and customerAcceptance were already declared above,
 	// where the five new sites walk the same path straight to accepted.
-	// A site cannot reach inspection without its voltage range (DECISIONS 099).
+	// A site cannot reach inspection without its kW ranges (DECISIONS 099, 101).
 	for _, id := range []string{lekkiID, phcID, enuguID} {
-		if err := sd.ensureVoltageRange(ctx, id, supervisor.ID); err != nil {
-			return fmt.Errorf("setting a voltage range: %w", err)
+		if err := sd.ensurePowerRanges(ctx, id, supervisor.ID); err != nil {
+			return fmt.Errorf("setting kW ranges: %w", err)
 		}
 	}
 	if err := sd.ensureAcceptanceAccepted(ctx, coloplusAcceptance, customerAcceptance, lekkiID); err != nil {

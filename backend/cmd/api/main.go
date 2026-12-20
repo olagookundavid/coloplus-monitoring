@@ -203,9 +203,9 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	fuelService := services.NewFuelService(fuelRepo, siteRepo, reportRepo, userRepo, txManager, audit, clock,
 		notifications, loc, cfg.Mail.BaseURL, cfg.Fuel.LowHours)
 	registryRepo := postgres.NewRegistryRepository(db)
-	voltageGate := services.NewVoltageGate(registryRepo, clock)
+	liveGate := services.NewLiveGate(registryRepo, clock, loc, cfg.Figures.AmpsDivisor)
 	acceptance := services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, txManager, audit, clock,
-		notifications, loc, cfg.Mail.BaseURL, voltageGate).WithEscalation(time.Duration(cfg.Response.AcceptanceEscalateDays) * 24 * time.Hour)
+		notifications, loc, cfg.Mail.BaseURL, liveGate).WithEscalation(time.Duration(cfg.Response.AcceptanceEscalateDays) * 24 * time.Hour)
 	sla := domain.SLA{TargetPercent: cfg.SLA.TargetPercent, AtRiskPoints: cfg.SLA.AtRiskPoints}
 	maintenanceRepo := postgres.NewMaintenanceRepository(db)
 	adjustments := services.NewAdjustments(maintenanceRepo, reportRepo, loc, cfg.Figures.MidnightCarryOver)
@@ -213,7 +213,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	dashboard := services.NewDashboardService(siteRepo, reportRepo, incidentRepo, fuelRepo, clock, loc, cfg.Dashboard.CacheTTL, cfg.Fuel.LowHours).WithSLA(sla).WithAdjustments(adjustments)
 	periodRepo := postgres.NewPeriodClosureRepository(db)
 	registryService := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, txManager, audit, clock, notifications, loc,
-		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).WithFuel(fuelRepo, cfg.Fuel.LowHours)
+		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).WithFuel(fuelRepo, cfg.Fuel.LowHours).WithAmpsDivisor(cfg.Figures.AmpsDivisor)
 	roleRepo := postgres.NewRoleRepository(db)
 	registryService.WithRoles(roleRepo)
 	fuelService.WithRegistry(registryRepo, registryService)
@@ -303,6 +303,15 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}); err != nil {
 		return err
 	}
+	if err := scheduler.Add("power-readings", cfg.Jobs.PowerCron, func(ctx context.Context) error {
+		n, err := registryService.GeneratePower(ctx)
+		if n > 0 {
+			log.Info("kW readings made", "readings", n)
+		}
+		return err
+	}); err != nil {
+		return err
+	}
 	if err := scheduler.Add("anomaly-alerts", cfg.Jobs.AnomalyAlertsCron, func(ctx context.Context) error {
 		n, err := anomalies.Check(ctx)
 		if n > 0 {
@@ -375,7 +384,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Accounts:      accounts,
 		Notifications: notifications,
 		Users:         services.NewUserService(userRepo, siteRepo, hasher, txManager, audit, clock, accounts, recoveryRepo, notifications),
-		Sites:         services.NewSiteService(siteRepo, txManager, audit, voltageGate).WithCreatorScope(userRepo),
+		Sites:         services.NewSiteService(siteRepo, txManager, audit, liveGate).WithCreatorScope(userRepo),
 		Reports:       reportService,
 		Incidents:     incidents,
 		Registry:      registryService,

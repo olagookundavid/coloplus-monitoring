@@ -52,8 +52,8 @@ func TestAcceptance_OnlyCustomerAcceptsAndThatBringsTheSiteIntoService(t *testin
 	w.expect(step(sup, map[string]any{"stage": "ready_for_inspection", "note": "dossier"}), 409)
 	w.expect(step(sup, map[string]any{"stage": "built"}), 200)
 	w.expect(step(sup, map[string]any{"stage": "ready_for_inspection"}), 400) // the dossier is required
-	// A site cannot be handed over, or made active by hand, without its voltage
-	// range, and a new site cannot start active (DECISIONS 099).
+	// A site cannot be handed over, or made active by hand, without its kW
+	// ranges, and a new site cannot start active (DECISIONS 099, 101).
 	w.expect(step(sup, map[string]any{"stage": "ready_for_inspection", "note": "Built, tested, photos in the folder."}), 400)
 	siteBody := map[string]any{
 		"customer_site_code": uniq("AIR"), "coloplus_code": uniq("CP"), "name": "New site", "state": "Lagos", "power_sources": []string{"grid"},
@@ -65,7 +65,11 @@ func TestAcceptance_OnlyCustomerAcceptsAndThatBringsTheSiteIntoService(t *testin
 	}, w.admin), 400)
 	siteBody["status"] = "active"
 	w.expect(w.call("POST", "/api/v1/sites", siteBody, w.admin), 400)
-	w.expect(w.call("PUT", "/api/v1/sites/"+site+"/operations", map[string]any{"voltage_min": 215, "voltage_max": 235}, w.admin), 200)
+	// Four periods only is refused; all five are needed.
+	w.expect(w.call("PUT", "/api/v1/sites/"+site+"/power-ranges", map[string]any{"periods": []map[string]any{
+		{"period": "overnight", "min_kw": 2, "max_kw": 3}, {"period": "peak", "min_kw": 3.5, "max_kw": 8},
+	}}, w.admin), 400)
+	w.expect(w.call("PUT", "/api/v1/sites/"+site+"/power-ranges", samplePowerRanges(), w.admin), 200)
 	w.expect(step(sup, map[string]any{"stage": "ready_for_inspection", "note": "Built, tested, photos in the folder."}), 200)
 	w.expect(step(sup, map[string]any{"stage": "ready_for_inspection", "note": "Built, tested, photos in the folder."}), 200) // a retry changes nothing
 	w.expect(step(sup, map[string]any{"stage": "inspected"}), 409)
@@ -122,11 +126,9 @@ func TestAcceptance_OnlyCustomerAcceptsAndThatBringsTheSiteIntoService(t *testin
 		t.Fatalf("accepted site = %s", got.Raw)
 	}
 	var readings int
-	if err := w.pool.QueryRow(ctx, `SELECT count(*) FROM registry_voltage WHERE site_id = $1`, site).Scan(&readings); err != nil || readings != 1 {
+	if err := w.pool.QueryRow(ctx, `SELECT count(*) FROM registry_power_readings WHERE site_id = $1`, site).Scan(&readings); err != nil || readings != 1 {
 		t.Fatalf("a site that goes live has been read once: readings = %d, err = %v", readings, err)
 	}
-	// A live site keeps its range: clearing it is refused.
-	w.expect(w.call("PUT", "/api/v1/sites/"+site+"/operations", map[string]any{"consumption_lph": 10}, w.admin), 400)
 	w.expect(step(sup, map[string]any{"stage": "on_hold", "note": "x"}), 409)
 	if _, err := w.pool.Exec(ctx, `UPDATE acceptances SET next_action = 'x' WHERE site_id = $1`, site); err == nil {
 		t.Fatal("an accepted site's record could be changed")

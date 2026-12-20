@@ -180,8 +180,8 @@ func newStack(t *testing.T) *stack {
 	incidents := services.NewIncidentService(incidentRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test")
 	corrections := services.NewCorrectionService(incidentCorrectionRepo, incidentRepo, tx, audit, clock)
 	registryRepo := postgres.NewRegistryRepository(db)
-	voltageGate := services.NewVoltageGate(registryRepo, clock)
-	acceptance := services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test", voltageGate).WithEscalation(7 * 24 * time.Hour)
+	liveGate := services.NewLiveGate(registryRepo, clock, loc, 48)
+	acceptance := services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test", liveGate).WithEscalation(7 * 24 * time.Hour)
 	disputes := services.NewDisputeService(disputeRepo, reportRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test").WithResponseTime(72 * time.Hour)
 	tickets := services.NewTicketService(ticketRepo, incidentRepo, siteRepo, userRepo, tx, audit, clock, notifications, "https://app.test")
 	store := newFakeStore()
@@ -217,7 +217,7 @@ func newStack(t *testing.T) *stack {
 		Auth:     auth,
 		Accounts: accounts, Notifications: notifications,
 		Users:         services.NewUserService(userRepo, siteRepo, hasher, tx, audit, clock, accounts, recoveryRepo, notifications),
-		Sites:         services.NewSiteService(siteRepo, tx, audit, voltageGate).WithCreatorScope(userRepo),
+		Sites:         services.NewSiteService(siteRepo, tx, audit, liveGate).WithCreatorScope(userRepo),
 		Reports:       reportService,
 		Incidents:     incidents,
 		Corrections:   corrections,
@@ -386,13 +386,24 @@ func (s *stack) newSite(adminToken string, sources ...string) string {
 		"customer_site_code": uniq("AIR"), "coloplus_code": uniq("CP"), "name": "Test site", "state": "Lagos",
 		"power_sources": sources,
 	}
-	// A site goes live only with its voltage range set (DECISIONS 099): it is
-	// made pending, given a range, then made active.
+	// A site goes live only with its kW ranges set (DECISIONS 099, 101): it is
+	// made pending, given its five ranges, then made active.
 	id := s.expect(s.call("POST", "/api/v1/sites", body, adminToken), 201).str("id")
-	s.expect(s.call("PUT", "/api/v1/sites/"+id+"/operations", map[string]any{"voltage_min": 215, "voltage_max": 235}, adminToken), 200)
+	s.expect(s.call("PUT", "/api/v1/sites/"+id+"/power-ranges", samplePowerRanges(), adminToken), 200)
 	body["status"] = "active"
 	s.expect(s.call("PUT", "/api/v1/sites/"+id, body, adminToken), 200)
 	return id
+}
+
+// samplePowerRanges is the five kW ranges every test site is given.
+func samplePowerRanges() map[string]any {
+	return map[string]any{"periods": []map[string]any{
+		{"period": "overnight", "min_kw": 2.0, "max_kw": 3.0},
+		{"period": "ramp_up", "min_kw": 2.8, "max_kw": 4.2},
+		{"period": "peak", "min_kw": 3.5, "max_kw": 8.0},
+		{"period": "traffic", "min_kw": 3.1, "max_kw": 6.2},
+		{"period": "cooldown", "min_kw": 2.1, "max_kw": 4.0},
+	}}
 }
 
 // reportDay is yesterday in Lagos, so intervals are never in the future.

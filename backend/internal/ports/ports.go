@@ -816,6 +816,17 @@ type RegistryRepository interface {
 	Voltage(ctx context.Context, siteIDs []string, from, to time.Time) ([]domain.VoltageReading, error)
 	// LatestVoltage returns each site's most recent reading.
 	LatestVoltage(ctx context.Context, siteIDs []string) (map[string]domain.VoltageReading, error)
+	// PowerRanges returns each site's kW range for every period it has set.
+	PowerRanges(ctx context.Context, siteIDs []string) (map[string][]domain.PowerBand, error)
+	// SavePowerRanges replaces a site's kW ranges (all five periods).
+	SavePowerRanges(ctx context.Context, siteID string, bands []domain.PowerBand, by string, at time.Time) error
+	// SavePower stores generated kW readings in one statement; a slot that
+	// already has a reading keeps it. It returns how many were new.
+	SavePower(ctx context.Context, readings []domain.PowerReading) (int, error)
+	// PowerReadings returns one site's readings whose slot starts in [from, to).
+	PowerReadings(ctx context.Context, siteID string, from, to time.Time) ([]domain.PowerReading, error)
+	// LatestPower returns each site's most recent reading.
+	LatestPower(ctx context.Context, siteIDs []string) (map[string]domain.PowerReading, error)
 	// OpenIncidentFor returns the incident the site's current DOWN entry opened,
 	// when there is one that has not been restored.
 	OpenIncidentFor(ctx context.Context, siteID string) (string, error)

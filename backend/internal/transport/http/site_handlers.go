@@ -19,7 +19,7 @@ func intQuery(c *gin.Context, key string) int {
 // createSite godoc
 //
 //	@Summary		Register a site
-//	@Description	A new site starts as pending acceptance; asking for status active is refused (DECISIONS 099). Set its voltage range, then it goes live through acceptance.
+//	@Description	A new site starts as pending acceptance; asking for status active is refused (DECISIONS 099). Set its five kW ranges, then it goes live through acceptance.
 //	@Tags		sites
 //	@Accept		json
 //	@Produce	json
@@ -104,7 +104,7 @@ func (a *api) getSite(c *gin.Context) {
 // updateSite godoc
 //
 //	@Summary		Replace a site's details
-//	@Description	Making a site active (from pending or suspended) needs its voltage range to be set and takes its first reading; without the range the answer is 400 (DECISIONS 099).
+//	@Description	Making a site active (from pending or suspended) needs its kW ranges for all five operating periods to be set and takes its first reading; without them the answer is 400 (DECISIONS 099, 101).
 //	@Tags		sites
 //	@Accept		json
 //	@Produce	json

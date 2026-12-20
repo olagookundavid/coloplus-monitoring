@@ -543,3 +543,123 @@ func (r *RegistryRepository) SaveReason(ctx context.Context, d domain.DowntimeRe
 	}
 	return nil
 }
+
+func (r *RegistryRepository) PowerRanges(ctx context.Context, siteIDs []string) (map[string][]domain.PowerBand, error) {
+	out := map[string][]domain.PowerBand{}
+	siteIDs = uuidsOnly(siteIDs)
+	if len(siteIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.q(ctx).Query(ctx,
+		`SELECT site_id::text, period, min_kw::float8, max_kw::float8 FROM site_power_ranges
+		  WHERE site_id = ANY($1::uuid[]) ORDER BY site_id, period`, siteIDs)
+	if err != nil {
+		return nil, mapErr(err, "")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, period string
+		var b domain.PowerBand
+		if err := rows.Scan(&id, &period, &b.MinKW, &b.MaxKW); err != nil {
+			return nil, err
+		}
+		b.Period = domain.OperatingPeriod(period)
+		out[id] = append(out[id], b)
+	}
+	return out, rows.Err()
+}
+
+func (r *RegistryRepository) SavePowerRanges(ctx context.Context, siteID string, bands []domain.PowerBand, by string, at time.Time) error {
+	for _, b := range bands {
+		if _, err := r.db.q(ctx).Exec(ctx,
+			`INSERT INTO site_power_ranges (site_id, period, min_kw, max_kw, updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, $6)
+			 ON CONFLICT (site_id, period) DO UPDATE SET min_kw = EXCLUDED.min_kw, max_kw = EXCLUDED.max_kw,
+			   updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
+			siteID, string(b.Period), b.MinKW, b.MaxKW, by, at.UTC()); err != nil {
+			return mapErr(err, "")
+		}
+	}
+	return nil
+}
+
+// SavePower writes every reading in one statement. The primary key (site, slot)
+// is what stops a slot being read twice.
+func (r *RegistryRepository) SavePower(ctx context.Context, readings []domain.PowerReading) (int, error) {
+	if len(readings) == 0 {
+		return 0, nil
+	}
+	n := len(readings)
+	ids, ats, periods := make([]string, n), make([]time.Time, n), make([]string, n)
+	kw, amps, kwh := make([]float64, n), make([]float64, n), make([]float64, n)
+	lo, hi, div, src := make([]float64, n), make([]float64, n), make([]float64, n), make([]string, n)
+	for i, p := range readings {
+		ids[i], ats[i], periods[i] = p.SiteID, p.At.UTC(), string(p.Period)
+		kw[i], amps[i], kwh[i] = p.KW, p.Amps, p.KWh
+		lo[i], hi[i], div[i], src[i] = p.RangeMin, p.RangeMax, p.AmpsDivisor, p.Source
+	}
+	tag, err := r.db.q(ctx).Exec(ctx,
+		`INSERT INTO registry_power_readings (site_id, reading_at, period, kw, amps, kwh, range_min, range_max, amps_divisor, source)
+		 SELECT * FROM unnest($1::uuid[], $2::timestamptz[], $3::text[], $4::numeric[], $5::numeric[], $6::numeric[],
+		                      $7::numeric[], $8::numeric[], $9::numeric[], $10::text[])
+		 ON CONFLICT (site_id, reading_at) DO NOTHING`,
+		ids, ats, periods, kw, amps, kwh, lo, hi, div, src)
+	if err != nil {
+		return 0, mapErr(err, "")
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+const powerCols = `site_id::text, reading_at, period, kw::float8, amps::float8, kwh::float8, range_min::float8, range_max::float8, amps_divisor::float8, source`
+
+func scanPower(rows pgx.Rows) (domain.PowerReading, error) {
+	var p domain.PowerReading
+	var period string
+	err := rows.Scan(&p.SiteID, &p.At, &period, &p.KW, &p.Amps, &p.KWh, &p.RangeMin, &p.RangeMax, &p.AmpsDivisor, &p.Source)
+	p.Period = domain.OperatingPeriod(period)
+	return p, err
+}
+
+func (r *RegistryRepository) PowerReadings(ctx context.Context, siteID string, from, to time.Time) ([]domain.PowerReading, error) {
+	if len(uuidsOnly([]string{siteID})) == 0 {
+		return nil, nil
+	}
+	rows, err := r.db.q(ctx).Query(ctx,
+		`SELECT `+powerCols+` FROM registry_power_readings
+		  WHERE site_id = $1 AND reading_at >= $2 AND reading_at < $3 ORDER BY reading_at`, siteID, from.UTC(), to.UTC())
+	if err != nil {
+		return nil, mapErr(err, "")
+	}
+	defer rows.Close()
+	var out []domain.PowerReading
+	for rows.Next() {
+		p, err := scanPower(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (r *RegistryRepository) LatestPower(ctx context.Context, siteIDs []string) (map[string]domain.PowerReading, error) {
+	out := map[string]domain.PowerReading{}
+	siteIDs = uuidsOnly(siteIDs)
+	if len(siteIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.q(ctx).Query(ctx,
+		`SELECT DISTINCT ON (site_id) `+powerCols+` FROM registry_power_readings
+		  WHERE site_id = ANY($1::uuid[]) ORDER BY site_id, reading_at DESC`, siteIDs)
+	if err != nil {
+		return nil, mapErr(err, "")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		p, err := scanPower(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[p.SiteID] = p
+	}
+	return out, rows.Err()
+}

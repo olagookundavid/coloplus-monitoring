@@ -3940,7 +3940,7 @@
                 }
             },
             "post": {
-                "description": "A new site starts as pending acceptance; asking for status active is refused (DECISIONS 099). Set its voltage range, then it goes live through acceptance.",
+                "description": "A new site starts as pending acceptance; asking for status active is refused (DECISIONS 099). Set its five kW ranges, then it goes live through acceptance.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4064,7 +4064,7 @@
                 }
             },
             "put": {
-                "description": "Making a site active (from pending or suspended) needs its voltage range to be set and takes its first reading; without the range the answer is 400 (DECISIONS 099).",
+                "description": "Making a site active (from pending or suspended) needs its kW ranges for all five operating periods to be set and takes its first reading; without them the answer is 400 (DECISIONS 099, 101).",
                 "consumes": [
                     "application/json"
                 ],
@@ -4699,7 +4699,7 @@
                 }
             },
             "put": {
-                "description": "Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. A live (active) site must keep its voltage range: clearing it answers 400 (DECISIONS 099). Recorded in the audit log.",
+                "description": "Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. The voltage range is the old input and no longer needed to go live; the kW ranges (`/power-ranges`) are (DECISIONS 101). Recorded in the audit log.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4772,6 +4772,116 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/sites/{id}/power": {
+            "get": {
+                "description": "Every reading of the local day (at most 288) with its period, kW, amps (kW x 1000 / 48) and kWh (kW x 5 / 60), and the day's total kWh (the sum of the readings' own kWh) and highest amps. The readings are generated, never metered (source says so). A day still in progress, or with readings missing, has complete false and is not a finished day. Needs registry.detail.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "A day of five-minute kW readings, with the day's totals",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Local day, 2026-12-20",
+                        "name": "date",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.PowerDayDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/sites/{id}/power-ranges": {
+            "get": {
+                "description": "Overnight 00:00-07:00, Ramp-up 07:00-11:00, Peak 11:00-17:00, Traffic 17:00-21:00 and Cooldown 21:00-24:00 (Africa/Lagos), each with the minimum and maximum kW the site owner set and the amps worked out from them. The periods and hours are fixed by the system. A site needs all five before it can go live (DECISIONS 101). For Coloplus staff.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "A site's kW ranges for the five operating periods",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.PowerRangesDTO"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replaces all five ranges; every period is required, with 0 \u003c= min_kw \u003c= max_kw \u003c= 1000. Only the kW values can be set: the period names, hours and the amps conversion are not editable, and amps are never entered. For supervisors on their own sites and administrators. Recorded in the audit log.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Set a site's kW ranges",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The five ranges",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.PowerRangesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.PowerRangesDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -8261,6 +8371,44 @@
                 }
             }
         },
+        "dto.PowerDayDTO": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string",
+                    "example": "2026-12-20"
+                },
+                "readings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PowerReadingDTO"
+                    }
+                },
+                "summary": {
+                    "$ref": "#/definitions/dto.PowerDaySummaryDTO"
+                }
+            }
+        },
+        "dto.PowerDaySummaryDTO": {
+            "type": "object",
+            "properties": {
+                "complete": {
+                    "type": "boolean"
+                },
+                "expected_readings": {
+                    "type": "integer"
+                },
+                "max_amps": {
+                    "type": "number"
+                },
+                "readings": {
+                    "type": "integer"
+                },
+                "total_kwh": {
+                    "type": "number"
+                }
+            }
+        },
         "dto.PowerModeRequest": {
             "type": "object",
             "properties": {
@@ -8306,6 +8454,112 @@
                 },
                 "repeated": {
                     "type": "boolean"
+                }
+            }
+        },
+        "dto.PowerRangeDTO": {
+            "type": "object",
+            "properties": {
+                "end_hour": {
+                    "type": "integer",
+                    "example": 11
+                },
+                "hours": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Ramp-up"
+                },
+                "max_amps": {
+                    "type": "number"
+                },
+                "max_kw": {
+                    "type": "number"
+                },
+                "min_amps": {
+                    "type": "number"
+                },
+                "min_kw": {
+                    "type": "number"
+                },
+                "period": {
+                    "type": "string",
+                    "example": "ramp_up"
+                },
+                "start_hour": {
+                    "type": "integer",
+                    "example": 7
+                }
+            }
+        },
+        "dto.PowerRangeRequest": {
+            "type": "object",
+            "properties": {
+                "max_kw": {
+                    "type": "number"
+                },
+                "min_kw": {
+                    "type": "number"
+                },
+                "period": {
+                    "type": "string",
+                    "example": "peak"
+                }
+            }
+        },
+        "dto.PowerRangesDTO": {
+            "type": "object",
+            "properties": {
+                "complete": {
+                    "type": "boolean"
+                },
+                "periods": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PowerRangeDTO"
+                    }
+                },
+                "timezone": {
+                    "type": "string",
+                    "example": "Africa/Lagos"
+                }
+            }
+        },
+        "dto.PowerRangesRequest": {
+            "type": "object",
+            "properties": {
+                "periods": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PowerRangeRequest"
+                    }
+                }
+            }
+        },
+        "dto.PowerReadingDTO": {
+            "type": "object",
+            "properties": {
+                "amps": {
+                    "type": "number"
+                },
+                "at": {
+                    "type": "string"
+                },
+                "kw": {
+                    "type": "number"
+                },
+                "kwh": {
+                    "type": "number"
+                },
+                "period": {
+                    "type": "string",
+                    "example": "peak"
+                },
+                "source": {
+                    "type": "string",
+                    "example": "generated"
                 }
             }
         },
@@ -8598,6 +8852,14 @@
                 },
                 "pending_entries": {
                     "type": "integer"
+                },
+                "power": {
+                    "description": "Power is the last generated five-minute kW reading, for registry.detail.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.RegistryPowerDTO"
+                        }
+                    ]
                 },
                 "power_mode": {
                     "description": "PowerMode is what is running the site now (grid, generator, battery),\nread from the generator and grid; null when it cannot be told. PowerSources\nare the choices \"Change power mode\" offers. Both come to whoever holds\nregistry.detail.",
@@ -8978,6 +9240,28 @@
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "dto.RegistryPowerDTO": {
+            "type": "object",
+            "properties": {
+                "amps": {
+                    "type": "number"
+                },
+                "at": {
+                    "type": "string"
+                },
+                "kw": {
+                    "type": "number"
+                },
+                "period": {
+                    "type": "string",
+                    "example": "peak"
+                },
+                "source": {
+                    "type": "string",
+                    "example": "generated"
                 }
             }
         },

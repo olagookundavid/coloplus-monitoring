@@ -165,6 +165,9 @@ type Figures struct {
 	// RegistryBackdateHours is how far back a person may set the time something
 	// happened in the uptime registry; an older entry waits for a supervisor.
 	RegistryBackdateHours int
+	// AmpsDivisor turns kW into amps: amps = kW x 1000 / AmpsDivisor (DECISIONS 101).
+	// A setting of the system, never of a site owner.
+	AmpsDivisor float64
 }
 
 // Periods configures closing reporting months.
@@ -215,7 +218,9 @@ type Jobs struct {
 	AttachmentGCCron     string
 	FuelAlertsCron       string
 	VoltageCron          string
-	WeeklyDigestCron     string
+	// PowerCron makes the five-minute kW readings (DECISIONS 101).
+	PowerCron        string
+	WeeklyDigestCron string
 	// WeeklyDigestEnabled turns the Monday email on (the default, DECISIONS 060);
 	// every user can opt out of it.
 	WeeklyDigestEnabled bool
@@ -308,6 +313,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			MaintenanceMaxHours:        r.integer("MAINTENANCE_MAX_HOURS", 8),
 			MaintenanceMonthlyCapHours: r.integer("MAINTENANCE_MONTHLY_CAP_HOURS", 12),
 			RegistryBackdateHours:      r.integer("REGISTRY_BACKDATE_HOURS", 6),
+			AmpsDivisor:                r.float("POWER_AMPS_DIVISOR", 48),
 		},
 		Periods:   Periods{CloseGraceDays: r.integer("PERIOD_CLOSE_GRACE_DAYS", 5)},
 		SLA:       SLA{TargetPercent: r.float("SLA_TARGET_PERCENT", 99.5), AtRiskPoints: r.float("SLA_AT_RISK_POINTS", 0.2)},
@@ -332,6 +338,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			AttachmentGCCron:     r.str("JOB_ATTACHMENT_GC_CRON", "17 3 * * *"),
 			FuelAlertsCron:       r.str("JOB_FUEL_ALERTS_CRON", "*/10 * * * *"),
 			VoltageCron:          r.str("JOB_VOLTAGE_CRON", "2 * * * *"),
+			PowerCron:            r.str("JOB_POWER_CRON", "*/5 * * * *"),
 			WeeklyDigestCron:     r.str("JOB_WEEKLY_DIGEST_CRON", "0 7 * * 1"),
 			WeeklyDigestEnabled:  r.boolean("WEEKLY_DIGEST_ENABLED", true),
 			RetentionCron:        r.str("JOB_RETENTION_CRON", "37 3 * * *"),
@@ -433,6 +440,9 @@ func (c Config) validate() []error {
 	if f := c.Figures; f.MaintenanceNoticeHours < 0 || f.MaintenanceNoticeHours > 720 || f.MaintenanceMaxHours < 1 || f.MaintenanceMaxHours > 24 ||
 		f.MonthlyCapOutOfRange() {
 		bad("MAINTENANCE_NOTICE_HOURS must be 0 to 720, MAINTENANCE_MAX_HOURS 1 to 24 and MAINTENANCE_MONTHLY_CAP_HOURS 1 to 720 (and at least the maximum)")
+	}
+	if c.Figures.AmpsDivisor <= 0 {
+		bad("POWER_AMPS_DIVISOR must be more than 0")
 	}
 	if c.Figures.RegistryBackdateHours < 1 || c.Figures.RegistryBackdateHours > 72 {
 		bad("REGISTRY_BACKDATE_HOURS must be 1 to 72")

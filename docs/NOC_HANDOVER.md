@@ -45,7 +45,7 @@ Then, for each site, open its Uptime Registry panel and set the **operating valu
 | **Registry start date** | The first day counted. Set it to the day the site goes live in the portal; days before it are never counted. Until it is set, the site is not closed automatically each night. |
 | **Fuel use (litres per running hour)** | Turns generator running time into a fuel estimate. |
 | **Tank capacity** and **Low-fuel threshold** | The estimate is capped by the tank and the low-fuel email goes out at the threshold. |
-| **Voltage range** | The range the simulated voltage stays in. **Required before a site can go live:** the site cannot be handed over for inspection or made active without it, and a live site keeps it. Once the site is live the system reads it every hour. |
+| **kW ranges** | A minimum and maximum kW for each of the five fixed periods of the day (Overnight, Ramp-up, Peak, Traffic, Cooldown). **Required before a site can go live:** the site cannot be handed over for inspection or made active without all five. Once live, the system makes a reading every five minutes, and works out amps and kWh itself. The old voltage range is no longer needed. |
 
 Then open **Who is emailed** (the site's row menu, or Sites then Edit): choose who is told when the site goes down, comes back up and runs low on fuel. The list only offers people who can see the site, so add the people first (step 3) and come back, or pick them after.
 
