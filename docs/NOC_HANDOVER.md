@@ -19,7 +19,7 @@ Who does what, and in what order, to go from an empty system to a NOC team using
    ssh -t <you>@<server> 'chmod +x ~/scripts/wipe-data.sh && ~/scripts/wipe-data.sh your-admin@example.com'
    ```
    It takes a backup first, shows you what it will remove, and asks you to type `wipe coloplus`. It keeps your one administrator account, the roles and the downtime reasons list, and removes every other user, site, entry, incident, report and the audit log. Files stored in Cloudflare R2 (evidence, exports) are not touched.
-3. **Sign in as the administrator** and check Settings, Roles and access: the four NOC roles are there (NOC Manager, NOC Operators, Field Service Engineers, Head, Ops).
+3. **Sign in as the administrator** and check Settings, Roles and access: the NOC roles are there (NOC Manager, NOC Operators, Field Service Engineers, Head, Ops, Diesel Manager).
 
 ## Step 1: the administrator invites the NOC Manager
 
@@ -45,7 +45,7 @@ Then, for each site, open its Uptime Registry panel and set the **operating valu
 | **Registry start date** | The first day counted. Set it to the day the site goes live in the portal; days before it are never counted. Until it is set, the site is not closed automatically each night. |
 | **Fuel use (litres per running hour)** | Turns generator running time into a fuel estimate. |
 | **Tank capacity** and **Low-fuel threshold** | The estimate is capped by the tank and the low-fuel email goes out at the threshold. |
-| **Voltage range** | The range the simulated voltage chart stays in. |
+| **Voltage range** | The range the simulated voltage stays in. **Required before a site can go live:** the site cannot be handed over for inspection or made active without it, and a live site keeps it. Once the site is live the system reads it every hour. |
 
 Then open **Who is emailed** (the site's row menu, or Sites then Edit): choose who is told when the site goes down, comes back up and runs low on fuel. The list only offers people who can see the site, so add the people first (step 3) and come back, or pick them after.
 
@@ -58,6 +58,7 @@ Users, then **Invite user**. Choose the role and the sites that person can see:
 | **NOC Operators** | Control-room staff who mark sites up or down, record fuel, report incidents | The sites they cover |
 | **Field Service Engineers** | Same, and they also request planned maintenance | The sites they cover |
 | **Head, Ops** | Reads everything on their sites and approves planned maintenance | The sites they oversee |
+| **Diesel Manager** | Records diesel put into a tank, sets each site's low-diesel threshold, and is told when a tank is low | Every site (no assignment needed) |
 | **Customer** | The customer's own people: they see approved figures, raise disputes and tickets, accept sites | Only their own sites |
 | **NOC Manager** (another one) | A deputy | Add the sites for them, or let them create their own |
 

@@ -112,20 +112,22 @@ func newSeeder(ctx context.Context, cfg config.Config, log *slog.Logger, silent 
 		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).
 		WithFuel(fuelRepo, cfg.Fuel.LowHours).WithRoles(roleRepo).WithReportService(reportsService)
 
+	voltageGate := services.NewVoltageGate(registryRepo, clock)
 	sd := &seeder{
-		log: log, clock: clock, loc: loc,
+		registryRepo: registryRepo,
+		log:          log, clock: clock, loc: loc,
 		siteRepo: siteRepo, userRepo: userRepo, reportRepo: reportRepo,
 		incidentRepo: incidentRepo, disputeRepo: disputeRepo, acceptanceRepo: acceptanceRepo,
 		ticketRepo: ticketRepo, maintenanceRepo: maintenanceRepo, notificationRepo: notificationRepo,
 
 		users:       services.NewUserService(userRepo, siteRepo, hasher, txManager, audit, clock, nil, recoveryRepo, notifications),
-		sites:       services.NewSiteService(siteRepo, txManager, audit),
+		sites:       services.NewSiteService(siteRepo, txManager, audit, voltageGate),
 		reports:     reportsService,
 		incidents:   incidentsService,
 		corrections: services.NewCorrectionService(incidentCorrectionRepo, incidentRepo, txManager, audit, clock),
 		disputes:    services.NewDisputeService(disputeRepo, reportRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL),
 		tickets:     services.NewTicketService(ticketRepo, incidentRepo, siteRepo, userRepo, txManager, audit, clock, notifications, cfg.Mail.BaseURL),
-		acceptance:  services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL),
+		acceptance:  services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL, voltageGate),
 		maintenance: services.NewMaintenanceService(maintenanceRepo, siteRepo, userRepo, txManager, audit, clock, notifications, loc, cfg.Mail.BaseURL,
 			domain.MaintenanceRules{
 				NoticeHours: cfg.Figures.MaintenanceNoticeHours, MaxHours: cfg.Figures.MaintenanceMaxHours,
@@ -153,6 +155,7 @@ type seeder struct {
 	ticketRepo       ports.TicketRepository
 	maintenanceRepo  ports.MaintenanceRepository
 	notificationRepo ports.NotificationStore
+	registryRepo     ports.RegistryRepository
 
 	users       *services.UserService
 	sites       *services.SiteService
@@ -199,6 +202,7 @@ func allPermissions() map[domain.Permission]struct{} {
 		domain.PermFuelRead:           {},
 		domain.PermFuelRecord:         {},
 		domain.PermFuelManage:         {},
+		domain.PermFuelThreshold:      {},
 		domain.PermPeriodsManage:      {},
 		domain.PermMaintenanceRead:    {},
 		domain.PermMaintenanceRequest: {},
@@ -364,6 +368,22 @@ func (sd *seeder) ensureSite(ctx context.Context, actor domain.Actor, site domai
 	}
 	sd.log.Info("site created", "customer_site_code", created.CustomerSiteCode, "id", created.ID)
 	return created, nil
+}
+
+// ensureVoltageRange gives a site the sample voltage range a site needs before
+// it can be handed over for inspection, keeping any other operating values.
+func (sd *seeder) ensureVoltageRange(ctx context.Context, siteID, byUserID string) error {
+	ops, err := sd.registryRepo.Operations(ctx, []string{siteID})
+	if err != nil {
+		return err
+	}
+	o := ops[siteID]
+	if o.VoltageMin != nil {
+		return nil
+	}
+	lo, hi := 215.0, 235.0
+	o.SiteID, o.VoltageMin, o.VoltageMax = siteID, &lo, &hi
+	return sd.registryRepo.SaveOperations(ctx, o, byUserID, sd.clock.Now())
 }
 
 // ensureSiteSuspended puts a site into the one SiteStatus the acceptance
@@ -1123,7 +1143,7 @@ func (sd *seeder) run(ctx context.Context) error {
 		{
 			CustomerSiteCode: "CUS-IBD-007", ColoplusCode: "CPL-IBD-007", Name: "Ibadan Dugbe Hub",
 			Address: "Dugbe Market Road", Region: "South West", State: "Oyo", SiteType: "Hub",
-			PowerSources:   []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
+			PowerSources:    []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
 			ResponsibleTeam: "South West Field Team", GeneratorCapacity: "45 kVA diesel generator",
 			AccessContactName: "Kunle Adeyemi", AccessContactPhone: "+234 809 789 0123", SupervisorName: "Sam Supervisor",
 			CommissioningDate: &ibadanCommissioned, Latitude: &ibadanLat, Longitude: &ibadanLng,
@@ -1131,7 +1151,7 @@ func (sd *seeder) run(ctx context.Context) error {
 		{
 			CustomerSiteCode: "CUS-KAD-008", ColoplusCode: "CPL-KAD-008", Name: "Kaduna Barnawa Node",
 			Address: "Barnawa Low Cost", Region: "North West", State: "Kaduna", SiteType: "Node",
-			PowerSources:   []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
+			PowerSources:    []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
 			ResponsibleTeam: "North West Field Team", GeneratorCapacity: "35 kVA diesel generator",
 			AccessContactName: "Hauwa Bello", AccessContactPhone: "+234 810 890 1234", SupervisorName: "Tunde Supervisor",
 			CommissioningDate: &kadunaCommissioned, Latitude: &kadunaLat, Longitude: &kadunaLng,
@@ -1139,7 +1159,7 @@ func (sd *seeder) run(ctx context.Context) error {
 		{
 			CustomerSiteCode: "CUS-JOS-009", ColoplusCode: "CPL-JOS-009", Name: "Jos Terminus Mast",
 			Address: "Terminus Market Road", Region: "North Central", State: "Plateau", SiteType: "Mast",
-			PowerSources:   []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator, domain.SourceSolar},
+			PowerSources:    []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator, domain.SourceSolar},
 			ResponsibleTeam: "FCT Field Team", GeneratorCapacity: "40 kVA diesel generator",
 			AccessContactName: "Dalyop Pam", AccessContactPhone: "+234 811 901 2345", SupervisorName: "Sam Supervisor",
 			CommissioningDate: &josCommissioned, Latitude: &josLat, Longitude: &josLng,
@@ -1147,7 +1167,7 @@ func (sd *seeder) run(ctx context.Context) error {
 		{
 			CustomerSiteCode: "CUS-BEN-010", ColoplusCode: "CPL-BEN-010", Name: "Benin City Ugbowo Hub",
 			Address: "Ugbowo Lagos Road", Region: "South South", State: "Edo", SiteType: "Hub",
-			PowerSources:   []domain.PowerSource{domain.SourceGenerator, domain.SourceBattery},
+			PowerSources:    []domain.PowerSource{domain.SourceGenerator, domain.SourceBattery},
 			ResponsibleTeam: "South South Field Team", GeneratorCapacity: "50 kVA diesel generator",
 			AccessContactName: "Osaretin Igbinedion", AccessContactPhone: "+234 812 012 3456", SupervisorName: "Tunde Supervisor",
 			CommissioningDate: &beninCommissioned, Latitude: &beninLat, Longitude: &beninLng,
@@ -1155,7 +1175,7 @@ func (sd *seeder) run(ctx context.Context) error {
 		{
 			CustomerSiteCode: "CUS-WAR-011", ColoplusCode: "CPL-WAR-011", Name: "Warri Effurun Node",
 			Address: "Effurun Roundabout", Region: "South South", State: "Delta", SiteType: "Node",
-			PowerSources:   []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
+			PowerSources:    []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
 			ResponsibleTeam: "South South Field Team", GeneratorCapacity: "35 kVA diesel generator",
 			AccessContactName: "Efe Oghenejobo", AccessContactPhone: "+234 813 123 4567", SupervisorName: "Sam Supervisor",
 			CommissioningDate: &warriCommissioned, Latitude: &warriLat, Longitude: &warriLng,
@@ -1629,6 +1649,12 @@ func (sd *seeder) run(ctx context.Context) error {
 	// site), requested, built, ready for inspection, rejected and on hold.
 	// coloplusAcceptance and customerAcceptance were already declared above,
 	// where the five new sites walk the same path straight to accepted.
+	// A site cannot reach inspection without its voltage range (DECISIONS 099).
+	for _, id := range []string{lekkiID, phcID, enuguID} {
+		if err := sd.ensureVoltageRange(ctx, id, supervisor.ID); err != nil {
+			return fmt.Errorf("setting a voltage range: %w", err)
+		}
+	}
 	if err := sd.ensureAcceptanceAccepted(ctx, coloplusAcceptance, customerAcceptance, lekkiID); err != nil {
 		return fmt.Errorf("seeding Lekki acceptance: %w", err)
 	}

@@ -16,6 +16,9 @@ type SiteService struct {
 	// users lets a site created by someone who does not reach every site be
 	// assigned to its creator, so they can see what they just made.
 	users ports.UserRepository
+	// gate is the rule that a site goes live only with a voltage range set and
+	// a first reading made (DECISIONS 099).
+	gate *VoltageGate
 }
 
 // WithCreatorScope assigns a new site to a creator whose reach is limited to
@@ -26,8 +29,14 @@ func (s *SiteService) WithCreatorScope(users ports.UserRepository) *SiteService 
 	return s
 }
 
-func NewSiteService(sites ports.SiteRepository, tx ports.TxManager, audit *AuditService) *SiteService {
-	return &SiteService{sites: sites, tx: tx, audit: audit}
+func NewSiteService(sites ports.SiteRepository, tx ports.TxManager, audit *AuditService, gate *VoltageGate) *SiteService {
+	return &SiteService{sites: sites, tx: tx, audit: audit, gate: gate}
+}
+
+// errNewSiteNotActive is the answer to a new site asked to start active. It
+// starts pending acceptance and goes live once its voltage range is set.
+func errNewSiteNotActive() error {
+	return invalid("a new site starts as pending acceptance; set its voltage range, then it goes live through acceptance")
 }
 
 const (
@@ -56,6 +65,9 @@ func (s *SiteService) Create(ctx context.Context, actor domain.Actor, site domai
 	site = withDefaults(site)
 	if err := site.Validate(); err != nil {
 		return domain.Site{}, invalid("%s", err.Error())
+	}
+	if site.Status == domain.SiteActive {
+		return domain.Site{}, errNewSiteNotActive()
 	}
 
 	var created domain.Site
@@ -138,8 +150,15 @@ func (s *SiteService) Update(ctx context.Context, actor domain.Actor, id string,
 	}
 
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if _, err := s.sites.GetByID(ctx, id); err != nil {
+		before, err := s.sites.GetByID(ctx, id)
+		if err != nil {
 			return err
+		}
+		// Becoming active needs the voltage range and a first reading.
+		if site.Status == domain.SiteActive && before.Status != domain.SiteActive {
+			if err := s.gate.AdmitLive(ctx, id); err != nil {
+				return err
+			}
 		}
 		if err := s.sites.Update(ctx, site); err != nil {
 			return err

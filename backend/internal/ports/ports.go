@@ -794,6 +794,9 @@ type RegistryRepository interface {
 
 	Operations(ctx context.Context, siteIDs []string) (map[string]domain.SiteOperations, error)
 	SaveOperations(ctx context.Context, ops domain.SiteOperations, by string, at time.Time) error
+	// SetFuelThreshold writes only the site's low-diesel threshold, leaving its
+	// other operating values as they are.
+	SetFuelThreshold(ctx context.Context, siteID string, litres *float64, by string, at time.Time) error
 	// SetFuelRate writes the site's agreed litres per hour and tank size.
 	SetFuelRate(ctx context.Context, siteID string, lph, tankLitres *float64) error
 	// StartRegistry records the first day of registry reports unless one is set.

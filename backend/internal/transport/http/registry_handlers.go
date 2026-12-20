@@ -562,7 +562,7 @@ func (a *api) siteOperations(c *gin.Context) {
 // saveSiteOperations godoc
 //
 //	@Summary		Set a site's operating values
-//	@Description	Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. Recorded in the audit log.
+//	@Description	Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. A live (active) site must keep its voltage range: clearing it answers 400 (DECISIONS 099). Recorded in the audit log.
 //	@Tags			registry
 //	@Accept			json
 //	@Produce		json
@@ -594,6 +594,53 @@ func (a *api) saveSiteOperations(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, operationsDTO(v))
+}
+
+func fuelThresholdDTO(v services.FuelThresholdView) dto.FuelThresholdDTO {
+	return dto.FuelThresholdDTO{FuelThresholdLitres: v.FuelThresholdLitres, TankCapacityLitres: v.TankCapacityLitres}
+}
+
+// siteFuelThreshold godoc
+//
+//	@Summary		A site's low-diesel threshold
+//	@Description	The litres at or under which the site's tank counts as low, with the tank size beside it. For whoever may set it (fuel.threshold or sites.configure).
+//	@Tags			fuel
+//	@Produce		json
+//	@Param			id	path		string	true	"Site id"
+//	@Success		200	{object}	dto.FuelThresholdDTO
+//	@Router			/api/v1/sites/{id}/fuel-threshold [get]
+func (a *api) siteFuelThreshold(c *gin.Context) {
+	v, err := a.registry.FuelThreshold(c.Request.Context(), actorFrom(c), c.Param("id"))
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, fuelThresholdDTO(v))
+}
+
+// saveSiteFuelThreshold godoc
+//
+//	@Summary		Set a site's low-diesel threshold
+//	@Description	Sets only the threshold (litres; null clears it) and touches none of the site's other operating values. For the Diesel Manager (fuel.threshold) and for anyone who may configure sites. It cannot be more than the tank size. Recorded in the audit log.
+//	@Tags			fuel
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		string				true	"Site id"
+//	@Param			body	body		dto.FuelThresholdDTO	true	"Threshold"
+//	@Success		200		{object}	dto.FuelThresholdDTO
+//	@Router			/api/v1/sites/{id}/fuel-threshold [put]
+func (a *api) saveSiteFuelThreshold(c *gin.Context) {
+	var req dto.FuelThresholdDTO
+	if err := bindJSON(c, &req); err != nil {
+		a.fail(c, err)
+		return
+	}
+	v, err := a.registry.SaveFuelThreshold(c.Request.Context(), actorFrom(c), c.Param("id"), req.FuelThresholdLitres)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, fuelThresholdDTO(v))
 }
 
 func alertRuleDTO(v services.AlertRuleView) dto.AlertRuleDTO {

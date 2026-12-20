@@ -267,6 +267,8 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.POST("/sites/:id/fuel", h.recordFuel)
 	authed.GET("/sites/:id/fuel", h.fuelStatus)
 	authed.POST("/fuel/:id/void", h.voidFuel)
+	authed.GET("/sites/:id/fuel-threshold", h.siteFuelThreshold)
+	authed.PUT("/sites/:id/fuel-threshold", h.saveSiteFuelThreshold)
 
 	authed.POST("/attachments", h.requestUpload)
 	authed.GET("/attachments", h.listAttachments)

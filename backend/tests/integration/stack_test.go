@@ -179,12 +179,13 @@ func newStack(t *testing.T) *stack {
 	anomalies := services.NewAnomalyService(siteRepo, reportRepo, incidentRepo, userRepo, notifications, clock, loc, "https://app.test")
 	incidents := services.NewIncidentService(incidentRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test")
 	corrections := services.NewCorrectionService(incidentCorrectionRepo, incidentRepo, tx, audit, clock)
-	acceptance := services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test").WithEscalation(7 * 24 * time.Hour)
+	registryRepo := postgres.NewRegistryRepository(db)
+	voltageGate := services.NewVoltageGate(registryRepo, clock)
+	acceptance := services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test", voltageGate).WithEscalation(7 * 24 * time.Hour)
 	disputes := services.NewDisputeService(disputeRepo, reportRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test").WithResponseTime(72 * time.Hour)
 	tickets := services.NewTicketService(ticketRepo, incidentRepo, siteRepo, userRepo, tx, audit, clock, notifications, "https://app.test")
 	store := newFakeStore()
 	periodRepo := postgres.NewPeriodClosureRepository(db)
-	registryRepo := postgres.NewRegistryRepository(db)
 	reportService := services.NewReportService(reportRepo, siteRepo, tx, audit, clock, loc).WithPeriods(periodRepo).WithAdjustments(adjustments).WithRegistry(registryRepo, userRepo)
 	exportService := services.NewExportService(siteRepo, reportRepo, disputeRepo, incidentRepo, tx, audit, clock, loc).WithAcceptances(acceptanceRepo).WithSnapshots(postgres.NewIssuedExportRepository(db), store).WithRuns(postgres.NewCalculationRunRepository(db)).WithAdjustments(adjustments)
 	periods := services.NewPeriodService(periodRepo, exportService, tx, audit, clock, loc, 5)
@@ -216,7 +217,7 @@ func newStack(t *testing.T) *stack {
 		Auth:     auth,
 		Accounts: accounts, Notifications: notifications,
 		Users:         services.NewUserService(userRepo, siteRepo, hasher, tx, audit, clock, accounts, recoveryRepo, notifications),
-		Sites:         services.NewSiteService(siteRepo, tx, audit).WithCreatorScope(userRepo),
+		Sites:         services.NewSiteService(siteRepo, tx, audit, voltageGate).WithCreatorScope(userRepo),
 		Reports:       reportService,
 		Incidents:     incidents,
 		Corrections:   corrections,
@@ -381,11 +382,17 @@ func (s *stack) newSite(adminToken string, sources ...string) string {
 	if len(sources) == 0 {
 		sources = []string{"grid", "generator"}
 	}
-	r := s.expect(s.call("POST", "/api/v1/sites", map[string]any{
+	body := map[string]any{
 		"customer_site_code": uniq("AIR"), "coloplus_code": uniq("CP"), "name": "Test site", "state": "Lagos",
-		"power_sources": sources, "status": "active",
-	}, adminToken), 201)
-	return r.str("id")
+		"power_sources": sources,
+	}
+	// A site goes live only with its voltage range set (DECISIONS 099): it is
+	// made pending, given a range, then made active.
+	id := s.expect(s.call("POST", "/api/v1/sites", body, adminToken), 201).str("id")
+	s.expect(s.call("PUT", "/api/v1/sites/"+id+"/operations", map[string]any{"voltage_min": 215, "voltage_max": 235}, adminToken), 200)
+	body["status"] = "active"
+	s.expect(s.call("PUT", "/api/v1/sites/"+id, body, adminToken), 200)
+	return id
 }
 
 // reportDay is yesterday in Lagos, so intervals are never in the future.

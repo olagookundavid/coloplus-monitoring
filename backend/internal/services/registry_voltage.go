@@ -62,22 +62,31 @@ func (s *RegistryService) GenerateVoltage(ctx context.Context) (int, error) {
 // before hourEnd in which the site was up for the whole hour, inside its range,
 // never before the day the site joined the registry.
 func voltageForHours(siteID string, o domain.SiteOperations, events []domain.RegistryEvent, hourEnd time.Time, hours int, draw func() float64) []domain.VoltageReading {
-	if o.RegistryStartedOn == nil || o.VoltageMin == nil || o.VoltageMax == nil {
+	if o.VoltageMin == nil || o.VoltageMax == nil {
 		return nil
 	}
-	started := time.Date(o.RegistryStartedOn.Year(), o.RegistryStartedOn.Month(), o.RegistryStartedOn.Day(), 0, 0, 0, 0, hourEnd.Location())
+	// A site with no registry start date is still read (DECISIONS 099): a live
+	// site must not go quiet because nobody has made an entry yet.
+	var started time.Time
+	if o.RegistryStartedOn != nil {
+		started = time.Date(o.RegistryStartedOn.Year(), o.RegistryStartedOn.Month(), o.RegistryStartedOn.Day(), 0, 0, 0, 0, hourEnd.Location())
+	}
 	lo, hi := *o.VoltageMin, *o.VoltageMax
 	var out []domain.VoltageReading
 	for back := 1; back <= hours; back++ {
 		hs := hourEnd.Add(-time.Duration(back) * time.Hour)
-		if hs.Before(started) || hourWasDown(events, hs, hs.Add(time.Hour)) {
+		if (!started.IsZero() && hs.Before(started)) || hourWasDown(events, hs, hs.Add(time.Hour)) {
 			continue
 		}
-		v := math.Round((lo+draw()*(hi-lo))*10) / 10
-		v = math.Min(math.Max(v, lo), hi)
-		out = append(out, domain.VoltageReading{SiteID: siteID, HourStart: hs, Volts: v, RangeMin: lo, RangeMax: hi})
+		out = append(out, domain.VoltageReading{SiteID: siteID, HourStart: hs, Volts: drawVolts(lo, hi, draw), RangeMin: lo, RangeMax: hi})
 	}
 	return out
+}
+
+// drawVolts makes one reading inside [lo, hi], to one decimal.
+func drawVolts(lo, hi float64, draw func() float64) float64 {
+	v := math.Round((lo+draw()*(hi-lo))*10) / 10
+	return math.Min(math.Max(v, lo), hi)
 }
 
 // voltageBackfillHours is how far back a site's missing readings are filled in

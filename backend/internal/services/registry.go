@@ -992,6 +992,11 @@ func (s *RegistryService) SaveOperations(ctx context.Context, actor domain.Actor
 		if err != nil {
 			return err
 		}
+		// A live site keeps its voltage range (DECISIONS 099): saving the
+		// values without it would leave the site active and never read.
+		if site.Status == domain.SiteActive && in.VoltageMin == nil {
+			return invalid("a live site needs its voltage range; set the minimum and maximum")
+		}
 		if err := s.repo.SetFuelRate(ctx, siteID, in.ConsumptionLPH, in.TankCapacityLitres); err != nil {
 			return err
 		}
@@ -1017,6 +1022,70 @@ func (s *RegistryService) SaveOperations(ctx context.Context, actor domain.Actor
 		// a failure here must not turn it into an error. The hourly job still runs.
 		_, _ = s.BackfillVoltage(ctx, siteID)
 	}
+	return out, err
+}
+
+// FuelThresholdView is a site's low-diesel threshold beside its tank size.
+type FuelThresholdView struct {
+	SiteID              string
+	FuelThresholdLitres *float64
+	TankCapacityLitres  *float64
+}
+
+func (s *RegistryService) canSetThreshold(actor domain.Actor) bool {
+	return actor.Can(domain.PermFuelThreshold) || actor.Can(domain.PermSitesConfigure)
+}
+
+// FuelThreshold reads a site's low-diesel threshold.
+func (s *RegistryService) FuelThreshold(ctx context.Context, actor domain.Actor, siteID string) (FuelThresholdView, error) {
+	if !s.canSetThreshold(actor) {
+		return FuelThresholdView{}, apperrors.ErrForbidden
+	}
+	if !actor.CanAccessSite(siteID) {
+		return FuelThresholdView{}, apperrors.ErrNotFound
+	}
+	site, err := s.sites.GetByID(ctx, siteID)
+	if err != nil {
+		return FuelThresholdView{}, err
+	}
+	ops, err := s.repo.Operations(ctx, []string{siteID})
+	if err != nil {
+		return FuelThresholdView{}, err
+	}
+	return FuelThresholdView{SiteID: siteID, FuelThresholdLitres: ops[siteID].FuelThresholdLitres, TankCapacityLitres: site.TankCapacityLitres}, nil
+}
+
+// SaveFuelThreshold sets only a site's low-diesel threshold; a nil value clears
+// it. It is the narrow way in for the Diesel Manager, who may not change the
+// site's other operating values (DECISIONS 100).
+func (s *RegistryService) SaveFuelThreshold(ctx context.Context, actor domain.Actor, siteID string, litres *float64) (FuelThresholdView, error) {
+	if !s.canSetThreshold(actor) {
+		return FuelThresholdView{}, apperrors.ErrForbidden
+	}
+	if !actor.CanAccessSite(siteID) {
+		return FuelThresholdView{}, apperrors.ErrNotFound
+	}
+	if litres != nil && (*litres < 0 || *litres > 1_000_000) {
+		return FuelThresholdView{}, invalid("the fuel threshold must be 0 or more")
+	}
+	var out FuelThresholdView
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		site, err := s.sites.GetByID(ctx, siteID)
+		if err != nil {
+			return err
+		}
+		if litres != nil && site.TankCapacityLitres != nil && *litres > *site.TankCapacityLitres {
+			return invalid("the fuel threshold cannot be more than the tank size")
+		}
+		if err := s.repo.SetFuelThreshold(ctx, siteID, litres, actor.UserID, s.clock.Now()); err != nil {
+			return err
+		}
+		out = FuelThresholdView{SiteID: siteID, FuelThresholdLitres: litres, TankCapacityLitres: site.TankCapacityLitres}
+		return s.audit.RecordInTx(ctx, domain.AuditEvent{
+			ActorID: actor.UserID, Action: "site.fuel_threshold_changed", EntityType: "site", EntityID: siteID,
+			Metadata: map[string]any{"fuel_threshold_litres": litres},
+		})
+	})
 	return out, err
 }
 

@@ -3940,6 +3940,7 @@
                 }
             },
             "post": {
+                "description": "A new site starts as pending acceptance; asking for status active is refused (DECISIONS 099). Set its voltage range, then it goes live through acceptance.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4063,6 +4064,7 @@
                 }
             },
             "put": {
+                "description": "Making a site active (from pending or suspended) needs its voltage range to be set and takes its first reading; without the range the answer is 400 (DECISIONS 099).",
                 "consumes": [
                     "application/json"
                 ],
@@ -4500,6 +4502,74 @@
                 }
             }
         },
+        "/api/v1/sites/{id}/fuel-threshold": {
+            "get": {
+                "description": "The litres at or under which the site's tank counts as low, with the tank size beside it. For whoever may set it (fuel.threshold or sites.configure).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "fuel"
+                ],
+                "summary": "A site's low-diesel threshold",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.FuelThresholdDTO"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Sets only the threshold (litres; null clears it) and touches none of the site's other operating values. For the Diesel Manager (fuel.threshold) and for anyone who may configure sites. It cannot be more than the tank size. Recorded in the audit log.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "fuel"
+                ],
+                "summary": "Set a site's low-diesel threshold",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Threshold",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.FuelThresholdDTO"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.FuelThresholdDTO"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/sites/{id}/incidents": {
             "post": {
                 "description": "Records a fault. Use impact no_outage for a fault that interrupted nothing, so it stays apart from service interruptions. The start time is when the fault began; the detection time defaults to it.",
@@ -4629,7 +4699,7 @@
                 }
             },
             "put": {
-                "description": "Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. Recorded in the audit log.",
+                "description": "Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. A live (active) site must keep its voltage range: clearing it answers 400 (DECISIONS 099). Recorded in the audit log.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6792,6 +6862,17 @@
                 },
                 "site_name": {
                     "type": "string"
+                }
+            }
+        },
+        "dto.FuelThresholdDTO": {
+            "type": "object",
+            "properties": {
+                "fuel_threshold_litres": {
+                    "type": "number"
+                },
+                "tank_capacity_litres": {
+                    "type": "number"
                 }
             }
         },

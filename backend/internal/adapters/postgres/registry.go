@@ -258,6 +258,15 @@ func (r *RegistryRepository) SaveOperations(ctx context.Context, ops domain.Site
 	return mapErr(err, "")
 }
 
+func (r *RegistryRepository) SetFuelThreshold(ctx context.Context, siteID string, litres *float64, by string, at time.Time) error {
+	_, err := r.db.q(ctx).Exec(ctx,
+		`INSERT INTO site_operations (site_id, fuel_threshold_litres, updated_by, updated_at) VALUES ($1, $2, $3, $4)
+		 ON CONFLICT (site_id) DO UPDATE SET fuel_threshold_litres = EXCLUDED.fuel_threshold_litres,
+		   updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
+		siteID, litres, by, at.UTC())
+	return mapErr(err, "")
+}
+
 func (r *RegistryRepository) SetFuelRate(ctx context.Context, siteID string, lph, tankLitres *float64) error {
 	_, err := r.db.q(ctx).Exec(ctx,
 		`UPDATE sites SET consumption_lph = $2, tank_capacity_litres = $3, updated_at = now() WHERE id = $1`, siteID, lph, tankLitres)

@@ -180,7 +180,8 @@ func TestRegistry_FuelFollowsTheGeneratorAndTheLowAlertGoesToChosenPeople(t *tes
 
 	// Raise the threshold above the level: low. The default goes to the supervisors and reporters on the site.
 	w.expect(w.call("PUT", ops, map[string]any{
-		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 495, "registry_started_on": started,
+		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 495,
+		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
 	}, w.admin), 200)
 	lowMails := func(addr string) int {
 		n := 0
@@ -238,8 +239,19 @@ func TestRegistry_SimulatedVoltageStaysInRangeAndIsStaffOnly(t *testing.T) {
 	// Saving the range already filled in the hours since the site joined the
 	// registry, so the hourly run has nothing left to add, and an hour keeps
 	// the reading it has.
-	if n, err := w.registry.GenerateVoltage(t.Context()); err != nil || n != 0 {
-		t.Fatalf("the saved range should already have filled the hours: made %d more (err %v)", n, err)
+	var before, after int
+	count := func(n *int) {
+		if err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM registry_voltage WHERE site_id = $1`, w.site).Scan(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count(&before)
+	if _, err := w.registry.GenerateVoltage(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	count(&after)
+	if before == 0 || after != before {
+		t.Fatalf("the saved range should already have filled the hours: %d readings before the run, %d after", before, after)
 	}
 	yesterday := time.Now().In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
 	day := w.expect(w.call("GET", "/api/v1/sites/"+w.site+"/registry?from="+yesterday+"&to="+yesterday, nil, w.supervisor), 200).list("days")[0].(map[string]any)

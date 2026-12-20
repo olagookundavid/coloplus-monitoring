@@ -202,15 +202,16 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}).WithReports(reportRepo)
 	fuelService := services.NewFuelService(fuelRepo, siteRepo, reportRepo, userRepo, txManager, audit, clock,
 		notifications, loc, cfg.Mail.BaseURL, cfg.Fuel.LowHours)
+	registryRepo := postgres.NewRegistryRepository(db)
+	voltageGate := services.NewVoltageGate(registryRepo, clock)
 	acceptance := services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, txManager, audit, clock,
-		notifications, loc, cfg.Mail.BaseURL).WithEscalation(time.Duration(cfg.Response.AcceptanceEscalateDays) * 24 * time.Hour)
+		notifications, loc, cfg.Mail.BaseURL, voltageGate).WithEscalation(time.Duration(cfg.Response.AcceptanceEscalateDays) * 24 * time.Hour)
 	sla := domain.SLA{TargetPercent: cfg.SLA.TargetPercent, AtRiskPoints: cfg.SLA.AtRiskPoints}
 	maintenanceRepo := postgres.NewMaintenanceRepository(db)
 	adjustments := services.NewAdjustments(maintenanceRepo, reportRepo, loc, cfg.Figures.MidnightCarryOver)
 	directory := services.NewDirectoryService(postgres.NewDirectoryRepository(db), log)
 	dashboard := services.NewDashboardService(siteRepo, reportRepo, incidentRepo, fuelRepo, clock, loc, cfg.Dashboard.CacheTTL, cfg.Fuel.LowHours).WithSLA(sla).WithAdjustments(adjustments)
 	periodRepo := postgres.NewPeriodClosureRepository(db)
-	registryRepo := postgres.NewRegistryRepository(db)
 	registryService := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, txManager, audit, clock, notifications, loc,
 		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).WithFuel(fuelRepo, cfg.Fuel.LowHours)
 	roleRepo := postgres.NewRoleRepository(db)
@@ -374,7 +375,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Accounts:      accounts,
 		Notifications: notifications,
 		Users:         services.NewUserService(userRepo, siteRepo, hasher, txManager, audit, clock, accounts, recoveryRepo, notifications),
-		Sites:         services.NewSiteService(siteRepo, txManager, audit).WithCreatorScope(userRepo),
+		Sites:         services.NewSiteService(siteRepo, txManager, audit, voltageGate).WithCreatorScope(userRepo),
 		Reports:       reportService,
 		Incidents:     incidents,
 		Registry:      registryService,

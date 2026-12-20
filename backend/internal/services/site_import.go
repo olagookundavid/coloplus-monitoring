@@ -130,6 +130,20 @@ func (s *SiteService) ImportCSV(ctx context.Context, actor domain.Actor, data []
 			}
 			seenCustomerCode[key] = rec.line
 		}
+		// A site goes live only with a voltage range (DECISIONS 099).
+		if len(problems) == 0 && site.Status == domain.SiteActive {
+			switch {
+			case action == ImportCreate:
+				problems = append(problems, "status: a new site starts as pending acceptance and goes live once its voltage range is set")
+			case current[site.ID].Status != domain.SiteActive:
+				if _, err := s.gate.RequireRange(ctx, site.ID); err != nil {
+					if !errors.Is(err, apperrors.ErrInvalidInput) {
+						return SiteImportResult{}, err
+					}
+					problems = append(problems, "status: set the site's voltage range (minimum and maximum) before it goes live")
+				}
+			}
+		}
 		if len(problems) > 0 {
 			row.Action, row.Problems = ImportError, problems
 			res.Rejected++
@@ -166,6 +180,11 @@ func (s *SiteService) ImportCSV(ctx context.Context, actor domain.Actor, data []
 					return err
 				}
 			case ImportUpdate:
+				if p.site.Status == domain.SiteActive && current[p.site.ID].Status != domain.SiteActive {
+					if err := s.gate.AdmitLive(ctx, p.site.ID); err != nil {
+						return err
+					}
+				}
 				if err := s.sites.Update(ctx, p.site); err != nil {
 					return err
 				}

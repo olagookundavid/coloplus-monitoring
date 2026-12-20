@@ -336,6 +336,13 @@ type SiteOperationsDTO struct {
 	RegistryStartedOn *string `json:"registry_started_on"`
 }
 
+// FuelThresholdDTO is a site's low-diesel threshold. The tank size is shown
+// beside it and is read only here (DECISIONS 100).
+type FuelThresholdDTO struct {
+	FuelThresholdLitres *float64 `json:"fuel_threshold_litres"`
+	TankCapacityLitres  *float64 `json:"tank_capacity_litres,omitempty"`
+}
+
 // AlertPersonDTO names one person an alert goes to.
 type AlertPersonDTO struct {
 	ID   string `json:"id"`
