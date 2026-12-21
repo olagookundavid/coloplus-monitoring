@@ -168,6 +168,9 @@ type Figures struct {
 	// AmpsDivisor turns kW into amps: amps = kW x 1000 / AmpsDivisor (DECISIONS 101).
 	// A setting of the system, never of a site owner.
 	AmpsDivisor float64
+	// PowerInterval is how often a kW reading is made: 15m, 1h or 24h (DECISIONS 102).
+	// A setting of the system, never of a site owner.
+	PowerInterval time.Duration
 }
 
 // Periods configures closing reporting months.
@@ -218,7 +221,8 @@ type Jobs struct {
 	AttachmentGCCron     string
 	FuelAlertsCron       string
 	VoltageCron          string
-	// PowerCron makes the five-minute kW readings (DECISIONS 101).
+	// PowerCron is how often the job looks for kW readings to make (DECISIONS 101);
+	// the readings themselves come at POWER_INTERVAL.
 	PowerCron        string
 	WeeklyDigestCron string
 	// WeeklyDigestEnabled turns the Monday email on (the default, DECISIONS 060);
@@ -314,6 +318,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			MaintenanceMonthlyCapHours: r.integer("MAINTENANCE_MONTHLY_CAP_HOURS", 12),
 			RegistryBackdateHours:      r.integer("REGISTRY_BACKDATE_HOURS", 6),
 			AmpsDivisor:                r.float("POWER_AMPS_DIVISOR", 48),
+			PowerInterval:              r.duration("POWER_INTERVAL", 15*time.Minute),
 		},
 		Periods:   Periods{CloseGraceDays: r.integer("PERIOD_CLOSE_GRACE_DAYS", 5)},
 		SLA:       SLA{TargetPercent: r.float("SLA_TARGET_PERCENT", 99.5), AtRiskPoints: r.float("SLA_AT_RISK_POINTS", 0.2)},
@@ -440,6 +445,9 @@ func (c Config) validate() []error {
 	if f := c.Figures; f.MaintenanceNoticeHours < 0 || f.MaintenanceNoticeHours > 720 || f.MaintenanceMaxHours < 1 || f.MaintenanceMaxHours > 24 ||
 		f.MonthlyCapOutOfRange() {
 		bad("MAINTENANCE_NOTICE_HOURS must be 0 to 720, MAINTENANCE_MAX_HOURS 1 to 24 and MAINTENANCE_MONTHLY_CAP_HOURS 1 to 720 (and at least the maximum)")
+	}
+	if pi := c.Figures.PowerInterval; pi != 15*time.Minute && pi != time.Hour && pi != 24*time.Hour {
+		bad("POWER_INTERVAL must be 15m, 1h or 24h")
 	}
 	if c.Figures.AmpsDivisor <= 0 {
 		bad("POWER_AMPS_DIVISOR must be more than 0")

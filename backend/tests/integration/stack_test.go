@@ -180,7 +180,7 @@ func newStack(t *testing.T) *stack {
 	incidents := services.NewIncidentService(incidentRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test")
 	corrections := services.NewCorrectionService(incidentCorrectionRepo, incidentRepo, tx, audit, clock)
 	registryRepo := postgres.NewRegistryRepository(db)
-	liveGate := services.NewLiveGate(registryRepo, clock, loc, 48)
+	liveGate := services.NewLiveGate(registryRepo, clock, loc, 48, 15*time.Minute)
 	acceptance := services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test", liveGate).WithEscalation(7 * 24 * time.Hour)
 	disputes := services.NewDisputeService(disputeRepo, reportRepo, siteRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test").WithResponseTime(72 * time.Hour)
 	tickets := services.NewTicketService(ticketRepo, incidentRepo, siteRepo, userRepo, tx, audit, clock, notifications, "https://app.test")

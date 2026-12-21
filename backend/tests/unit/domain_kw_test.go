@@ -9,7 +9,7 @@ import (
 	"coloplus-backend/internal/domain"
 )
 
-// A full simulated day: 288 readings, every one inside its period's range, never
+// A full simulated day at the default 15 minutes: 96 readings, every one inside its period's range, never
 // the same as the one before, higher at peak than overnight, and the amps and
 // the energy follow the stated formulas.
 func TestKW_OneDayStaysInRangeAndFollowsTheSchedule(t *testing.T) {
@@ -34,7 +34,7 @@ func TestKW_OneDayStaysInRangeAndFollowsTheSchedule(t *testing.T) {
 	count := map[domain.OperatingPeriod]int{}
 	n, kwh := 0, 0.0
 	day := time.Date(2026, 12, 1, 0, 0, 0, 0, lagos)
-	for slot := day; slot.Before(day.AddDate(0, 0, 1)); slot = slot.Add(domain.PowerSlot) {
+	for slot := day; slot.Before(day.AddDate(0, 0, 1)); slot = slot.Add(domain.DefaultPowerInterval) {
 		spec, pos := domain.PeriodAt(slot)
 		b := bands[spec.Period]
 		kw := domain.NextKW(b, pos, prev, rng.Float64)
@@ -46,13 +46,13 @@ func TestKW_OneDayStaysInRangeAndFollowsTheSchedule(t *testing.T) {
 		}
 		sum[spec.Period] += kw
 		count[spec.Period]++
-		kwh += domain.EnergyKWh(kw)
+		kwh += domain.EnergyKWh(kw, 15)
 		n++
 		v := kw
 		prev = &v
 	}
-	if n != domain.PowerSlotsPerDay {
-		t.Fatalf("readings in a day = %d, want 288", n)
+	if n != 96 {
+		t.Fatalf("readings in a day = %d, want 96", n)
 	}
 	// Peak leans high within its range and overnight leans low.
 	peak := (sum[domain.PeriodPeak]/float64(count[domain.PeriodPeak]) - 3.5) / (8 - 3.5)
@@ -71,12 +71,59 @@ func TestKW_OneDayStaysInRangeAndFollowsTheSchedule(t *testing.T) {
 	if a := domain.AmpsFor(8, 48); a != 166.67 {
 		t.Fatalf("8 kW = %v A, want 166.67", a)
 	}
-	if e := domain.EnergyKWh(6); math.Abs(e-0.5) > 1e-9 {
-		t.Fatalf("6 kW for five minutes = %v kWh, want 0.5", e)
+	for _, c := range []struct {
+		up   int
+		want float64
+	}{{5, 0.5}, {15, 1.5}, {60, 6}, {1440, 144}} {
+		if e := domain.EnergyKWh(6, c.up); math.Abs(e-c.want) > 1e-9 {
+			t.Fatalf("6 kW for %d minutes = %v kWh, want %v", c.up, e, c.want)
+		}
 	}
 
 	// All five periods are required, once each.
 	if len(domain.ValidatePowerProfile([]domain.PowerBand{bands[domain.PeriodPeak]})) == 0 {
 		t.Fatal("a profile with one period was accepted")
+	}
+}
+
+// The three options for how often a reading is made line up with the clock, and
+// a once-a-day reading is the average of the day's hours, inside the day's range
+// and never the same as the day before.
+func TestKW_IntervalsAndTheDailyReading(t *testing.T) {
+	at := time.Date(2026, 12, 1, 14, 37, 20, 0, lagos)
+	for _, c := range []struct {
+		every time.Duration
+		start string
+		next  string
+	}{
+		{15 * time.Minute, "14:30", "14:45"},
+		{time.Hour, "14:00", "15:00"},
+		{24 * time.Hour, "00:00", "00:00"},
+	} {
+		s := domain.SlotStart(at, c.every, lagos)
+		if s.Format("15:04") != c.start || domain.NextSlot(s, c.every, lagos).Format("15:04") != c.next {
+			t.Fatalf("%v: slot %s, next %s", c.every, s.Format("15:04"), domain.NextSlot(s, c.every, lagos).Format("15:04"))
+		}
+		if domain.PrevSlot(s, c.every, lagos).Add(c.every).Sub(s) != 0 && c.every < 24*time.Hour {
+			t.Fatalf("%v: the slot before does not end where this one starts", c.every)
+		}
+	}
+	if _, ok := domain.ParsePowerInterval("5m"); ok {
+		t.Fatal("5m is not an option")
+	}
+
+	bands := []domain.PowerBand{
+		{Period: domain.PeriodOvernight, MinKW: 2, MaxKW: 3}, {Period: domain.PeriodRampUp, MinKW: 2.8, MaxKW: 4.2},
+		{Period: domain.PeriodPeak, MinKW: 3.5, MaxKW: 8}, {Period: domain.PeriodTraffic, MinKW: 3.1, MaxKW: 6.2},
+		{Period: domain.PeriodCooldown, MinKW: 2.1, MaxKW: 4},
+	}
+	rng := rand.New(rand.NewPCG(3, 5))
+	var prev *float64
+	for i := 0; i < 200; i++ {
+		kw, lo, hi, ok := domain.DailyKW(bands, prev, rng.Float64)
+		if !ok || kw < lo || kw > hi || (prev != nil && kw == *prev) {
+			t.Fatalf("daily reading %d: %.2f in [%.2f, %.2f] (ok %v), previous %v", i, kw, lo, hi, ok, prev)
+		}
+		prev = &kw
 	}
 }

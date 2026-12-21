@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"math"
 	"math/rand/v2"
 	"time"
 
@@ -17,11 +18,15 @@ type LiveGate struct {
 	clock   ports.Clock
 	loc     *time.Location
 	divisor float64
+	every   time.Duration // the system's reading interval
 	random  func() float64
 }
 
-func NewLiveGate(repo ports.RegistryRepository, clock ports.Clock, loc *time.Location, ampsDivisor float64) *LiveGate {
-	return &LiveGate{repo: repo, clock: clock, loc: loc, divisor: ampsDivisor, random: rand.Float64}
+func NewLiveGate(repo ports.RegistryRepository, clock ports.Clock, loc *time.Location, ampsDivisor float64, readEvery time.Duration) *LiveGate {
+	if !domain.ValidPowerInterval(readEvery) {
+		readEvery = domain.DefaultPowerInterval
+	}
+	return &LiveGate{repo: repo, clock: clock, loc: loc, divisor: ampsDivisor, every: readEvery, random: rand.Float64}
 }
 
 // errNoPowerRanges is the plain reason a site cannot go live yet.
@@ -48,8 +53,10 @@ func (g *LiveGate) RequireRanges(ctx context.Context, siteID string) ([]domain.P
 
 // AdmitLive is called inside the transaction that makes a site active. It
 // refuses a site without its ranges and, when the site has no reading yet, makes
-// the first one for the current five-minute slot, so a site is never active
-// without having been read. A slot that already has a reading keeps it.
+// the first one for the current slot, so a site is never active without having
+// been read. A slot that already has a reading keeps it. The first reading is the
+// one exception to "made only after the slot is over": it is made at once, for
+// the slot now running, and for the minutes of it that are left.
 func (g *LiveGate) AdmitLive(ctx context.Context, siteID string) error {
 	bands, err := g.RequireRanges(ctx, siteID)
 	if err != nil {
@@ -62,8 +69,17 @@ func (g *LiveGate) AdmitLive(ctx context.Context, siteID string) error {
 	if _, ok := latest[siteID]; ok {
 		return nil
 	}
-	slot := g.clock.Now().Truncate(domain.PowerSlot)
-	r, ok := newPowerReading(siteID, slot, bands, nil, g.divisor, g.loc, g.random)
+	now := g.clock.Now()
+	slot := domain.SlotStart(now, g.every, g.loc)
+	end := domain.NextSlot(slot, g.every, g.loc)
+	up := int(math.Ceil(end.Sub(now).Minutes()))
+	if whole := int(end.Sub(slot) / time.Minute); up > whole {
+		up = whole
+	}
+	if up < 1 {
+		up = 1
+	}
+	r, ok := newPowerReading(siteID, slot, g.every, up, bands, nil, g.divisor, g.loc, g.random)
 	if !ok {
 		return errNoPowerRanges()
 	}

@@ -110,9 +110,9 @@ func newSeeder(ctx context.Context, cfg config.Config, log *slog.Logger, silent 
 		WithRegistry(registryRepo, userRepo)
 	registryService := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidentsService, reportRepo, periodRepo, txManager, audit, clock, notifications, loc,
 		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).
-		WithFuel(fuelRepo, cfg.Fuel.LowHours).WithRoles(roleRepo).WithReportService(reportsService).WithAmpsDivisor(cfg.Figures.AmpsDivisor)
+		WithFuel(fuelRepo, cfg.Fuel.LowHours).WithRoles(roleRepo).WithReportService(reportsService).WithAmpsDivisor(cfg.Figures.AmpsDivisor).WithPowerInterval(cfg.Figures.PowerInterval)
 
-	liveGate := services.NewLiveGate(registryRepo, clock, loc, cfg.Figures.AmpsDivisor)
+	liveGate := services.NewLiveGate(registryRepo, clock, loc, cfg.Figures.AmpsDivisor, cfg.Figures.PowerInterval)
 	sd := &seeder{
 		registryRepo: registryRepo,
 		log:          log, clock: clock, loc: loc,

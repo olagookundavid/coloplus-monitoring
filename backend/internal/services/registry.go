@@ -41,6 +41,8 @@ type RegistryService struct {
 	random       func() float64
 	// ampsDivisor turns kW into amps (default 48; DECISIONS 101).
 	ampsDivisor float64
+	// powerEvery is how often a kW reading is made (default 15 minutes; DECISIONS 102).
+	powerEvery time.Duration
 	// reportSvc revises a closed day when an entry changes it (DECISIONS 083).
 	reportSvc *ReportService
 	// roles lets an alert go to whole roles and checks the roles named.

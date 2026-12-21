@@ -208,14 +208,16 @@ type RegistryVoltageDTO struct {
 	Simulated bool      `json:"simulated"`
 }
 
-// RegistryPowerDTO is the last five-minute kW reading. kw and amps are null
-// while the site is down. It is always generated, never metered (DECISIONS 101).
+// RegistryPowerDTO is the last kW reading. kw and amps are null while the site is
+// down. It is always generated, never metered (DECISIONS 101). interval_minutes
+// is how long the reading stands for (15, 60 or 1440).
 type RegistryPowerDTO struct {
-	At     time.Time `json:"at"`
-	Period string    `json:"period" example:"peak"`
-	KW     *float64  `json:"kw"`
-	Amps   *float64  `json:"amps"`
-	Source string    `json:"source" example:"generated"`
+	At              time.Time `json:"at"`
+	IntervalMinutes int       `json:"interval_minutes" example:"15"`
+	Period          string    `json:"period" example:"peak"`
+	KW              *float64  `json:"kw"`
+	Amps            *float64  `json:"amps"`
+	Source          string    `json:"source" example:"generated"`
 }
 
 // RegistrySummaryDTO feeds the tiles above the board.

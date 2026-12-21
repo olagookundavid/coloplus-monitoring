@@ -152,7 +152,7 @@ func (a *api) registryBoard(c *gin.Context) {
 			row.Voltage = &dto.RegistryVoltageDTO{Hour: r.Voltage.Hour.In(a.loc), Volts: r.Voltage.Volts, Simulated: true}
 		}
 		if r.Power != nil {
-			row.Power = &dto.RegistryPowerDTO{At: r.Power.At.In(a.loc), Period: string(r.Power.Period), KW: r.Power.KW, Amps: r.Power.Amps, Source: domain.ReadingGenerated}
+			row.Power = &dto.RegistryPowerDTO{At: r.Power.At.In(a.loc), IntervalMinutes: int(r.Power.Interval / time.Minute), Period: string(r.Power.Period), KW: r.Power.KW, Amps: r.Power.Amps, Source: domain.ReadingGenerated}
 		}
 		row.Generator, row.GeneratorSince = trackString(r.Generator)
 		row.Grid, row.GridSince = trackString(r.Grid)
@@ -831,7 +831,13 @@ func siteIDsFromQuery(c *gin.Context) []string {
 }
 
 func powerRangesDTO(v services.PowerProfileView, tz string) dto.PowerRangesDTO {
-	out := dto.PowerRangesDTO{Timezone: tz, Complete: v.Complete, Periods: make([]dto.PowerRangeDTO, len(v.Periods))}
+	out := dto.PowerRangesDTO{
+		Timezone: tz, Complete: v.Complete, ReadingIntervalMinutes: int(v.Interval / time.Minute),
+		Periods: make([]dto.PowerRangeDTO, len(v.Periods)),
+	}
+	for _, o := range domain.PowerIntervals {
+		out.ReadingIntervalOptions = append(out.ReadingIntervalOptions, int(o/time.Minute))
+	}
 	for i, p := range v.Periods {
 		out.Periods[i] = dto.PowerRangeDTO{
 			Period: string(p.Period), Label: p.Label, StartHour: p.StartHour, EndHour: p.EndHour, Hours: p.Hours,
@@ -844,7 +850,7 @@ func powerRangesDTO(v services.PowerProfileView, tz string) dto.PowerRangesDTO {
 // sitePowerRanges godoc
 //
 //	@Summary		A site's kW ranges for the five operating periods
-//	@Description	Overnight 00:00-07:00, Ramp-up 07:00-11:00, Peak 11:00-17:00, Traffic 17:00-21:00 and Cooldown 21:00-24:00 (Africa/Lagos), each with the minimum and maximum kW the site owner set and the amps worked out from them. The periods and hours are fixed by the system. A site needs all five before it can go live (DECISIONS 101). For Coloplus staff.
+//	@Description	Overnight 00:00-07:00, Ramp-up 07:00-11:00, Peak 11:00-17:00, Traffic 17:00-21:00 and Cooldown 21:00-24:00 (Africa/Lagos), each with the minimum and maximum kW the site owner set and the amps worked out from them. The periods and hours are fixed by the system. A site needs all five before it can go live (DECISIONS 101). Also says how often a reading is made (reading_interval_minutes, one of reading_interval_options): a setting of the system, not of the site. For Coloplus staff.
 //	@Tags			registry
 //	@Produce		json
 //	@Param			id	path		string	true	"Site id"
@@ -895,8 +901,8 @@ func (a *api) saveSitePowerRanges(c *gin.Context) {
 
 // sitePower godoc
 //
-//	@Summary		A day of five-minute kW readings, with the day's totals
-//	@Description	Every reading of the local day (at most 288) with its period, kW, amps (kW x 1000 / 48) and kWh (kW x 5 / 60), and the day's total kWh (the sum of the readings' own kWh) and highest amps. The readings are generated, never metered (source says so). A day still in progress, or with readings missing, has complete false and is not a finished day. Needs registry.detail.
+//	@Summary		A day of kW readings, with the day's totals
+//	@Description	Every reading of the local day with its period, kW, amps (kW x 1000 / 48) and kWh (kW x the minutes the site was up / 60), and the day's total kWh (the sum of the readings' own kWh) and highest amps. How often a reading is made is one setting of the system: every 15 minutes (96 a day), every hour (24) or once a day (1, period "day", the average of the day's hours); each reading says its interval_minutes. A slot the site was down for all of has no reading. The readings are generated, never metered (source says so). A day still in progress, or with readings missing, has complete false and is not a finished day. Needs registry.detail.
 //	@Tags			registry
 //	@Produce		json
 //	@Param			id		path		string	true	"Site id"
@@ -917,13 +923,17 @@ func (a *api) sitePower(c *gin.Context) {
 	out := dto.PowerDayDTO{
 		Date: date.Format("2006-01-02"),
 		Summary: dto.PowerDaySummaryDTO{
-			Readings: v.Summary.Readings, Expected: v.Summary.Expected, TotalKWh: v.Summary.KWh,
+			IntervalMinutes: int(v.Summary.Interval / time.Minute),
+			Readings:        v.Summary.Readings, Expected: v.Summary.Expected, TotalKWh: v.Summary.KWh,
 			MaxAmps: v.Summary.MaxAmps, Complete: v.Summary.Complete,
 		},
 		Readings: make([]dto.PowerReadingDTO, len(v.Readings)),
 	}
 	for i, r := range v.Readings {
-		out.Readings[i] = dto.PowerReadingDTO{At: r.At.In(a.loc), Period: string(r.Period), KW: r.KW, Amps: r.Amps, KWh: r.KWh, Source: r.Source}
+		out.Readings[i] = dto.PowerReadingDTO{
+			At: r.At.In(a.loc), IntervalMinutes: int(r.Interval / time.Minute), UpMinutes: r.UpMinutes, Period: string(r.Period),
+			KW: r.KW, Amps: r.Amps, KWh: r.KWh, Source: r.Source,
+		}
 	}
 	c.JSON(http.StatusOK, out)
 }

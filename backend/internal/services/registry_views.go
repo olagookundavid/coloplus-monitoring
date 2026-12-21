@@ -70,12 +70,13 @@ type BoardVoltage struct {
 	Volts *float64
 }
 
-// BoardPower is the last generated five-minute reading (DECISIONS 101).
+// BoardPower is the last generated reading (DECISIONS 101, 102).
 type BoardPower struct {
-	At     time.Time
-	Period domain.OperatingPeriod
-	KW     *float64
-	Amps   *float64
+	At       time.Time
+	Interval time.Duration
+	Period   domain.OperatingPeriod
+	KW       *float64
+	Amps     *float64
 }
 
 // BoardSummary counts what the tiles show.
@@ -243,8 +244,8 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 				row.Voltage = bv
 			}
 			if p, ok := power[site.ID]; ok {
-				bp := &BoardPower{At: p.At, Period: p.Period}
-				if st.Value != domain.StatusDown && !slotWasDown(ev, p.At) {
+				bp := &BoardPower{At: p.At, Interval: p.Interval, Period: p.Period}
+				if st.Value != domain.StatusDown && slotUpMinutes(ev, p.At, p.At.Add(p.Interval)) > 0 {
 					kw, amps := p.KW, p.Amps
 					bp.KW, bp.Amps = &kw, &amps
 				}

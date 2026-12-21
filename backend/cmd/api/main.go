@@ -203,7 +203,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	fuelService := services.NewFuelService(fuelRepo, siteRepo, reportRepo, userRepo, txManager, audit, clock,
 		notifications, loc, cfg.Mail.BaseURL, cfg.Fuel.LowHours)
 	registryRepo := postgres.NewRegistryRepository(db)
-	liveGate := services.NewLiveGate(registryRepo, clock, loc, cfg.Figures.AmpsDivisor)
+	liveGate := services.NewLiveGate(registryRepo, clock, loc, cfg.Figures.AmpsDivisor, cfg.Figures.PowerInterval)
 	acceptance := services.NewAcceptanceService(acceptanceRepo, siteRepo, userRepo, txManager, audit, clock,
 		notifications, loc, cfg.Mail.BaseURL, liveGate).WithEscalation(time.Duration(cfg.Response.AcceptanceEscalateDays) * 24 * time.Hour)
 	sla := domain.SLA{TargetPercent: cfg.SLA.TargetPercent, AtRiskPoints: cfg.SLA.AtRiskPoints}
@@ -213,7 +213,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	dashboard := services.NewDashboardService(siteRepo, reportRepo, incidentRepo, fuelRepo, clock, loc, cfg.Dashboard.CacheTTL, cfg.Fuel.LowHours).WithSLA(sla).WithAdjustments(adjustments)
 	periodRepo := postgres.NewPeriodClosureRepository(db)
 	registryService := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, txManager, audit, clock, notifications, loc,
-		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).WithFuel(fuelRepo, cfg.Fuel.LowHours).WithAmpsDivisor(cfg.Figures.AmpsDivisor)
+		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).WithFuel(fuelRepo, cfg.Fuel.LowHours).WithAmpsDivisor(cfg.Figures.AmpsDivisor).WithPowerInterval(cfg.Figures.PowerInterval)
 	roleRepo := postgres.NewRoleRepository(db)
 	registryService.WithRoles(roleRepo)
 	fuelService.WithRegistry(registryRepo, registryService)

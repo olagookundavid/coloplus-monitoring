@@ -233,7 +233,8 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [x] Alert recipients per site and per alert type: supervisors, supervisors and reporters, or chosen people
 - [x] Hourly voltage inside a per-site range, staff-only, shown as a plain reading with a voltage chart in Past reports (decisions 079 and 086)
 - [x] A site goes live only with its voltage range set and a first reading made; the hourly job reads every active site with a range (decision 099; the range is now the five kW ranges, decision 101)
-- [x] kW readings every five minutes from five fixed periods, with amps (kW x 1000 / 48) and kWh (kW x 5 / 60) worked out and a day's total summed from the readings (decision 101); site owner sets only the kW ranges
+- [x] The reading interval is a system setting: 15 minutes (default), an hour or a day (decision 102)
+- [x] kW readings from five fixed periods, with amps (kW x 1000 / 48) and kWh (kW x minutes up / 60) worked out and a day's total summed from the readings (decision 101); site owner sets only the kW ranges
 - [ ] Spreadsheet reporting from the kW readings (Total Calculated KWH, Max Current [A], dates, tenant): waiting for the spreadsheet
 - [ ] Remove the old voltage input, job and fields once the front end has moved to the kW ranges
 - [x] Daily reports close themselves from the registry at 00:10 (decisions 077, 083): approved by the system, time with no entry counts as up, carried-over days say so, a late entry gives a visible new revision; hand entry refused from a site's registry start date and unchanged before it

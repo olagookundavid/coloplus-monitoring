@@ -32,32 +32,44 @@ type PowerRangeDTO struct {
 
 // PowerRangesDTO is a site's five ranges in day order. complete is true when all
 // five are set, which a site needs before it can go live.
+//
+// reading_interval_minutes is how often a reading is made, one setting for the
+// whole system (15, 60 or 1440); reading_interval_options lists the choices. A
+// site owner does not set it.
 type PowerRangesDTO struct {
-	Timezone string          `json:"timezone" example:"Africa/Lagos"`
-	Complete bool            `json:"complete"`
-	Periods  []PowerRangeDTO `json:"periods"`
+	Timezone               string          `json:"timezone" example:"Africa/Lagos"`
+	Complete               bool            `json:"complete"`
+	ReadingIntervalMinutes int             `json:"reading_interval_minutes" example:"15"`
+	ReadingIntervalOptions []int           `json:"reading_interval_options"`
+	Periods                []PowerRangeDTO `json:"periods"`
 }
 
-// PowerReadingDTO is one five-minute reading. source is always generated today;
-// a metered reading would say so.
+// PowerReadingDTO is one reading. interval_minutes is how long it stands for (15,
+// 60 or 1440; 5 for the first readings made) and up_minutes how much of that the
+// site was up, which its kwh is worked out over (kw x up_minutes / 60). A
+// once-a-day reading has period "day". source is always generated today; a
+// metered reading would say so.
 type PowerReadingDTO struct {
-	At     time.Time `json:"at"`
-	Period string    `json:"period" example:"peak"`
-	KW     float64   `json:"kw"`
-	Amps   float64   `json:"amps"`
-	KWh    float64   `json:"kwh"`
-	Source string    `json:"source" example:"generated"`
+	At              time.Time `json:"at"`
+	IntervalMinutes int       `json:"interval_minutes" example:"15"`
+	UpMinutes       int       `json:"up_minutes" example:"15"`
+	Period          string    `json:"period" example:"peak"`
+	KW              float64   `json:"kw"`
+	Amps            float64   `json:"amps"`
+	KWh             float64   `json:"kwh"`
+	Source          string    `json:"source" example:"generated"`
 }
 
 // PowerDaySummaryDTO adds a day up: total_kwh is the sum of the readings' own
 // energy, max_amps the highest amps of the day. complete is false for a day still
 // in progress or with readings missing, and such a day is not a finished figure.
 type PowerDaySummaryDTO struct {
-	Readings int     `json:"readings"`
-	Expected int     `json:"expected_readings"`
-	TotalKWh float64 `json:"total_kwh"`
-	MaxAmps  float64 `json:"max_amps"`
-	Complete bool    `json:"complete"`
+	IntervalMinutes int     `json:"interval_minutes" example:"15"`
+	Readings        int     `json:"readings"`
+	Expected        int     `json:"expected_readings"`
+	TotalKWh        float64 `json:"total_kwh"`
+	MaxAmps         float64 `json:"max_amps"`
+	Complete        bool    `json:"complete"`
 }
 
 // PowerDayDTO is a site's day of readings with its totals.

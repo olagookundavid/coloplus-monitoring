@@ -31,7 +31,7 @@ func TestPower_RangesAreTheOnlyInputAndReadingsAreNeverDuplicated(t *testing.T) 
 	w.expect(w.call("PUT", ranges, samplePowerRanges(), w.reporter), 403)
 
 	// The slot the site went live in has its reading; take it away and let the
-	// job catch up: one hour, twelve slots, each inside its own period's range.
+	// job catch up: one hour, four quarter hours, each inside its own period's range.
 	w.exec(`DELETE FROM registry_power_readings WHERE site_id = $1`, w.site)
 	if _, err := w.registry.GeneratePower(t.Context()); err != nil {
 		t.Fatal(err)
@@ -42,20 +42,49 @@ func TestPower_RangesAreTheOnlyInputAndReadingsAreNeverDuplicated(t *testing.T) 
 		}
 		return n
 	}
-	if n := count(); n != 12 {
-		t.Fatalf("readings after catching up = %d, want 12 (one hour of five-minute slots)", n)
+	if n := count(); n != 4 {
+		t.Fatalf("readings after catching up = %d, want 4 (one hour of quarter hours)", n)
 	}
 	var bad int
 	if err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM registry_power_readings
-		WHERE site_id = $1 AND (amps <> round(kw * 1000 / 48, 2) OR kwh <> round(kw * 5 / 60, 6) OR source <> 'generated')`, w.site).Scan(&bad); err != nil || bad != 0 {
+		WHERE site_id = $1 AND (amps <> round(kw * 1000 / 48, 2) OR kwh <> round(kw * up_minutes / 60, 6) OR source <> 'generated' OR interval_minutes <> 15 OR up_minutes <> 15)`, w.site).Scan(&bad); err != nil || bad != 0 {
 		t.Fatalf("readings whose amps, kWh or source are wrong: %d (err %v)", bad, err)
 	}
 	// Running the job again makes nothing twice.
 	if _, err := w.registry.GeneratePower(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(); n != 12 {
-		t.Fatalf("readings after a second run = %d, want 12", n)
+	if n := count(); n != 4 {
+		t.Fatalf("readings after a second run = %d, want 4", n)
+	}
+
+	// The other two options: every hour (three slots caught up) and once a day (the
+	// last three days, each with period "day", all 24 hours, kWh = kW x 24).
+	for _, c := range []struct {
+		every    time.Duration
+		minutes  int
+		wantRows int
+	}{{time.Hour, 60, 3}, {24 * time.Hour, 1440, 3}} {
+		w.registry.WithPowerInterval(c.every)
+		w.exec(`DELETE FROM registry_power_readings WHERE site_id = $1`, w.site)
+		if _, err := w.registry.GeneratePower(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		var rows, wrong int
+		if err := w.pool.QueryRow(t.Context(), `SELECT count(*),
+			count(*) FILTER (WHERE interval_minutes <> $2::int OR up_minutes <> $2::int OR kwh <> round(kw * $2::int / 60.0, 6)
+			                  OR amps <> round(kw * 1000 / 48, 2) OR (period = 'day') <> ($2::int = 1440))
+			FROM registry_power_readings WHERE site_id = $1`, w.site, c.minutes).Scan(&rows, &wrong); err != nil {
+			t.Fatal(err)
+		}
+		if rows != c.wantRows || wrong != 0 {
+			t.Fatalf("every %v: %d readings (want %d), %d with the wrong interval, energy, amps or period", c.every, rows, c.wantRows, wrong)
+		}
+	}
+	w.registry.WithPowerInterval(15 * time.Minute)
+	w.exec(`DELETE FROM registry_power_readings WHERE site_id = $1`, w.site)
+	if _, err := w.registry.GeneratePower(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 
 	// The day's total is the sum of the readings, and a day in progress is not complete.

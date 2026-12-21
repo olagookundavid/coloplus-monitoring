@@ -592,30 +592,34 @@ func (r *RegistryRepository) SavePower(ctx context.Context, readings []domain.Po
 	ids, ats, periods := make([]string, n), make([]time.Time, n), make([]string, n)
 	kw, amps, kwh := make([]float64, n), make([]float64, n), make([]float64, n)
 	lo, hi, div, src := make([]float64, n), make([]float64, n), make([]float64, n), make([]string, n)
+	every, up := make([]int32, n), make([]int32, n)
 	for i, p := range readings {
+		every[i], up[i] = int32(p.Interval/time.Minute), int32(p.UpMinutes)
 		ids[i], ats[i], periods[i] = p.SiteID, p.At.UTC(), string(p.Period)
 		kw[i], amps[i], kwh[i] = p.KW, p.Amps, p.KWh
 		lo[i], hi[i], div[i], src[i] = p.RangeMin, p.RangeMax, p.AmpsDivisor, p.Source
 	}
 	tag, err := r.db.q(ctx).Exec(ctx,
-		`INSERT INTO registry_power_readings (site_id, reading_at, period, kw, amps, kwh, range_min, range_max, amps_divisor, source)
+		`INSERT INTO registry_power_readings (site_id, reading_at, period, kw, amps, kwh, range_min, range_max, amps_divisor, source, interval_minutes, up_minutes)
 		 SELECT * FROM unnest($1::uuid[], $2::timestamptz[], $3::text[], $4::numeric[], $5::numeric[], $6::numeric[],
-		                      $7::numeric[], $8::numeric[], $9::numeric[], $10::text[])
+		                      $7::numeric[], $8::numeric[], $9::numeric[], $10::text[], $11::int[], $12::int[])
 		 ON CONFLICT (site_id, reading_at) DO NOTHING`,
-		ids, ats, periods, kw, amps, kwh, lo, hi, div, src)
+		ids, ats, periods, kw, amps, kwh, lo, hi, div, src, every, up)
 	if err != nil {
 		return 0, mapErr(err, "")
 	}
 	return int(tag.RowsAffected()), nil
 }
 
-const powerCols = `site_id::text, reading_at, period, kw::float8, amps::float8, kwh::float8, range_min::float8, range_max::float8, amps_divisor::float8, source`
+const powerCols = `site_id::text, reading_at, period, kw::float8, amps::float8, kwh::float8, range_min::float8, range_max::float8, amps_divisor::float8, source, interval_minutes, up_minutes`
 
 func scanPower(rows pgx.Rows) (domain.PowerReading, error) {
 	var p domain.PowerReading
 	var period string
-	err := rows.Scan(&p.SiteID, &p.At, &period, &p.KW, &p.Amps, &p.KWh, &p.RangeMin, &p.RangeMax, &p.AmpsDivisor, &p.Source)
+	var every, up int32
+	err := rows.Scan(&p.SiteID, &p.At, &period, &p.KW, &p.Amps, &p.KWh, &p.RangeMin, &p.RangeMax, &p.AmpsDivisor, &p.Source, &every, &up)
 	p.Period = domain.OperatingPeriod(period)
+	p.Interval, p.UpMinutes = time.Duration(every)*time.Minute, int(up)
 	return p, err
 }
 

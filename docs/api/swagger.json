@@ -4781,14 +4781,14 @@
         },
         "/api/v1/sites/{id}/power": {
             "get": {
-                "description": "Every reading of the local day (at most 288) with its period, kW, amps (kW x 1000 / 48) and kWh (kW x 5 / 60), and the day's total kWh (the sum of the readings' own kWh) and highest amps. The readings are generated, never metered (source says so). A day still in progress, or with readings missing, has complete false and is not a finished day. Needs registry.detail.",
+                "description": "Every reading of the local day with its period, kW, amps (kW x 1000 / 48) and kWh (kW x the minutes the site was up / 60), and the day's total kWh (the sum of the readings' own kWh) and highest amps. How often a reading is made is one setting of the system: every 15 minutes (96 a day), every hour (24) or once a day (1, period \"day\", the average of the day's hours); each reading says its interval_minutes. A slot the site was down for all of has no reading. The readings are generated, never metered (source says so). A day still in progress, or with readings missing, has complete false and is not a finished day. Needs registry.detail.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "registry"
                 ],
-                "summary": "A day of five-minute kW readings, with the day's totals",
+                "summary": "A day of kW readings, with the day's totals",
                 "parameters": [
                     {
                         "type": "string",
@@ -4817,7 +4817,7 @@
         },
         "/api/v1/sites/{id}/power-ranges": {
             "get": {
-                "description": "Overnight 00:00-07:00, Ramp-up 07:00-11:00, Peak 11:00-17:00, Traffic 17:00-21:00 and Cooldown 21:00-24:00 (Africa/Lagos), each with the minimum and maximum kW the site owner set and the amps worked out from them. The periods and hours are fixed by the system. A site needs all five before it can go live (DECISIONS 101). For Coloplus staff.",
+                "description": "Overnight 00:00-07:00, Ramp-up 07:00-11:00, Peak 11:00-17:00, Traffic 17:00-21:00 and Cooldown 21:00-24:00 (Africa/Lagos), each with the minimum and maximum kW the site owner set and the amps worked out from them. The periods and hours are fixed by the system. A site needs all five before it can go live (DECISIONS 101). Also says how often a reading is made (reading_interval_minutes, one of reading_interval_options): a setting of the system, not of the site. For Coloplus staff.",
                 "produces": [
                     "application/json"
                 ],
@@ -8398,6 +8398,10 @@
                 "expected_readings": {
                     "type": "integer"
                 },
+                "interval_minutes": {
+                    "type": "integer",
+                    "example": 15
+                },
                 "max_amps": {
                     "type": "number"
                 },
@@ -8521,6 +8525,16 @@
                         "$ref": "#/definitions/dto.PowerRangeDTO"
                     }
                 },
+                "reading_interval_minutes": {
+                    "type": "integer",
+                    "example": 15
+                },
+                "reading_interval_options": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "timezone": {
                     "type": "string",
                     "example": "Africa/Lagos"
@@ -8547,6 +8561,10 @@
                 "at": {
                     "type": "string"
                 },
+                "interval_minutes": {
+                    "type": "integer",
+                    "example": 15
+                },
                 "kw": {
                     "type": "number"
                 },
@@ -8560,6 +8578,10 @@
                 "source": {
                     "type": "string",
                     "example": "generated"
+                },
+                "up_minutes": {
+                    "type": "integer",
+                    "example": 15
                 }
             }
         },
@@ -9251,6 +9273,10 @@
                 },
                 "at": {
                     "type": "string"
+                },
+                "interval_minutes": {
+                    "type": "integer",
+                    "example": 15
                 },
                 "kw": {
                     "type": "number"

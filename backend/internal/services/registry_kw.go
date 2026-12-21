@@ -10,10 +10,31 @@ import (
 	apperrors "coloplus-backend/internal/errors"
 )
 
-// powerCatchUpSlots is how many finished five-minute slots a run fills in if it
-// missed some, for example after a restart: one hour. Older gaps stay empty, a
-// reading is made up for the slot it stands for, not long afterwards.
-const powerCatchUpSlots = 12
+// powerCatchUpSlots is how many finished slots a run fills in if it missed some,
+// for example after a restart: an hour's worth for 15 minutes, three slots for an
+// hour or a day. Older gaps stay empty, a reading is made up for the slot it
+// stands for, not long afterwards.
+func powerCatchUpSlots(interval time.Duration) int {
+	n := int(time.Hour / interval)
+	if n < 3 {
+		n = 3
+	}
+	return n
+}
+
+// WithPowerInterval sets how often a reading is made: 15 minutes, an hour or a
+// day (default 15 minutes). A setting of the system, never of a site owner.
+func (s *RegistryService) WithPowerInterval(d time.Duration) *RegistryService {
+	s.powerEvery = d
+	return s
+}
+
+func (s *RegistryService) powerInterval() time.Duration {
+	if domain.ValidPowerInterval(s.powerEvery) {
+		return s.powerEvery
+	}
+	return domain.DefaultPowerInterval
+}
 
 // WithAmpsDivisor sets the number kW x 1000 is divided by to give amps. It is a
 // setting of the system, never of a site owner (default 48).
@@ -30,34 +51,61 @@ func (s *RegistryService) divisor() float64 {
 }
 
 // newPowerReading makes the reading for one slot from a site's ranges, leaning on
-// the previous reading's kW so the line is smooth. It is false only if the
-// ranges do not cover the slot's period.
-func newPowerReading(siteID string, slot time.Time, bands []domain.PowerBand, prev *float64, divisor float64, loc *time.Location, draw func() float64) (domain.PowerReading, bool) {
-	spec, pos := domain.PeriodAt(slot.In(loc))
-	for _, b := range bands {
-		if b.Period != spec.Period {
-			continue
+// the previous reading's kW so the line is smooth. upMinutes is how much of the
+// slot the site was up. It is false only if the ranges do not cover the slot.
+func newPowerReading(siteID string, slot time.Time, interval time.Duration, upMinutes int, bands []domain.PowerBand, prev *float64, divisor float64, loc *time.Location, draw func() float64) (domain.PowerReading, bool) {
+	var kw, lo, hi float64
+	period := domain.PeriodDay
+	if interval >= 24*time.Hour {
+		var ok bool
+		if kw, lo, hi, ok = domain.DailyKW(bands, prev, draw); !ok {
+			return domain.PowerReading{}, false
 		}
-		kw := domain.NextKW(b, pos, prev, draw)
-		return domain.PowerReading{
-			SiteID: siteID, At: slot, Period: spec.Period, KW: kw, Amps: domain.AmpsFor(kw, divisor),
-			KWh: domain.EnergyKWh(kw), RangeMin: domain.RoundKW(b.MinKW), RangeMax: domain.RoundKW(b.MaxKW),
-			AmpsDivisor: divisor, Source: domain.ReadingGenerated,
-		}, true
+	} else {
+		spec, pos := domain.PeriodAt(slot.In(loc))
+		period = spec.Period
+		found := false
+		for _, b := range bands {
+			if b.Period == spec.Period {
+				kw, lo, hi, found = domain.NextKW(b, pos, prev, draw), domain.RoundKW(b.MinKW), domain.RoundKW(b.MaxKW), true
+				break
+			}
+		}
+		if !found {
+			return domain.PowerReading{}, false
+		}
 	}
-	return domain.PowerReading{}, false
+	return domain.PowerReading{
+		SiteID: siteID, At: slot, Interval: interval, UpMinutes: upMinutes, Period: period, KW: kw,
+		Amps: domain.AmpsFor(kw, divisor), KWh: domain.EnergyKWh(kw, upMinutes), RangeMin: lo, RangeMax: hi,
+		AmpsDivisor: divisor, Source: domain.ReadingGenerated,
+	}, true
 }
 
-// slotWasDown reports whether the site was down at any time in the slot.
-func slotWasDown(events []domain.RegistryEvent, slot time.Time) bool {
-	return hourWasDown(events, slot, slot.Add(domain.PowerSlot))
+// slotUpMinutes is how many whole minutes of [from, to) the site was not down.
+// A slot the site was down for all of has none, and so no reading.
+func slotUpMinutes(events []domain.RegistryEvent, from, to time.Time) int {
+	total := int(to.Sub(from) / time.Minute)
+	down := 0.0
+	for _, sp := range domain.RegistrySpans(events, domain.TrackStatus, from, to) {
+		if sp.Value == domain.StatusDown {
+			down += sp.Minutes()
+		}
+	}
+	up := total - int(math.Round(down))
+	if up < 0 {
+		return 0
+	}
+	return up
 }
 
-// GeneratePower makes the kW readings (DECISIONS 101): for each active site whose
-// five ranges are set, one reading for every finished five-minute slot it has not
-// got yet (at most the last hour), inside the range of the period the slot falls
-// in. A slot in which the site was down has none, because there was no supply to
-// read. It returns how many readings it saved.
+// GeneratePower makes the kW readings (DECISIONS 101, 102): for each active site
+// whose five ranges are set, one reading for every finished slot of the system's
+// interval (15 minutes, an hour or a day) it has not got yet, inside the range of
+// the period the slot falls in (a day's reading is the average of its hours). A
+// slot the site was down for all of has none, because there was no supply to read;
+// one it was down for part of is read for the part it was up. At most a few slots
+// are caught up. It returns how many readings it saved.
 func (s *RegistryService) GeneratePower(ctx context.Context) (int, error) {
 	now := s.clock.Now()
 	sites, err := listAllActiveSites(ctx, s.sites)
@@ -76,8 +124,13 @@ func (s *RegistryService) GeneratePower(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	end := now.Truncate(domain.PowerSlot) // the last finished slot starts a slot before this
-	events, err := s.repo.ActiveEvents(ctx, ids, end.Add(-(powerCatchUpSlots+1)*domain.PowerSlot-time.Hour))
+	interval := s.powerInterval()
+	end := domain.SlotStart(now, interval, s.loc) // the last finished slot starts a slot before this
+	earliest := end
+	for i := 0; i < powerCatchUpSlots(interval); i++ {
+		earliest = domain.PrevSlot(earliest, interval, s.loc)
+	}
+	events, err := s.repo.ActiveEvents(ctx, ids, earliest)
 	if err != nil {
 		return 0, err
 	}
@@ -93,19 +146,21 @@ func (s *RegistryService) GeneratePower(ctx context.Context) (int, error) {
 			continue
 		}
 		var prev *float64
-		first := end.Add(-powerCatchUpSlots * domain.PowerSlot)
+		first := earliest
 		if l, ok := latest[site.ID]; ok {
 			kw := l.KW
 			prev = &kw
-			if next := l.At.Add(domain.PowerSlot); next.After(first) {
+			// The first slot that starts after what the last reading stood for.
+			if next := domain.SlotAtOrAfter(l.At.Add(l.Interval), interval, s.loc); next.After(first) {
 				first = next
 			}
 		}
-		for slot := first; slot.Before(end); slot = slot.Add(domain.PowerSlot) {
-			if slotWasDown(bySite[site.ID], slot) {
+		for slot := first; slot.Before(end); slot = domain.NextSlot(slot, interval, s.loc) {
+			up := slotUpMinutes(bySite[site.ID], slot, domain.NextSlot(slot, interval, s.loc))
+			if up == 0 {
 				continue
 			}
-			r, ok := newPowerReading(site.ID, slot, bands, prev, s.divisor(), s.loc, draw)
+			r, ok := newPowerReading(site.ID, slot, interval, up, bands, prev, s.divisor(), s.loc, draw)
 			if !ok {
 				break
 			}
@@ -135,6 +190,8 @@ type PowerProfileView struct {
 	SiteID   string
 	Periods  []PowerBandView
 	Complete bool
+	// Interval is how often a reading is made (the system's setting, not the site's).
+	Interval time.Duration
 }
 
 func (s *RegistryService) powerProfileView(siteID string, bands []domain.PowerBand) PowerProfileView {
@@ -142,7 +199,7 @@ func (s *RegistryService) powerProfileView(siteID string, bands []domain.PowerBa
 	for _, b := range bands {
 		by[b.Period] = b
 	}
-	v := PowerProfileView{SiteID: siteID, Complete: completeProfile(bands)}
+	v := PowerProfileView{SiteID: siteID, Complete: completeProfile(bands), Interval: s.powerInterval()}
 	for _, p := range domain.OperatingPeriods {
 		row := PowerBandView{Period: p.Period, Label: p.Label, StartHour: p.StartHour, EndHour: p.EndHour, Hours: p.Hours()}
 		if b, ok := by[p.Period]; ok {
@@ -211,11 +268,16 @@ func (s *RegistryService) SavePowerProfile(ctx context.Context, actor domain.Act
 }
 
 // PowerDaySummary adds a day's readings up. Energy is the sum of the readings'
-// own five-minute energy, never worked out separately. A day is complete only
-// when it has finished and every slot in which the site was up has its reading.
+// own energy, never worked out separately. A day is complete only when it has
+// finished and every slot of the system's interval in which the site was up has
+// its reading (96, 24 or 1 for a day with no outage), made at today's interval and
+// covering all the time the site was up. A day read at more than one interval,
+// because the setting was changed during it, or one the site went live in part of
+// the way through, is not complete.
 type PowerDaySummary struct {
 	Readings int
-	Expected int // 288 less the slots the site was down
+	Expected int // the slots in the day, less those the site was down for all of
+	Interval time.Duration
 	KWh      float64
 	MaxAmps  float64
 	Complete bool
@@ -228,8 +290,8 @@ type PowerDayView struct {
 	Summary  PowerDaySummary
 }
 
-// PowerDay returns a site's readings for one local day (every five minutes) with
-// the day's kWh and highest amps. For whoever holds registry.detail.
+// PowerDay returns a site's readings for one local day with the day's kWh and
+// highest amps. For whoever holds registry.detail.
 func (s *RegistryService) PowerDay(ctx context.Context, actor domain.Actor, siteID string, date time.Time) (PowerDayView, error) {
 	if !actor.Can(domain.PermRegistryRead) || !actor.Can(domain.PermRegistryDetail) {
 		return PowerDayView{}, apperrors.ErrForbidden
@@ -250,24 +312,35 @@ func (s *RegistryService) PowerDay(ctx context.Context, actor domain.Actor, site
 	if err != nil {
 		return PowerDayView{}, err
 	}
-	down := 0
-	for slot := dayStart; slot.Before(dayEnd); slot = slot.Add(domain.PowerSlot) {
-		if slotWasDown(events, slot) {
-			down++
+	interval := s.powerInterval()
+	have := map[time.Time]domain.PowerReading{}
+	for _, r := range readings {
+		have[r.At.UTC()] = r
+	}
+	// Complete means each slot the site was up in has exactly the reading it
+	// should: made at today's interval and covering all the time the site was up.
+	complete, expected, matched := true, 0, 0
+	for slot := dayStart; slot.Before(dayEnd); slot = domain.NextSlot(slot, interval, s.loc) {
+		up := slotUpMinutes(events, slot, domain.NextSlot(slot, interval, s.loc))
+		if up == 0 {
+			continue
+		}
+		expected++
+		if r, ok := have[slot.UTC()]; ok && r.Interval == interval && r.UpMinutes == up {
+			matched++
+		} else {
+			complete = false
 		}
 	}
-	sum := PowerDaySummary{Readings: len(readings), Expected: s.slotsIn(dayStart, dayEnd) - down}
+	if len(readings) != matched {
+		complete = false // a reading at another interval, or one for time the site was down
+	}
+	sum := PowerDaySummary{Readings: len(readings), Expected: expected, Interval: interval}
 	for _, r := range readings {
 		sum.KWh += r.KWh
 		sum.MaxAmps = math.Max(sum.MaxAmps, r.Amps)
 	}
 	sum.KWh = domain.RoundKWh(sum.KWh)
-	sum.Complete = !dayEnd.After(s.clock.Now()) && sum.Readings == sum.Expected
+	sum.Complete = !dayEnd.After(s.clock.Now()) && complete
 	return PowerDayView{Date: dayStart, Readings: readings, Summary: sum}, nil
-}
-
-// slotsIn counts the five-minute slots between two instants, so a 23 or 25 hour
-// day (never in Lagos, but cheap to be right) is not taken to be 288.
-func (s *RegistryService) slotsIn(from, to time.Time) int {
-	return int(to.Sub(from) / domain.PowerSlot)
 }
