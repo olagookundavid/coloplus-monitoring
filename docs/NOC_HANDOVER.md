@@ -66,10 +66,29 @@ Rules that are the same for everyone:
 
 - **Every person has their own account under their own name and email.** No shared logins.
 - **Customer people** are always added by name and email. Nothing in the product is named after the customer's company.
-- A person sees **only the sites they were given**. To change that later: Users, open the person, Edit sites. Sites, Assignments shows it site by site.
+- A person sees **only the sites they were given** (the Diesel Manager is the one exception: they see every site and are given none). To change that later: Users, open the person, Edit sites. Sites, Assignments shows it site by site.
 - Deactivate someone who leaves (Users, open the person); never delete.
 
 Order that saves time: create the sites first, then invite the people with their sites chosen, then set Who is emailed.
+
+## The Diesel Manager
+
+One person owns diesel across every site.
+
+**Adding them.** The NOC Manager (or the administrator) invites them under Users and picks the role **Diesel Manager**. Do not choose sites for them: they see every site, today's and any added later, and the portal refuses a site list for this role. They sign in with a password (two-step sign-in is off for this role unless the administrator turns it on).
+
+**Their duties**
+1. **Record diesel** on any site: a **delivery** (litres put into the tank) or a **tank reading** (what the tank held when someone looked), with the time it happened and an optional note. **A tank reading is how the fuel level is set**: the estimate restarts from it, and a reading may be any amount from 0 up to the tank size. The level is never typed over directly, so the record keeps what was said and when. A reading is compared with what the estimate expected, and a large gap is flagged for review, not corrected.
+2. **Void a mistake.** An entry is never edited. Void it with a reason of at least 5 characters; it stays in the record, marked as voided.
+3. **Set each site's fuel settings:** the **litres per running hour**, the **tank size** and the **low-diesel threshold** (in litres; it cannot be more than the tank size). Clearing the threshold puts the site back on the default rule, a tank with 24 hours of running time left or less. Every change is in the audit log.
+4. **Act on low-tank alerts.** They get the low-diesel email and the alert in the portal for every site, once each time a tank goes low, unless a site's **Who is emailed** setting names other people.
+5. **Watch levels:** every site's estimated diesel, its history and the fuel line on the Uptime Registry.
+
+**What they cannot do:** mark a site up or down, handle incidents, reports or exports, add people or sites, or change a site's voltage range or registry start date. Those stay with the NOC Manager and the administrator.
+
+**What the estimate needs.** Diesel is always an estimate. It works only when the site's **Fuel use (litres per running hour)** and **Tank capacity** are set (Step 2; the Diesel Manager can set or correct them too), and while the NOC Operators keep the generator's running and stopped entries up to date. With either missing the screen says why instead of showing a number.
+
+**Screens.** The rules above are in the portal already. The Diesel Manager's own screens (a diesel page across all sites, with the threshold and delivery forms) are still to be built by the front-end engineer, so until then this role cannot be used from the browser.
 
 ## Day to day
 
@@ -89,7 +108,8 @@ Roles and permissions (Settings, Roles and access), the downtime reasons list, c
 | What you see | What to do |
 |---|---|
 | "Only an administrator can change this person" | That account can manage people or roles; ask the administrator. |
-| A person cannot see a site | Users, open the person, Edit sites. |
+| A person cannot see a site | Users, open the person, Edit sites. (Not for the Diesel Manager, who sees every site and cannot be given a list.) |
+| A site shows no diesel level | Its litres per running hour or tank capacity is not set (Step 2, or the Diesel Manager's fuel settings), or nobody has recorded a delivery or reading yet. |
 | An invite email did not arrive | Check spam, then resend the invitation. The Email log (administrator) shows whether it was sent or bounced. |
 | A person locked out or lost their phone | Users, open the person, reset two-step sign-in (the administrator resets another administrator's). |
 | A second NOC Manager cannot see the first one's sites | Expected: each NOC Manager sees their own and the sites they create. Assign the sites to them under Sites, Assignments. |

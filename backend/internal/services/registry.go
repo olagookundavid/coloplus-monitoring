@@ -1024,68 +1024,90 @@ func (s *RegistryService) SaveOperations(ctx context.Context, actor domain.Actor
 	return out, err
 }
 
-// FuelThresholdView is a site's low-diesel threshold beside its tank size.
-type FuelThresholdView struct {
+// FuelSettingsView is a site's fuel settings: the agreed litres per running
+// hour, the tank size and the low-diesel threshold.
+type FuelSettingsView struct {
 	SiteID              string
-	FuelThresholdLitres *float64
+	ConsumptionLPH      *float64
 	TankCapacityLitres  *float64
+	FuelThresholdLitres *float64
 }
 
-func (s *RegistryService) canSetThreshold(actor domain.Actor) bool {
-	return actor.Can(domain.PermFuelThreshold) || actor.Can(domain.PermSitesConfigure)
+func (s *RegistryService) canSetFuel(actor domain.Actor) bool {
+	return actor.Can(domain.PermFuelConfigure) || actor.Can(domain.PermSitesConfigure)
 }
 
-// FuelThreshold reads a site's low-diesel threshold.
-func (s *RegistryService) FuelThreshold(ctx context.Context, actor domain.Actor, siteID string) (FuelThresholdView, error) {
-	if !s.canSetThreshold(actor) {
-		return FuelThresholdView{}, apperrors.ErrForbidden
+// FuelSettings reads a site's fuel settings.
+func (s *RegistryService) FuelSettings(ctx context.Context, actor domain.Actor, siteID string) (FuelSettingsView, error) {
+	if !s.canSetFuel(actor) {
+		return FuelSettingsView{}, apperrors.ErrForbidden
 	}
 	if !actor.CanAccessSite(siteID) {
-		return FuelThresholdView{}, apperrors.ErrNotFound
+		return FuelSettingsView{}, apperrors.ErrNotFound
 	}
 	site, err := s.sites.GetByID(ctx, siteID)
 	if err != nil {
-		return FuelThresholdView{}, err
+		return FuelSettingsView{}, err
 	}
 	ops, err := s.repo.Operations(ctx, []string{siteID})
 	if err != nil {
-		return FuelThresholdView{}, err
+		return FuelSettingsView{}, err
 	}
-	return FuelThresholdView{SiteID: siteID, FuelThresholdLitres: ops[siteID].FuelThresholdLitres, TankCapacityLitres: site.TankCapacityLitres}, nil
+	return FuelSettingsView{
+		SiteID: siteID, ConsumptionLPH: site.ConsumptionLPH, TankCapacityLitres: site.TankCapacityLitres,
+		FuelThresholdLitres: ops[siteID].FuelThresholdLitres,
+	}, nil
 }
 
-// SaveFuelThreshold sets only a site's low-diesel threshold; a nil value clears
-// it. It is the narrow way in for the Diesel Manager, who may not change the
-// site's other operating values (DECISIONS 100).
-func (s *RegistryService) SaveFuelThreshold(ctx context.Context, actor domain.Actor, siteID string, litres *float64) (FuelThresholdView, error) {
-	if !s.canSetThreshold(actor) {
-		return FuelThresholdView{}, apperrors.ErrForbidden
+// SaveFuelSettings sets a site's litres per running hour, tank size and
+// low-diesel threshold together; a nil value clears one. It is the narrow way in
+// for the Diesel Manager, who may not change the site's voltage range or its
+// registry start date (DECISIONS 100).
+func (s *RegistryService) SaveFuelSettings(ctx context.Context, actor domain.Actor, siteID string, in FuelSettingsView) (FuelSettingsView, error) {
+	if !s.canSetFuel(actor) {
+		return FuelSettingsView{}, apperrors.ErrForbidden
 	}
 	if !actor.CanAccessSite(siteID) {
-		return FuelThresholdView{}, apperrors.ErrNotFound
+		return FuelSettingsView{}, apperrors.ErrNotFound
 	}
-	if litres != nil && (*litres < 0 || *litres > 1_000_000) {
-		return FuelThresholdView{}, invalid("the fuel threshold must be 0 or more")
+	var problems []string
+	positive := func(name string, v *float64, max float64) {
+		if v != nil && (*v <= 0 || *v > max) {
+			problems = append(problems, fmt.Sprintf("%s must be more than 0 and at most %g", name, max))
+		}
 	}
-	var out FuelThresholdView
+	positive("litres per hour", in.ConsumptionLPH, 1000)
+	positive("tank size", in.TankCapacityLitres, 1_000_000)
+	if in.FuelThresholdLitres != nil && (*in.FuelThresholdLitres < 0 || *in.FuelThresholdLitres > 1_000_000) {
+		problems = append(problems, "the fuel threshold must be 0 or more")
+	}
+	if in.FuelThresholdLitres != nil && in.TankCapacityLitres != nil && *in.FuelThresholdLitres > *in.TankCapacityLitres {
+		problems = append(problems, "the fuel threshold cannot be more than the tank size")
+	}
+	if len(problems) > 0 {
+		return FuelSettingsView{}, invalidProblems(problems)
+	}
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		site, err := s.sites.GetByID(ctx, siteID)
-		if err != nil {
+		if _, err := s.sites.GetByID(ctx, siteID); err != nil {
 			return err
 		}
-		if litres != nil && site.TankCapacityLitres != nil && *litres > *site.TankCapacityLitres {
-			return invalid("the fuel threshold cannot be more than the tank size")
-		}
-		if err := s.repo.SetFuelThreshold(ctx, siteID, litres, actor.UserID, s.clock.Now()); err != nil {
+		now := s.clock.Now()
+		if err := s.repo.SetFuelRate(ctx, siteID, in.ConsumptionLPH, in.TankCapacityLitres); err != nil {
 			return err
 		}
-		out = FuelThresholdView{SiteID: siteID, FuelThresholdLitres: litres, TankCapacityLitres: site.TankCapacityLitres}
+		if err := s.repo.SetFuelThreshold(ctx, siteID, in.FuelThresholdLitres, actor.UserID, now); err != nil {
+			return err
+		}
 		return s.audit.RecordInTx(ctx, domain.AuditEvent{
-			ActorID: actor.UserID, Action: "site.fuel_threshold_changed", EntityType: "site", EntityID: siteID,
-			Metadata: map[string]any{"fuel_threshold_litres": litres},
+			ActorID: actor.UserID, Action: "site.fuel_settings_changed", EntityType: "site", EntityID: siteID,
+			Metadata: map[string]any{
+				"consumption_lph": in.ConsumptionLPH, "tank_capacity_litres": in.TankCapacityLitres,
+				"fuel_threshold_litres": in.FuelThresholdLitres,
+			},
 		})
 	})
-	return out, err
+	in.SiteID = siteID
+	return in, err
 }
 
 // ReasonInput is a new reason, or the changes to an existing one.

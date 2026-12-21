@@ -202,7 +202,7 @@ func allPermissions() map[domain.Permission]struct{} {
 		domain.PermFuelRead:           {},
 		domain.PermFuelRecord:         {},
 		domain.PermFuelManage:         {},
-		domain.PermFuelThreshold:      {},
+		domain.PermFuelConfigure:      {},
 		domain.PermPeriodsManage:      {},
 		domain.PermMaintenanceRead:    {},
 		domain.PermMaintenanceRequest: {},

@@ -4502,16 +4502,16 @@
                 }
             }
         },
-        "/api/v1/sites/{id}/fuel-threshold": {
+        "/api/v1/sites/{id}/fuel-settings": {
             "get": {
-                "description": "The litres at or under which the site's tank counts as low, with the tank size beside it. For whoever may set it (fuel.threshold or sites.configure).",
+                "description": "The agreed litres per running hour, the tank size and the low-diesel threshold. For whoever may set them (fuel.configure or sites.configure).",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "fuel"
                 ],
-                "summary": "A site's low-diesel threshold",
+                "summary": "A site's fuel settings",
                 "parameters": [
                     {
                         "type": "string",
@@ -4525,13 +4525,13 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dto.FuelThresholdDTO"
+                            "$ref": "#/definitions/dto.FuelSettingsDTO"
                         }
                     }
                 }
             },
             "put": {
-                "description": "Sets only the threshold (litres; null clears it) and touches none of the site's other operating values. For the Diesel Manager (fuel.threshold) and for anyone who may configure sites. It cannot be more than the tank size. Recorded in the audit log.",
+                "description": "Replaces the litres per running hour, the tank size and the low-diesel threshold together (null clears one) and touches none of the site's other operating values (voltage range, registry start date). For the Diesel Manager (fuel.configure) and for anyone who may configure sites. The threshold cannot be more than the tank. Recorded in the audit log. The tank's current level is not a setting: record a tank reading with POST /sites/{id}/fuel.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4541,7 +4541,7 @@
                 "tags": [
                     "fuel"
                 ],
-                "summary": "Set a site's low-diesel threshold",
+                "summary": "Set a site's fuel settings",
                 "parameters": [
                     {
                         "type": "string",
@@ -4551,12 +4551,12 @@
                         "required": true
                     },
                     {
-                        "description": "Threshold",
+                        "description": "Settings",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/dto.FuelThresholdDTO"
+                            "$ref": "#/definitions/dto.FuelSettingsDTO"
                         }
                     }
                 ],
@@ -4564,7 +4564,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dto.FuelThresholdDTO"
+                            "$ref": "#/definitions/dto.FuelSettingsDTO"
                         }
                     }
                 }
@@ -6954,6 +6954,20 @@
                 }
             }
         },
+        "dto.FuelSettingsDTO": {
+            "type": "object",
+            "properties": {
+                "consumption_lph": {
+                    "type": "number"
+                },
+                "fuel_threshold_litres": {
+                    "type": "number"
+                },
+                "tank_capacity_litres": {
+                    "type": "number"
+                }
+            }
+        },
         "dto.FuelStatusResponse": {
             "type": "object",
             "properties": {
@@ -6972,17 +6986,6 @@
                 },
                 "site_name": {
                     "type": "string"
-                }
-            }
-        },
-        "dto.FuelThresholdDTO": {
-            "type": "object",
-            "properties": {
-                "fuel_threshold_litres": {
-                    "type": "number"
-                },
-                "tank_capacity_litres": {
-                    "type": "number"
                 }
             }
         },

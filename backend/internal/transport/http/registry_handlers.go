@@ -599,51 +599,55 @@ func (a *api) saveSiteOperations(c *gin.Context) {
 	c.JSON(http.StatusOK, operationsDTO(v))
 }
 
-func fuelThresholdDTO(v services.FuelThresholdView) dto.FuelThresholdDTO {
-	return dto.FuelThresholdDTO{FuelThresholdLitres: v.FuelThresholdLitres, TankCapacityLitres: v.TankCapacityLitres}
+func fuelSettingsDTO(v services.FuelSettingsView) dto.FuelSettingsDTO {
+	return dto.FuelSettingsDTO{
+		ConsumptionLPH: v.ConsumptionLPH, TankCapacityLitres: v.TankCapacityLitres, FuelThresholdLitres: v.FuelThresholdLitres,
+	}
 }
 
-// siteFuelThreshold godoc
+// siteFuelSettings godoc
 //
-//	@Summary		A site's low-diesel threshold
-//	@Description	The litres at or under which the site's tank counts as low, with the tank size beside it. For whoever may set it (fuel.threshold or sites.configure).
+//	@Summary		A site's fuel settings
+//	@Description	The agreed litres per running hour, the tank size and the low-diesel threshold. For whoever may set them (fuel.configure or sites.configure).
 //	@Tags			fuel
 //	@Produce		json
 //	@Param			id	path		string	true	"Site id"
-//	@Success		200	{object}	dto.FuelThresholdDTO
-//	@Router			/api/v1/sites/{id}/fuel-threshold [get]
-func (a *api) siteFuelThreshold(c *gin.Context) {
-	v, err := a.registry.FuelThreshold(c.Request.Context(), actorFrom(c), c.Param("id"))
+//	@Success		200	{object}	dto.FuelSettingsDTO
+//	@Router			/api/v1/sites/{id}/fuel-settings [get]
+func (a *api) siteFuelSettings(c *gin.Context) {
+	v, err := a.registry.FuelSettings(c.Request.Context(), actorFrom(c), c.Param("id"))
 	if err != nil {
 		a.fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, fuelThresholdDTO(v))
+	c.JSON(http.StatusOK, fuelSettingsDTO(v))
 }
 
-// saveSiteFuelThreshold godoc
+// saveSiteFuelSettings godoc
 //
-//	@Summary		Set a site's low-diesel threshold
-//	@Description	Sets only the threshold (litres; null clears it) and touches none of the site's other operating values. For the Diesel Manager (fuel.threshold) and for anyone who may configure sites. It cannot be more than the tank size. Recorded in the audit log.
+//	@Summary		Set a site's fuel settings
+//	@Description	Replaces the litres per running hour, the tank size and the low-diesel threshold together (null clears one) and touches none of the site's other operating values (voltage range, registry start date). For the Diesel Manager (fuel.configure) and for anyone who may configure sites. The threshold cannot be more than the tank. Recorded in the audit log. The tank's current level is not a setting: record a tank reading with POST /sites/{id}/fuel.
 //	@Tags			fuel
 //	@Accept			json
 //	@Produce		json
 //	@Param			id		path		string				true	"Site id"
-//	@Param			body	body		dto.FuelThresholdDTO	true	"Threshold"
-//	@Success		200		{object}	dto.FuelThresholdDTO
-//	@Router			/api/v1/sites/{id}/fuel-threshold [put]
-func (a *api) saveSiteFuelThreshold(c *gin.Context) {
-	var req dto.FuelThresholdDTO
+//	@Param			body	body		dto.FuelSettingsDTO	true	"Settings"
+//	@Success		200		{object}	dto.FuelSettingsDTO
+//	@Router			/api/v1/sites/{id}/fuel-settings [put]
+func (a *api) saveSiteFuelSettings(c *gin.Context) {
+	var req dto.FuelSettingsDTO
 	if err := bindJSON(c, &req); err != nil {
 		a.fail(c, err)
 		return
 	}
-	v, err := a.registry.SaveFuelThreshold(c.Request.Context(), actorFrom(c), c.Param("id"), req.FuelThresholdLitres)
+	v, err := a.registry.SaveFuelSettings(c.Request.Context(), actorFrom(c), c.Param("id"), services.FuelSettingsView{
+		ConsumptionLPH: req.ConsumptionLPH, TankCapacityLitres: req.TankCapacityLitres, FuelThresholdLitres: req.FuelThresholdLitres,
+	})
 	if err != nil {
 		a.fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, fuelThresholdDTO(v))
+	c.JSON(http.StatusOK, fuelSettingsDTO(v))
 }
 
 func alertRuleDTO(v services.AlertRuleView) dto.AlertRuleDTO {

@@ -229,7 +229,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [x] Board for every role (customer: status, component, today live; no generator, grid, fuel or voltage); day-by-day view with hourly cells; outages by day or period
 - [x] Downtime minutes, outages, MTTR and availability worked out from the entries
 - [x] Fuel use from the generator's running minutes (not the site status), per-site low-fuel threshold, alert once per episode
-- [x] Diesel Manager role: every site, records diesel, voids a mistaken entry, sets the low-diesel threshold through its own narrow route (decision 100)
+- [x] Diesel Manager role: every site, records diesel and tank readings, voids a mistaken entry, sets the litres per hour, tank size and low-diesel threshold through its own narrow route (decision 100)
 - [x] Alert recipients per site and per alert type: supervisors, supervisors and reporters, or chosen people
 - [x] Hourly voltage inside a per-site range, staff-only, shown as a plain reading with a voltage chart in Past reports (decisions 079 and 086)
 - [x] A site goes live only with its voltage range set and a first reading made; the hourly job reads every active site with a range (decision 099; the range is now the five kW ranges, decision 101)

@@ -66,9 +66,10 @@ const (
 	PermFuelRead   Permission = "fuel.read"
 	PermFuelRecord Permission = "fuel.record"
 	PermFuelManage Permission = "fuel.manage"
-	// PermFuelThreshold sets a site's low-diesel threshold and nothing else
-	// about its operating values (DECISIONS 100).
-	PermFuelThreshold Permission = "fuel.threshold"
+	// PermFuelConfigure sets a site's litres per running hour, tank size and
+	// low-diesel threshold, and nothing else about its operating values
+	// (DECISIONS 100).
+	PermFuelConfigure Permission = "fuel.configure"
 
 	PermPeriodsManage Permission = "periods.manage"
 
