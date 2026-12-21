@@ -1250,6 +1250,12 @@ func (sd *seeder) run(ctx context.Context) error {
 	if _, err := sd.ensureUser(ctx, bootstrap, "auditor2@coloplus.africa", "Chidi Auditor", domain.RoleAuditor, []string{garkiID, phcID, kanoID}); err != nil {
 		return fmt.Errorf("seeding second auditor: %w", err)
 	}
+	// The Diesel Manager reaches every site through sites.all, so it is given
+	// no assignments (assigning sites to a role that holds sites.all is refused;
+	// DECISIONS 100).
+	if _, err := sd.ensureUser(ctx, bootstrap, "diesel@coloplus.africa", "Dele Diesel", domain.Role("diesel_manager"), nil); err != nil {
+		return fmt.Errorf("seeding diesel manager: %w", err)
+	}
 
 	reporterActor := seedActor(reporter.ID)
 	reporter2Actor := seedActor(reporter2.ID)
@@ -1771,6 +1777,7 @@ func (sd *seeder) run(ctx context.Context) error {
 		"reporter", "reporter@coloplus.africa / reporter2@coloplus.africa",
 		"customer", "customer@customer.example / customer2@customer.example",
 		"auditor", "auditor@coloplus.africa / auditor2@coloplus.africa",
+		"diesel_manager", "diesel@coloplus.africa",
 	)
 	return nil
 }
