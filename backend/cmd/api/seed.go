@@ -352,13 +352,13 @@ func dailyIntervalsOutage(date time.Time, loc *time.Location, primary, backup do
 }
 
 func (sd *seeder) ensureSite(ctx context.Context, actor domain.Actor, site domain.Site) (domain.Site, error) {
-	existing, _, err := sd.siteRepo.List(ctx, ports.SiteFilter{AllSites: true, Query: site.CustomerSiteCode, Limit: 10})
+	existing, _, err := sd.siteRepo.List(ctx, ports.SiteFilter{AllSites: true, Query: site.TenantID, Limit: 10})
 	if err != nil {
 		return domain.Site{}, err
 	}
 	for _, s := range existing {
-		if s.CustomerSiteCode == site.CustomerSiteCode {
-			sd.log.Info("site already seeded", "customer_site_code", s.CustomerSiteCode, "id", s.ID)
+		if s.TenantID == site.TenantID {
+			sd.log.Info("site already seeded", "tenant_id", s.TenantID, "id", s.ID)
 			return s, nil
 		}
 	}
@@ -366,7 +366,7 @@ func (sd *seeder) ensureSite(ctx context.Context, actor domain.Actor, site domai
 	if err != nil {
 		return domain.Site{}, err
 	}
-	sd.log.Info("site created", "customer_site_code", created.CustomerSiteCode, "id", created.ID)
+	sd.log.Info("site created", "tenant_id", created.TenantID, "id", created.ID)
 	return created, nil
 }
 
@@ -1087,7 +1087,7 @@ func (sd *seeder) run(ctx context.Context) error {
 	warriCommissioned := time.Date(2024, time.May, 9, 0, 0, 0, 0, time.UTC)
 	siteSpecs := []domain.Site{
 		{
-			CustomerSiteCode: "CUS-LEK-001", ColoplusCode: "CPL-LEK-001", Name: "Lekki Toll Gate Mast",
+			TenantID: "CUS-LEK-001", SiteCode: "CPL-LEK-001", Name: "Lekki Toll Gate Mast",
 			Address: "Lekki-Epe Expressway, Toll Gate", Region: "South West", State: "Lagos", SiteType: "Mast",
 			PowerSources:   []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
 			ConsumptionLPH: &lekkiRate, TankCapacityLitres: &lekkiTank,
@@ -1096,7 +1096,7 @@ func (sd *seeder) run(ctx context.Context) error {
 			CommissioningDate: &lekkiCommissioned, Latitude: &lekkiLat, Longitude: &lekkiLng,
 		},
 		{
-			CustomerSiteCode: "CUS-IKJ-002", ColoplusCode: "CPL-IKJ-002", Name: "Ikeja Central Hub",
+			TenantID: "CUS-IKJ-002", SiteCode: "CPL-IKJ-002", Name: "Ikeja Central Hub",
 			Address: "Oba Akran Avenue, Ikeja", Region: "South West", State: "Lagos", SiteType: "Hub",
 			PowerSources:   []domain.PowerSource{domain.SourceGrid, domain.SourceSolar},
 			ConsumptionLPH: &ikejaRate, TankCapacityLitres: &ikejaTank,
@@ -1105,7 +1105,7 @@ func (sd *seeder) run(ctx context.Context) error {
 			CommissioningDate: &ikejaCommissioned, Latitude: &ikejaLat, Longitude: &ikejaLng,
 		},
 		{
-			CustomerSiteCode: "CUS-GRK-003", ColoplusCode: "CPL-GRK-003", Name: "Abuja Garki Node",
+			TenantID: "CUS-GRK-003", SiteCode: "CPL-GRK-003", Name: "Abuja Garki Node",
 			Address: "Area 3, Garki", Region: "North Central", State: "FCT", SiteType: "Node",
 			PowerSources:    []domain.PowerSource{domain.SourceGenerator, domain.SourceBattery},
 			ResponsibleTeam: "FCT Field Team", GeneratorCapacity: "30 kVA diesel generator",
@@ -1117,7 +1117,7 @@ func (sd *seeder) run(ctx context.Context) error {
 			UnreportedTime: domain.UnreportedUnknown,
 		},
 		{
-			CustomerSiteCode: "CUS-PHC-004", ColoplusCode: "CPL-PHC-004", Name: "Port Harcourt Trans-Amadi Site",
+			TenantID: "CUS-PHC-004", SiteCode: "CPL-PHC-004", Name: "Port Harcourt Trans-Amadi Site",
 			Address: "Trans-Amadi Industrial Layout", Region: "South South", State: "Rivers", SiteType: "Tower",
 			PowerSources:    []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator, domain.SourceSolar},
 			ResponsibleTeam: "South South Field Team", GeneratorCapacity: "50 kVA diesel generator",
@@ -1125,7 +1125,7 @@ func (sd *seeder) run(ctx context.Context) error {
 			CommissioningDate: &phcCommissioned, Latitude: &phcLat, Longitude: &phcLng,
 		},
 		{
-			CustomerSiteCode: "CUS-KAN-005", ColoplusCode: "CPL-KAN-005", Name: "Kano Sabon Gari Node",
+			TenantID: "CUS-KAN-005", SiteCode: "CPL-KAN-005", Name: "Kano Sabon Gari Node",
 			Address: "Sabon Gari Market Road", Region: "North West", State: "Kano", SiteType: "Node",
 			PowerSources:    []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
 			ResponsibleTeam: "North West Field Team", GeneratorCapacity: "35 kVA diesel generator",
@@ -1133,7 +1133,7 @@ func (sd *seeder) run(ctx context.Context) error {
 			CommissioningDate: &kanoCommissioned, Latitude: &kanoLat, Longitude: &kanoLng,
 		},
 		{
-			CustomerSiteCode: "CUS-ENU-006", ColoplusCode: "CPL-ENU-006", Name: "Enugu Independence Layout Hub",
+			TenantID: "CUS-ENU-006", SiteCode: "CPL-ENU-006", Name: "Enugu Independence Layout Hub",
 			Address: "Independence Layout", Region: "South East", State: "Enugu", SiteType: "Hub",
 			PowerSources:    []domain.PowerSource{domain.SourceGenerator, domain.SourceSolar, domain.SourceBattery},
 			ResponsibleTeam: "South East Field Team", GeneratorCapacity: "40 kVA diesel generator",
@@ -1145,7 +1145,7 @@ func (sd *seeder) run(ctx context.Context) error {
 		// depth for the Uptime Registry's own views, which only ever show
 		// Active sites.
 		{
-			CustomerSiteCode: "CUS-IBD-007", ColoplusCode: "CPL-IBD-007", Name: "Ibadan Dugbe Hub",
+			TenantID: "CUS-IBD-007", SiteCode: "CPL-IBD-007", Name: "Ibadan Dugbe Hub",
 			Address: "Dugbe Market Road", Region: "South West", State: "Oyo", SiteType: "Hub",
 			PowerSources:    []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
 			ResponsibleTeam: "South West Field Team", GeneratorCapacity: "45 kVA diesel generator",
@@ -1153,7 +1153,7 @@ func (sd *seeder) run(ctx context.Context) error {
 			CommissioningDate: &ibadanCommissioned, Latitude: &ibadanLat, Longitude: &ibadanLng,
 		},
 		{
-			CustomerSiteCode: "CUS-KAD-008", ColoplusCode: "CPL-KAD-008", Name: "Kaduna Barnawa Node",
+			TenantID: "CUS-KAD-008", SiteCode: "CPL-KAD-008", Name: "Kaduna Barnawa Node",
 			Address: "Barnawa Low Cost", Region: "North West", State: "Kaduna", SiteType: "Node",
 			PowerSources:    []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
 			ResponsibleTeam: "North West Field Team", GeneratorCapacity: "35 kVA diesel generator",
@@ -1161,7 +1161,7 @@ func (sd *seeder) run(ctx context.Context) error {
 			CommissioningDate: &kadunaCommissioned, Latitude: &kadunaLat, Longitude: &kadunaLng,
 		},
 		{
-			CustomerSiteCode: "CUS-JOS-009", ColoplusCode: "CPL-JOS-009", Name: "Jos Terminus Mast",
+			TenantID: "CUS-JOS-009", SiteCode: "CPL-JOS-009", Name: "Jos Terminus Mast",
 			Address: "Terminus Market Road", Region: "North Central", State: "Plateau", SiteType: "Mast",
 			PowerSources:    []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator, domain.SourceSolar},
 			ResponsibleTeam: "FCT Field Team", GeneratorCapacity: "40 kVA diesel generator",
@@ -1169,7 +1169,7 @@ func (sd *seeder) run(ctx context.Context) error {
 			CommissioningDate: &josCommissioned, Latitude: &josLat, Longitude: &josLng,
 		},
 		{
-			CustomerSiteCode: "CUS-BEN-010", ColoplusCode: "CPL-BEN-010", Name: "Benin City Ugbowo Hub",
+			TenantID: "CUS-BEN-010", SiteCode: "CPL-BEN-010", Name: "Benin City Ugbowo Hub",
 			Address: "Ugbowo Lagos Road", Region: "South South", State: "Edo", SiteType: "Hub",
 			PowerSources:    []domain.PowerSource{domain.SourceGenerator, domain.SourceBattery},
 			ResponsibleTeam: "South South Field Team", GeneratorCapacity: "50 kVA diesel generator",
@@ -1177,7 +1177,7 @@ func (sd *seeder) run(ctx context.Context) error {
 			CommissioningDate: &beninCommissioned, Latitude: &beninLat, Longitude: &beninLng,
 		},
 		{
-			CustomerSiteCode: "CUS-WAR-011", ColoplusCode: "CPL-WAR-011", Name: "Warri Effurun Node",
+			TenantID: "CUS-WAR-011", SiteCode: "CPL-WAR-011", Name: "Warri Effurun Node",
 			Address: "Effurun Roundabout", Region: "South South", State: "Delta", SiteType: "Node",
 			PowerSources:    []domain.PowerSource{domain.SourceGrid, domain.SourceGenerator},
 			ResponsibleTeam: "South South Field Team", GeneratorCapacity: "35 kVA diesel generator",
@@ -1189,7 +1189,7 @@ func (sd *seeder) run(ctx context.Context) error {
 	for i, spec := range siteSpecs {
 		site, err := sd.ensureSite(ctx, bootstrap, spec)
 		if err != nil {
-			return fmt.Errorf("seeding site %s: %w", spec.CustomerSiteCode, err)
+			return fmt.Errorf("seeding site %s: %w", spec.TenantID, err)
 		}
 		siteIDs[i] = site.ID
 	}

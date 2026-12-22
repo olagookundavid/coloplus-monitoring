@@ -309,7 +309,7 @@ export function SiteRegistryPanel({
         onClose={onClose}
         eyebrow="Uptime Registry"
         title={site.siteName}
-        subtitle={`${site.customerSiteCode} · ${site.state}`}
+        subtitle={`${site.tenantId} · ${site.state}`}
         maxWidth="2xl"
       >
         <div className="flex flex-col gap-5">

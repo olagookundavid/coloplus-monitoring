@@ -25,7 +25,7 @@ func TestPerf_DashboardAt1000SitesAnd50Users(t *testing.T) {
 
 	t.Log("building 1,000 sites x 30 approved days x 3 intervals ...")
 	start := time.Now()
-	w.exec(`INSERT INTO sites (customer_site_code, coloplus_code, name, state, region, power_sources, status)
+	w.exec(`INSERT INTO sites (tenant_id, site_code, name, state, region, power_sources, status)
 	        SELECT 'PA'||g, 'PC'||g, 'Perf '||g, 'Lagos', (ARRAY['Lagos','Abuja','Kano','Port Harcourt'])[1+g%4],
 	               ARRAY['grid','generator'], 'active'
 	        FROM generate_series(1, 1000) g`)

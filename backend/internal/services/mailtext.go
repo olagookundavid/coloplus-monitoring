@@ -63,9 +63,9 @@ func incidentRef(n int64) string { return fmt.Sprintf("INC-%06d", n) }
 
 func siteLabel(s domain.Site) string {
 	if s.Name == "" {
-		return s.CustomerSiteCode
+		return s.TenantID
 	}
-	return fmt.Sprintf("%s (%s)", s.Name, s.CustomerSiteCode)
+	return fmt.Sprintf("%s (%s)", s.Name, s.TenantID)
 }
 
 func orDash(s string) string {

@@ -159,7 +159,7 @@ function DailyReportDetailPane({
         <div className="min-w-0">
           <p className="text-sm text-text-muted">{formatReportDateLabel(reportDate)}</p>
           <h2 className="mt-1 truncate text-xl font-bold text-text">
-            {site.customerSiteCode} · {site.name}
+            {site.tenantId} · {site.name}
           </h2>
           {subtitle && <p className="mt-1 text-sm text-text-muted">{subtitle}</p>}
         </div>
@@ -417,7 +417,7 @@ export function DailyReports() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-text">{site.customerSiteCode}</p>
+                          <p className="truncate font-medium text-text">{site.tenantId}</p>
                           <p className="truncate text-xs text-text-muted">{site.name}</p>
                         </div>
                         <StatusBadge label={label} tone={tone} className="shrink-0" />

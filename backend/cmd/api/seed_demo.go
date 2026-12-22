@@ -82,7 +82,7 @@ func (sd *seeder) demoSite(ctx context.Context, code string) (domain.Site, error
 		return domain.Site{}, err
 	}
 	for _, s := range list {
-		if s.CustomerSiteCode == code {
+		if s.TenantID == code {
 			return s, nil
 		}
 	}
@@ -183,9 +183,9 @@ func (sd *seeder) runDemo(ctx context.Context, reporterEmail, supervisorEmail, s
 		intervals := dailyIntervals(d, sd.loc, rs.primary, rs.backup, localDayEnd(d, sd.loc))
 		report, err := sd.ensureReportDay(ctx, reporterActor, supervisorActor, rs.site.ID, d, intervals, rs.target)
 		if err != nil {
-			return fmt.Errorf("demo report %s %s: %w", rs.site.CustomerSiteCode, d.Format("2006-01-02"), err)
+			return fmt.Errorf("demo report %s %s: %w", rs.site.TenantID, d.Format("2006-01-02"), err)
 		}
-		reportIDs[fmt.Sprintf("%s/%d", rs.site.CustomerSiteCode, rs.back)] = report.ID
+		reportIDs[fmt.Sprintf("%s/%d", rs.site.TenantID, rs.back)] = report.ID
 	}
 
 	// One approved day that is then corrected end to end, so the original shows

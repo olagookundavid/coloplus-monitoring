@@ -152,7 +152,7 @@ export function LogIncidentModal({ open, onClose }: LogIncidentModalProps) {
             <option value="">Select a site</option>
             {sites.map((site) => (
               <option key={site.siteId} value={site.siteId}>
-                {site.customerSiteCode} · {site.name}
+                {site.tenantId} · {site.name}
               </option>
             ))}
           </Select>

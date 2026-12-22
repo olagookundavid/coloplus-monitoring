@@ -99,7 +99,7 @@ export function SiteDetailPanel({ site, open, onClose, onCreateTicket }: SiteDet
     <SidePanel
       open={open}
       onClose={onClose}
-      eyebrow={`${site.customerSiteCode} · ${site.region.toUpperCase()}`}
+      eyebrow={`${site.tenantId} · ${site.region.toUpperCase()}`}
       title={site.name}
       headerActions={
         <Button icon={PlusIcon} size="sm" onClick={onCreateTicket}>

@@ -87,7 +87,7 @@ func (s *SiteService) Create(ctx context.Context, actor domain.Actor, site domai
 		}
 		return s.audit.RecordInTx(ctx, domain.AuditEvent{
 			ActorID: actor.UserID, Action: "site.created", EntityType: "site", EntityID: created.ID,
-			Metadata: map[string]any{"customer_site_code": created.CustomerSiteCode},
+			Metadata: map[string]any{"tenant_id": created.TenantID},
 		})
 	})
 	return created, err

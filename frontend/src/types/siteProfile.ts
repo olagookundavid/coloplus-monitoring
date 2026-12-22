@@ -39,8 +39,8 @@ export type UnreportedTimePolicy = 'available' | 'unknown'
 
 export interface SiteProfile {
   id: string
-  customerSiteCode: string
-  coloplusCode: string
+  tenantId: string
+  siteCode: string
   name: string
   address: string
   region: string

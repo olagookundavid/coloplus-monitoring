@@ -10,8 +10,8 @@ export interface SiteRef {
 // (status/powerSource as display strings, no real DTO behind it yet).
 export interface AdminSite {
   id: string
-  customerSiteCode: string
-  coloplusCode: string
+  tenantId: string
+  siteCode: string
   name: string
   siteType: string
   region: string

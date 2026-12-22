@@ -12,7 +12,7 @@ import (
 )
 
 var hourlyUptimeHeader = []string{
-	"site_id", "customer_site_code", "coloplus_code", "site_name", "region",
+	"site_id", "tenant_id", "site_code", "site_name", "region",
 	"date", "hour", "hour_start_local", "time_zone",
 	"status", "minutes_down", "minutes_counted", "availability_percent",
 	"basis", "generated_at_utc", "notes",
@@ -64,7 +64,7 @@ func (a *api) exportHourlyUptime(c *gin.Context) {
 			availability = strconv.FormatFloat(100*float64(r.WindowMinutes-r.DownMinutes)/float64(r.WindowMinutes), 'f', 2, 64)
 		}
 		rows = append(rows, []string{
-			r.Site.ID, safeCell(r.Site.CustomerSiteCode), safeCell(r.Site.ColoplusCode), safeCell(r.Site.Name), safeCell(r.Site.Region),
+			r.Site.ID, safeCell(r.Site.TenantID), safeCell(r.Site.SiteCode), safeCell(r.Site.Name), safeCell(r.Site.Region),
 			r.Start.Format("2006-01-02"), strconv.Itoa(r.Hour), r.Start.Format(time.RFC3339), exp.Timezone,
 			r.Status, strconv.Itoa(r.DownMinutes), strconv.Itoa(r.WindowMinutes), availability,
 			"uptime registry entries", generated, hourlyUptimeNotes,

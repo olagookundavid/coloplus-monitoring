@@ -1,4 +1,4 @@
-customer_site_code,coloplus_code,name,state,region,site_type,power_sources,service_start,service_end,freshness_hours,status,consumption_lph,tank_capacity_litres,responsible_team
+tenant_id,site_code,name,state,region,site_type,power_sources,service_start,service_end,freshness_hours,status,consumption_lph,tank_capacity_litres,responsible_team
 TEST-LAG-001,TEST-CP-L001,Ikeja Allen Avenue,Lagos,South West,Greenfield tower,grid;generator;battery,00:00,24:00,30,active,6,1000,Lagos Field Team
 TEST-LAG-002,TEST-CP-L002,Lekki Phase 1 Rooftop,Lagos,South West,Rooftop,grid;generator,00:00,24:00,30,active,5,800,Lagos Field Team
 TEST-LAG-003,TEST-CP-L003,Surulere Adeniran Ogunsanya,Lagos,South West,Greenfield tower,grid;battery,00:00,24:00,30,active,,,Lagos Field Team

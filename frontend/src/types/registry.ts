@@ -62,7 +62,7 @@ export interface RegistryToday {
 export interface RegistryBoardSite {
   siteId: string
   siteName: string
-  customerSiteCode: string
+  tenantId: string
   state: string
   status: RegistryStatus
   /** null when nothing has been recorded: the site is simply UP. */

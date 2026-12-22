@@ -50,8 +50,8 @@ function timeToMinutes(value: string): number {
 
 function blankValues(): SiteProfileFormValues {
   return {
-    customerSiteCode: '',
-    coloplusCode: '',
+    tenantId: '',
+    siteCode: '',
     name: '',
     address: '',
     region: '',
@@ -80,8 +80,8 @@ function blankValues(): SiteProfileFormValues {
 function valuesFromSite(site: SiteProfile): SiteProfileFormValues {
   const allDay = site.serviceStartMinute === 0 && site.serviceEndMinute === 1440
   return {
-    customerSiteCode: site.customerSiteCode,
-    coloplusCode: site.coloplusCode,
+    tenantId: site.tenantId,
+    siteCode: site.siteCode,
     name: site.name,
     address: site.address,
     region: site.region,
@@ -109,8 +109,8 @@ function valuesFromSite(site: SiteProfile): SiteProfileFormValues {
 
 function toInput(values: SiteProfileFormValues): SiteProfileInput {
   return {
-    customerSiteCode: values.customerSiteCode.trim(),
-    coloplusCode: values.coloplusCode.trim(),
+    tenantId: values.tenantId.trim(),
+    siteCode: values.siteCode.trim(),
     name: values.name.trim(),
     address: values.address.trim(),
     region: values.region.trim(),
@@ -232,7 +232,7 @@ export function SiteFormPanel({ open, onClose, site }: SiteFormPanelProps) {
     <SidePanel
       open={open}
       onClose={handleClose}
-      eyebrow={isEdit ? site?.customerSiteCode : 'New site'}
+      eyebrow={isEdit ? site?.tenantId : 'New site'}
       title={isEdit ? site?.name || '' : 'Add a site'}
       subtitle={isEdit ? undefined : 'Codes must be unique across every site.'}
       maxWidth="2xl"
@@ -261,29 +261,29 @@ export function SiteFormPanel({ open, onClose, site }: SiteFormPanelProps) {
           <h3 className="text-sm font-semibold text-text">Identity</h3>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field
-              label="Customer site code"
-              htmlFor="site-customer-site-code"
-              error={showError('customerSiteCode')}
+              label="Tenant ID"
+              htmlFor="site-tenant-id"
+              error={showError('tenantId')}
             >
               <Input
-                id="site-customer-site-code"
-                value={values.customerSiteCode}
-                invalid={Boolean(showError('customerSiteCode'))}
-                onChange={(event) => handleChange('customerSiteCode', event.target.value)}
-                onBlur={() => handleBlur('customerSiteCode')}
+                id="site-tenant-id"
+                value={values.tenantId}
+                invalid={Boolean(showError('tenantId'))}
+                onChange={(event) => handleChange('tenantId', event.target.value)}
+                onBlur={() => handleBlur('tenantId')}
               />
             </Field>
             <Field
-              label="Coloplus code"
-              htmlFor="site-coloplus-code"
-              error={showError('coloplusCode')}
+              label="Site ID"
+              htmlFor="site-site-code"
+              error={showError('siteCode')}
             >
               <Input
-                id="site-coloplus-code"
-                value={values.coloplusCode}
-                invalid={Boolean(showError('coloplusCode'))}
-                onChange={(event) => handleChange('coloplusCode', event.target.value)}
-                onBlur={() => handleBlur('coloplusCode')}
+                id="site-site-code"
+                value={values.siteCode}
+                invalid={Boolean(showError('siteCode'))}
+                onChange={(event) => handleChange('siteCode', event.target.value)}
+                onBlur={() => handleBlur('siteCode')}
               />
             </Field>
           </div>
@@ -607,7 +607,7 @@ export function SiteFormPanel({ open, onClose, site }: SiteFormPanelProps) {
         icon={ExclamationTriangleIcon}
         confirmLabel="Save as suspended"
         pending={pending}
-        body={site && <ConfirmSummary title={site.name} meta={site.customerSiteCode} />}
+        body={site && <ConfirmSummary title={site.name} meta={site.tenantId} />}
         onConfirm={() => pendingInput && void submit(pendingInput)}
         onCancel={() => setPendingInput(null)}
       />

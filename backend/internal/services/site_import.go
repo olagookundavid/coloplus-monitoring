@@ -24,10 +24,10 @@ const (
 )
 
 // SiteImportColumns are the columns a site import file may carry. Only
-// customer_site_code must be present; a new site also needs the columns Validate
+// tenant_id must be present; a new site also needs the columns Validate
 // requires. On an existing site a blank cell leaves the value unchanged.
 var SiteImportColumns = []string{
-	"customer_site_code", "coloplus_code", "name", "state", "power_sources", "region", "address", "site_type",
+	"tenant_id", "site_code", "name", "state", "power_sources", "region", "address", "site_type",
 	"responsible_team", "service_start", "service_end", "freshness_hours", "status", "commissioning_date",
 	"latitude", "longitude", "consumption_lph", "tank_capacity_litres", "unreported_time",
 	"generator_capacity", "access_contact_name", "access_contact_phone", "supervisor_name",
@@ -45,10 +45,10 @@ const (
 // SiteImportRow is the outcome for one data row. Line is the line in the file
 // (the header is line 1).
 type SiteImportRow struct {
-	Line             int
-	CustomerSiteCode string
-	Action           SiteImportAction
-	Problems         []string
+	Line     int
+	TenantID string
+	Action   SiteImportAction
+	Problems []string
 }
 
 // SiteImportResult is all-or-nothing: Applied is true only when every row was
@@ -61,7 +61,7 @@ type SiteImportResult struct {
 }
 
 // ImportCSV loads sites from a CSV file, creating new ones and updating
-// existing ones matched on the customer site code. With dryRun it only reports what
+// existing ones matched on the tenant id. With dryRun it only reports what
 // would happen. Any bad row means nothing is written.
 func (s *SiteService) ImportCSV(ctx context.Context, actor domain.Actor, data []byte, dryRun bool) (SiteImportResult, error) {
 	if !actor.Can(domain.PermSitesManage) {
@@ -79,14 +79,14 @@ func (s *SiteService) ImportCSV(ctx context.Context, actor domain.Actor, data []
 	if err != nil {
 		return SiteImportResult{}, err
 	}
-	byCustomerCode, byColoplus := map[string]string{}, map[string]string{}
+	byTenantID, bySiteCode := map[string]string{}, map[string]string{}
 	for _, c := range existing {
-		byCustomerCode[strings.ToLower(c.CustomerSiteCode)] = c.ID
-		byColoplus[strings.ToLower(c.ColoplusCode)] = c.ID
+		byTenantID[strings.ToLower(c.TenantID)] = c.ID
+		bySiteCode[strings.ToLower(c.SiteCode)] = c.ID
 	}
 	ids := make([]string, 0, len(records))
 	for _, rec := range records {
-		if id, ok := byCustomerCode[strings.ToLower(strings.TrimSpace(rec.cell(header, "customer_site_code")))]; ok {
+		if id, ok := byTenantID[strings.ToLower(strings.TrimSpace(rec.cell(header, "tenant_id")))]; ok {
 			ids = append(ids, id)
 		}
 	}
@@ -107,28 +107,28 @@ func (s *SiteService) ImportCSV(ctx context.Context, actor domain.Actor, data []
 		action SiteImportAction
 	}
 	var plans []plan
-	seenCustomerCode, seenColoplus := map[string]int{}, map[string]int{}
+	seenTenantID, seenSiteCode := map[string]int{}, map[string]int{}
 
 	for _, rec := range records {
-		row := SiteImportRow{Line: rec.line, CustomerSiteCode: strings.TrimSpace(rec.cell(header, "customer_site_code"))}
-		site, action, problems := buildImportSite(rec, header, byCustomerCode, current)
-		// A Coloplus code must not already belong to another site, in the
+		row := SiteImportRow{Line: rec.line, TenantID: strings.TrimSpace(rec.cell(header, "tenant_id"))}
+		site, action, problems := buildImportSite(rec, header, byTenantID, current)
+		// A site code must not already belong to another site, in the
 		// register or earlier in this file.
-		if site.ColoplusCode != "" {
-			key := strings.ToLower(site.ColoplusCode)
-			if owner, ok := byColoplus[key]; ok && owner != site.ID {
-				problems = append(problems, fmt.Sprintf("the Coloplus code %q already belongs to another site", site.ColoplusCode))
+		if site.SiteCode != "" {
+			key := strings.ToLower(site.SiteCode)
+			if owner, ok := bySiteCode[key]; ok && owner != site.ID {
+				problems = append(problems, fmt.Sprintf("the site code %q already belongs to another site", site.SiteCode))
 			}
-			if first, ok := seenColoplus[key]; ok {
-				problems = append(problems, fmt.Sprintf("the Coloplus code %q is repeated (also on line %d)", site.ColoplusCode, first))
+			if first, ok := seenSiteCode[key]; ok {
+				problems = append(problems, fmt.Sprintf("the site code %q is repeated (also on line %d)", site.SiteCode, first))
 			}
-			seenColoplus[key] = rec.line
+			seenSiteCode[key] = rec.line
 		}
-		if key := strings.ToLower(row.CustomerSiteCode); key != "" {
-			if first, ok := seenCustomerCode[key]; ok {
-				problems = append(problems, fmt.Sprintf("the customer site code %q is repeated (also on line %d)", row.CustomerSiteCode, first))
+		if key := strings.ToLower(row.TenantID); key != "" {
+			if first, ok := seenTenantID[key]; ok {
+				problems = append(problems, fmt.Sprintf("the tenant id %q is repeated (also on line %d)", row.TenantID, first))
 			}
-			seenCustomerCode[key] = rec.line
+			seenTenantID[key] = rec.line
 		}
 		// A site goes live only with its kW ranges (DECISIONS 099, 101).
 		if len(problems) == 0 && site.Status == domain.SiteActive {
@@ -175,7 +175,7 @@ func (s *SiteService) ImportCSV(ctx context.Context, actor domain.Actor, data []
 				}
 				if err := s.audit.RecordInTx(ctx, domain.AuditEvent{
 					ActorID: actor.UserID, Action: "site.created", EntityType: "site", EntityID: created.ID,
-					Metadata: map[string]any{"customer_site_code": created.CustomerSiteCode, "via": "import"},
+					Metadata: map[string]any{"tenant_id": created.TenantID, "via": "import"},
 				}); err != nil {
 					return err
 				}
@@ -252,8 +252,8 @@ func readSiteCSV(data []byte) (map[string]int, []importRecord, error) {
 		}
 		header[name] = i
 	}
-	if _, ok := header["customer_site_code"]; !ok {
-		return nil, nil, invalid("the customer_site_code column is required")
+	if _, ok := header["tenant_id"]; !ok {
+		return nil, nil, invalid("the tenant_id column is required")
 	}
 
 	var records []importRecord
@@ -287,16 +287,16 @@ func readSiteCSV(data []byte) (map[string]int, []importRecord, error) {
 
 // buildImportSite overlays the row onto the existing site (or a new one) and
 // validates the result.
-func buildImportSite(rec importRecord, header map[string]int, byCustomerCode map[string]string, current map[string]domain.Site) (domain.Site, SiteImportAction, []string) {
+func buildImportSite(rec importRecord, header map[string]int, byTenantID map[string]string, current map[string]domain.Site) (domain.Site, SiteImportAction, []string) {
 	var problems []string
 	var site domain.Site
 	action := ImportCreate
-	code := rec.cell(header, "customer_site_code")
+	code := rec.cell(header, "tenant_id")
 	if code == "" {
-		return site, ImportError, []string{"the customer site code is required"}
+		return site, ImportError, []string{"the tenant id is required"}
 	}
 	var before domain.Site
-	if id, ok := byCustomerCode[strings.ToLower(code)]; ok {
+	if id, ok := byTenantID[strings.ToLower(code)]; ok {
 		before = current[id]
 		site = before
 		action = ImportUpdate
@@ -309,10 +309,10 @@ func buildImportSite(rec importRecord, header map[string]int, byCustomerCode map
 			continue
 		}
 		switch col {
-		case "customer_site_code":
-			site.CustomerSiteCode = v
-		case "coloplus_code":
-			site.ColoplusCode = v
+		case "tenant_id":
+			site.TenantID = v
+		case "site_code":
+			site.SiteCode = v
 		case "name":
 			site.Name = v
 		case "state":

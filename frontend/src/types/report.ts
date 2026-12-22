@@ -67,8 +67,8 @@ export interface ReportStatusSummary {
 // reporter-relevant fields of dto.SiteRowDTO.
 export interface SiteReportRow {
   siteId: string
-  customerSiteCode: string
-  coloplusCode: string
+  tenantId: string
+  siteCode: string
   name: string
   siteType: string
   state: string

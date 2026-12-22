@@ -2,7 +2,7 @@ export type SiteImportRowAction = 'create' | 'update' | 'unchanged' | 'error'
 
 export interface SiteImportRow {
   line: number
-  customerSiteCode: string
+  tenantId: string
   action: SiteImportRowAction
   problems?: string[]
 }

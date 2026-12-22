@@ -226,7 +226,7 @@ export function Overview() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-text">{site.name}</p>
                       <p className="truncate text-xs text-text-muted">
-                        {site.customerSiteCode}, {site.state}
+                        {site.tenantId}, {site.state}
                       </p>
                     </div>
                     <ButtonLink

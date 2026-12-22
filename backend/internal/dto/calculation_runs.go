@@ -14,7 +14,7 @@ type CalculationRunRequest struct {
 // because nobody reported it.
 type RunRowDTO struct {
 	SiteID               string   `json:"site_id"`
-	CustomerSiteCode     string   `json:"customer_site_code"`
+	TenantID             string   `json:"tenant_id"`
 	SiteName             string   `json:"site_name"`
 	EligibleMinutes      int      `json:"eligible_minutes"`
 	ServedMinutes        int      `json:"served_minutes"`
@@ -58,7 +58,7 @@ type CalculationRunListResponse struct {
 // RunChangeDTO is a site whose figures differ between the run and now.
 type RunChangeDTO struct {
 	SiteID           string     `json:"site_id"`
-	CustomerSiteCode string     `json:"customer_site_code"`
+	TenantID         string     `json:"tenant_id"`
 	SiteName         string     `json:"site_name"`
 	Then             *RunRowDTO `json:"then,omitempty"`
 	Now              *RunRowDTO `json:"now,omitempty"`

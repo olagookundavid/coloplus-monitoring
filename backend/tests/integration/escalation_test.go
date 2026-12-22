@@ -32,7 +32,7 @@ func TestEscalation_AcceptanceDeadlinesAndOverdueDisputes(t *testing.T) {
 
 	// A step with no date set is given the default for its stage.
 	site := w.expect(w.call("POST", "/api/v1/sites", map[string]any{
-		"customer_site_code": uniq("AIR"), "coloplus_code": uniq("CP"), "name": "New site", "state": "Lagos",
+		"tenant_id": uniq("AIR"), "site_code": uniq("CP"), "name": "New site", "state": "Lagos",
 		"power_sources": []string{"grid"}, "status": "pending_acceptance",
 	}, w.admin), 201).str("id")
 	api := "/api/v1/sites/" + site + "/acceptance"

@@ -19,7 +19,7 @@ export function SitePicker({ id, sites, value, onChange, max }: SitePickerProps)
       options={sites.map((site) => ({
         id: site.siteId,
         label: site.siteName,
-        hint: [site.state, site.customerSiteCode].filter(Boolean).join(' · ') || undefined,
+        hint: [site.state, site.tenantId].filter(Boolean).join(' · ') || undefined,
       }))}
       value={value}
       onChange={onChange}

@@ -22,8 +22,8 @@ import type {
 
 export interface SiteProfile {
   id: string
-  customerSiteCode: string
-  coloplusCode: string
+  tenantId: string
+  siteCode: string
   name: string
   address: string
   region: string
@@ -52,8 +52,8 @@ export interface SiteOverview {
 
 interface SiteDTO {
   id: string
-  customer_site_code: string
-  coloplus_code: string
+  tenant_id: string
+  site_code: string
   name: string
   address: string
   region: string
@@ -81,8 +81,8 @@ interface SiteOverviewResponseDTO {
 function mapSiteProfile(dto: SiteDTO): SiteProfile {
   return {
     id: dto.id,
-    customerSiteCode: dto.customer_site_code,
-    coloplusCode: dto.coloplus_code,
+    tenantId: dto.tenant_id,
+    siteCode: dto.site_code,
     name: dto.name,
     address: dto.address,
     region: dto.region,

@@ -25,8 +25,8 @@ interface DayBarDTO {
 
 interface MySiteRowDTO {
   site_id: string
-  customer_site_code: string
-  coloplus_code: string
+  tenant_id: string
+  site_code: string
   name: string
   site_type: string
   address: string
@@ -83,8 +83,8 @@ export async function fetchMySites(): Promise<MySitesResponse> {
       generatedAt: data.generated_at,
       sites: data.sites.map((site) => ({
         siteId: site.site_id,
-        customerSiteCode: site.customer_site_code,
-        coloplusCode: site.coloplus_code,
+        tenantId: site.tenant_id,
+        siteCode: site.site_code,
         name: site.name,
         siteType: site.site_type,
         address: site.address,

@@ -151,10 +151,10 @@ type RegistryFiguresDTO struct {
 
 // RegistryBoardSiteDTO is one site on the board.
 type RegistryBoardSiteDTO struct {
-	SiteID           string `json:"site_id"`
-	SiteName         string `json:"site_name"`
-	CustomerSiteCode string `json:"customer_site_code"`
-	State            string `json:"state"`
+	SiteID   string `json:"site_id"`
+	SiteName string `json:"site_name"`
+	TenantID string `json:"tenant_id"`
+	State    string `json:"state"`
 	// Status is up, down or pending_confirmation (a sign of an outage not yet
 	// confirmed: not down, counted as up, until confirmed with the cause or
 	// cleared). StatusBasis is entered when someone entered a status today,

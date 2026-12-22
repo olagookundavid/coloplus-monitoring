@@ -65,7 +65,7 @@ export function TicketDetailPanel({ ticket, open, onClose }: TicketDetailPanelPr
 
   const ticketId = ticket.id
   const siteLabel = site
-    ? `${site.name} (${site.customerSiteCode}) · ${site.region}`
+    ? `${site.name} (${site.tenantId}) · ${site.region}`
     : nameOrId(ticket.siteName, ticket.siteId)
   const { label: statusLabel, tone: statusTone } = ticketStatusLabel(ticket.status)
   const { label: priorityLabel, tone: priorityTone } = ticketPriorityLabel(ticket.priority)

@@ -95,8 +95,13 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "seed-demo" {
 		return seedDemo(ctx, cfg, log, args[1:])
 	}
+	// `api import-sites <csv-file> [--apply]` loads real sites from a CSV file
+	// as a local, one-off job. Without --apply it only reports what would happen.
+	if len(args) > 0 && args[0] == "import-sites" {
+		return importSites(ctx, cfg, log, args[1:])
+	}
 	if len(args) > 0 {
-		return fmt.Errorf("unknown command %q (known: migrate, create-admin, reset-mfa, logout-all, seed, seed-demo, check-storage)", args[0])
+		return fmt.Errorf("unknown command %q (known: migrate, create-admin, reset-mfa, logout-all, seed, seed-demo, check-storage, import-sites)", args[0])
 	}
 	return serve(ctx, cfg, log)
 }

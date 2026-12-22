@@ -71,7 +71,7 @@ call -X POST "$API/tickets/$T/transition" -d '{"status":"resolved","note":"Answe
 ### C10: acceptance of TEST-ENU-001
 
 ```bash
-S=$(call "$API/sites" | jq -r '.. | objects | select(.customer_site_code? == "TEST-ENU-001") | .id' | head -1); echo "$S"
+S=$(call "$API/sites" | jq -r '.. | objects | select(.tenant_id? == "TEST-ENU-001") | .id' | head -1); echo "$S"
 call -X POST "$API/sites/$S/acceptance" -d '{"next_action":"Finish the build","due_at":"2026-11-18T00:00:00Z"}' | jq .
 call -X POST "$API/sites/$S/acceptance/transition" -d '{"stage":"built","note":"Build complete."}' | jq .
 call -X POST "$API/sites/$S/acceptance/transition" -d '{"stage":"ready_for_inspection","note":"Dossier submitted."}' | jq .

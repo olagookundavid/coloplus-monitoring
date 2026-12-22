@@ -383,7 +383,7 @@ func (s *stack) newSite(adminToken string, sources ...string) string {
 		sources = []string{"grid", "generator"}
 	}
 	body := map[string]any{
-		"customer_site_code": uniq("AIR"), "coloplus_code": uniq("CP"), "name": "Test site", "state": "Lagos",
+		"tenant_id": uniq("AIR"), "site_code": uniq("CP"), "name": "Test site", "state": "Lagos",
 		"power_sources": sources,
 	}
 	// A site goes live only with its kW ranges set (DECISIONS 099, 101): it is

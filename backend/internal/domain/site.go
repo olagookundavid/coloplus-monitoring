@@ -60,15 +60,15 @@ func ValidUnreportedPolicy(p UnreportedPolicy) bool {
 
 // Site is the master record. Its ID is immutable and internal.
 type Site struct {
-	ID               string
-	CustomerSiteCode string
-	ColoplusCode     string
-	Name             string
-	Address          string
-	Region           string
-	State            string
-	SiteType         string
-	PowerSources     []PowerSource
+	ID           string
+	TenantID     string
+	SiteCode     string
+	Name         string
+	Address      string
+	Region       string
+	State        string
+	SiteType     string
+	PowerSources []PowerSource
 	// ResponsibleTeam is the team accountable for the site, shown to the customer.
 	// A team, not a person.
 	ResponsibleTeam string
@@ -111,11 +111,11 @@ func (s Site) Validate() error {
 	var problems []string
 	add := func(msg string) { problems = append(problems, msg) }
 
-	if strings.TrimSpace(s.CustomerSiteCode) == "" {
-		add("the customer site code is required")
+	if strings.TrimSpace(s.TenantID) == "" {
+		add("the tenant id is required")
 	}
-	if strings.TrimSpace(s.ColoplusCode) == "" {
-		add("the Coloplus site code is required")
+	if strings.TrimSpace(s.SiteCode) == "" {
+		add("the site code is required")
 	}
 	if strings.TrimSpace(s.Name) == "" {
 		add("the site name is required")

@@ -41,7 +41,7 @@ func (a *api) listOutages(c *gin.Context) {
 	}
 	for _, it := range l.Items {
 		resp.Outages = append(resp.Outages, dto.OutageItemDTO{
-			SiteID: it.Site.ID, CustomerSiteCode: it.Site.CustomerSiteCode, ColoplusCode: it.Site.ColoplusCode, SiteName: it.Site.Name,
+			SiteID: it.Site.ID, TenantID: it.Site.TenantID, SiteCode: it.Site.SiteCode, SiteName: it.Site.Name,
 			Region: it.Site.Region, Start: it.Start.In(a.loc), End: it.End.In(a.loc), Minutes: it.Minutes,
 			ReportID: it.ReportID, ReportDate: it.ReportDate.Format("2006-01-02"), ReportRevision: it.Revision, Reason: it.Reason,
 		})

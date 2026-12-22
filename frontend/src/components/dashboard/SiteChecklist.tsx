@@ -43,7 +43,7 @@ export function SiteChecklist({ sites, selected, onChange }: SiteChecklistProps)
           <Checkbox
             key={site.id}
             label={site.name}
-            hint={`${site.customerSiteCode} · ${site.state}`}
+            hint={`${site.tenantId} · ${site.state}`}
             checked={selected.includes(site.id)}
             onChange={(event) => toggle(site.id, event.target.checked)}
           />

@@ -155,12 +155,12 @@ function SiteDetailBody({ site, onFuel }: { site: AdminSite; onFuel?: () => void
 
       <dl className="divide-y divide-border rounded-lg border border-border">
         <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-          <dt className="text-text-muted">Customer site code</dt>
-          <dd className="font-medium text-text">{site.customerSiteCode}</dd>
+          <dt className="text-text-muted">Tenant ID</dt>
+          <dd className="font-medium text-text">{site.tenantId}</dd>
         </div>
         <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-          <dt className="text-text-muted">Coloplus code</dt>
-          <dd className="font-medium text-text">{site.coloplusCode}</dd>
+          <dt className="text-text-muted">Site ID</dt>
+          <dd className="font-medium text-text">{site.siteCode}</dd>
         </div>
         <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
           <dt className="text-text-muted">Type</dt>
@@ -405,7 +405,7 @@ function SiteDetailBody({ site, onFuel }: { site: AdminSite; onFuel?: () => void
         icon={ClipboardDocumentCheckIcon}
         confirmLabel="Confirm"
         pending={acceptanceMutationPending}
-        body={<ConfirmSummary title={site.name} meta={site.customerSiteCode} />}
+        body={<ConfirmSummary title={site.name} meta={site.tenantId} />}
         onConfirm={() => void handleConfirmAcceptance()}
         onCancel={() => setPendingAcceptanceAction(null)}
       />
@@ -423,17 +423,9 @@ export function SupervisorSites() {
   const [fuelSite, setFuelSite] = useState<AdminSite | null>(null)
 
   const columns: Column<AdminSite>[] = [
-    { header: 'Site', accessor: (site) => site.customerSiteCode },
-    {
-      header: 'Name and type',
-      accessor: (site) => site.name,
-      cell: (site) => (
-        <div>
-          <p className="font-medium text-text">{site.name}</p>
-          <p className="text-xs text-text-muted">{site.siteType}</p>
-        </div>
-      ),
-    },
+    { header: 'Site', accessor: (site) => site.tenantId },
+    { header: 'Name', accessor: (site) => site.name },
+    { header: 'Type', accessor: (site) => site.siteType || '—' },
     { header: 'Region', accessor: (site) => site.region },
     { header: 'State', accessor: (site) => site.state },
   ]
@@ -458,7 +450,7 @@ export function SupervisorSites() {
       <SidePanel
         open={Boolean(selectedSite)}
         onClose={() => setSelectedSiteId(null)}
-        eyebrow={selectedSite?.customerSiteCode}
+        eyebrow={selectedSite?.tenantId}
         title={selectedSite?.name ?? ''}
         subtitle={
           selectedSite && (

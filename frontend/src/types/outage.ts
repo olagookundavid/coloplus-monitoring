@@ -3,8 +3,8 @@
 // so no minute is counted twice, with the report it came from.
 export interface Outage {
   siteId: string
-  customerSiteCode: string
-  coloplusCode: string
+  tenantId: string
+  siteCode: string
   siteName: string
   region: string
   start: string

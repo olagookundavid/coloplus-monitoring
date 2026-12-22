@@ -74,8 +74,8 @@ export function Corrections() {
   function openPanel(report: DailyReport) {
     const site = sitesById.get(report.siteId) ?? {
       siteId: report.siteId,
-      customerSiteCode: report.siteId,
-      coloplusCode: report.siteId,
+      tenantId: report.siteId,
+      siteCode: report.siteId,
       name: report.siteId,
       siteType: '',
       state: '',

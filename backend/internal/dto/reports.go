@@ -217,13 +217,13 @@ type OverviewResponse struct {
 }
 
 type SiteRowDTO struct {
-	SiteID           string `json:"site_id"`
-	CustomerSiteCode string `json:"customer_site_code"`
-	ColoplusCode     string `json:"coloplus_code"`
-	Name             string `json:"name"`
-	SiteType         string `json:"site_type"`
-	State            string `json:"state"`
-	Status           string `json:"status"`
+	SiteID   string `json:"site_id"`
+	TenantID string `json:"tenant_id"`
+	SiteCode string `json:"site_code"`
+	Name     string `json:"name"`
+	SiteType string `json:"site_type"`
+	State    string `json:"state"`
+	Status   string `json:"status"`
 	// Condition is available, outage_reported or awaiting_update.
 	Condition string     `json:"condition" example:"available"`
 	AsOf      *time.Time `json:"as_of,omitempty"`
@@ -302,8 +302,8 @@ type DayBarDTO struct {
 // MySiteRowDTO is one card on the reporter's "my sites" grid.
 type MySiteRowDTO struct {
 	SiteID             string `json:"site_id"`
-	CustomerSiteCode   string `json:"customer_site_code"`
-	ColoplusCode       string `json:"coloplus_code"`
+	TenantID           string `json:"tenant_id"`
+	SiteCode           string `json:"site_code"`
 	Name               string `json:"name"`
 	SiteType           string `json:"site_type"`
 	Address            string `json:"address"`

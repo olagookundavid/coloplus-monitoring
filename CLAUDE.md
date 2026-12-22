@@ -4,7 +4,7 @@ Coloplus is the Remote Monitoring Portal for Coloplus power services (first cust
 
 ## Repo layout
 - `backend/`: Go API (hexagonal). The current focus.
-- `frontend/`: reserved, empty. The front-end engineer adds the React app and its `CLAUDE.md` (Fusewall conventions, section 9.3 of the standard).
+- `frontend/`: the React app and its own `CLAUDE.md` (Fusewall conventions, section 9.3 of the standard).
 - `pkg-common/`: shared Go module (PASETO tokens, logger, auth/recover/rate-limit middleware) that the backend builds against through `go.work`. Any other app added to this repo uses it too. **No product names in it** (cookie names etc. come from config), **only add to it, never change what an existing function does**.
 - `docs/`: PRD, architecture standard, `DECISIONS.md`, `MVP_CHECKLIST.md` (what is built against the PRD; update it when an item is finished).
 - `docs/FRONTEND.md`: what the backend now offers that the app does not use yet, for the front-end engineer. Add to it in the same change whenever the backend gains something the app must show; never edit `frontend/` unasked.

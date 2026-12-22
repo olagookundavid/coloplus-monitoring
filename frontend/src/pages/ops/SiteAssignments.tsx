@@ -168,17 +168,9 @@ export function SiteAssignments() {
 
   const columns: Column<AdminSite>[] = useMemo(
     () => [
-      { header: 'Site', accessor: (site) => site.customerSiteCode },
-      {
-        header: 'Name and type',
-        accessor: (site) => site.name,
-        cell: (site) => (
-          <div>
-            <p className="font-medium text-text">{site.name}</p>
-            <p className="text-xs text-text-muted">{site.siteType}</p>
-          </div>
-        ),
-      },
+      { header: 'Site', accessor: (site) => site.tenantId },
+      { header: 'Name', accessor: (site) => site.name },
+      { header: 'Type', accessor: (site) => site.siteType || '—' },
       { header: 'State', accessor: (site) => site.state },
       ...roleColumns.map((role): Column<AdminSite> => ({
         header: roleLabel(role.id, role.name),

@@ -87,7 +87,7 @@ export function buildRegistryBoardColumns(
             {site.siteName}
           </Link>
           <p className={SUB}>
-            {site.customerSiteCode} · {site.state}
+            {site.tenantId} · {site.state}
           </p>
         </div>
       ),

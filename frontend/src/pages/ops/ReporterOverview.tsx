@@ -106,7 +106,7 @@ export function ReporterOverview() {
 
   const columns = useMemo<Column<SiteReportRow>[]>(
     () => [
-      { header: 'Site', accessor: (row) => row.customerSiteCode },
+      { header: 'Site', accessor: (row) => row.tenantId },
       {
         header: 'Name',
         accessor: (row) => row.name,
@@ -227,7 +227,7 @@ export function ReporterOverview() {
           key={site.siteId}
           tone="warning"
           title="Returned for correction"
-          description={`${site.customerSiteCode} · ${site.todayStatus?.reviewComment || 'A reason was not given.'}`}
+          description={`${site.tenantId} · ${site.todayStatus?.reviewComment || 'A reason was not given.'}`}
           action={{ label: 'Fix now', onClick: () => openPanel(site, 'edit') }}
         />
       ))}

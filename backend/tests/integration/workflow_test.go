@@ -558,13 +558,13 @@ func TestSites_ScopeSearchAndDuplicates(t *testing.T) {
 	w.expect(w.call("GET", "/api/v1/sites?assigned_to="+w.reporterID, nil, w.customer), 403)
 
 	// Only people who manage sites (the administrator, the NOC Manager) write to the register.
-	w.expect(w.call("POST", "/api/v1/sites", map[string]any{"customer_site_code": "X"}, w.reporter), 403)
-	w.expect(w.call("PUT", "/api/v1/sites/"+w.site, map[string]any{"customer_site_code": "X"}, w.reporter), 403)
+	w.expect(w.call("POST", "/api/v1/sites", map[string]any{"tenant_id": "X"}, w.reporter), 403)
+	w.expect(w.call("PUT", "/api/v1/sites/"+w.site, map[string]any{"tenant_id": "X"}, w.reporter), 403)
 
-	// Duplicate customer site codes are rejected.
+	// Duplicate tenant ids are rejected.
 	site := w.expect(w.call("GET", "/api/v1/sites/"+w.site, nil, w.admin), 200)
 	dup := w.expect(w.call("POST", "/api/v1/sites", map[string]any{
-		"customer_site_code": strings.ToLower(site.str("customer_site_code")), "coloplus_code": uniq("CP"), "name": "Dup", "state": "Lagos",
+		"tenant_id": strings.ToLower(site.str("tenant_id")), "site_code": uniq("CP"), "name": "Dup", "state": "Lagos",
 		"power_sources": []string{"grid"},
 	}, w.admin), 409)
 	if !strings.Contains(dup.str("error"), "already exists") {
@@ -572,15 +572,15 @@ func TestSites_ScopeSearchAndDuplicates(t *testing.T) {
 	}
 
 	// Validation is worded, and lists everything wrong at once.
-	bad := w.expect(w.call("POST", "/api/v1/sites", map[string]any{"customer_site_code": "", "power_sources": []string{"wind"}}, w.admin), 400)
-	for _, want := range []string{"customer site code", "state is required", "power source"} {
+	bad := w.expect(w.call("POST", "/api/v1/sites", map[string]any{"tenant_id": "", "power_sources": []string{"wind"}}, w.admin), 400)
+	for _, want := range []string{"tenant id", "state is required", "power source"} {
 		if !strings.Contains(bad.str("error"), want) {
 			t.Errorf("error %q should mention %q", bad.str("error"), want)
 		}
 	}
 
 	// Search by code.
-	found := w.expect(w.call("GET", "/api/v1/sites?q="+site.str("coloplus_code"), nil, w.admin), 200)
+	found := w.expect(w.call("GET", "/api/v1/sites?q="+site.str("site_code"), nil, w.admin), 200)
 	if len(found.list("sites")) != 1 {
 		t.Fatalf("search by code found %d sites", len(found.list("sites")))
 	}

@@ -5,8 +5,8 @@ import type { PowerSource, SiteStatus, UnreportedTimePolicy } from '../types'
 // Mirrors domain.Site.Validate() (backend/internal/domain/site.go) so
 // errors surface before a network round trip.
 export interface SiteProfileFormValues {
-  customerSiteCode: string
-  coloplusCode: string
+  tenantId: string
+  siteCode: string
   name: string
   address: string
   region: string
@@ -51,11 +51,11 @@ function optionalPositiveNumber(max: number, message: string) {
 }
 
 export const siteProfileSchema = Joi.object<SiteProfileFormValues>({
-  customerSiteCode: Joi.string().trim().required().messages({
-    'string.empty': 'Enter the Customer site code.',
+  tenantId: Joi.string().trim().required().messages({
+    'string.empty': 'Enter the Tenant ID.',
   }),
-  coloplusCode: Joi.string().trim().required().messages({
-    'string.empty': 'Enter the Coloplus code.',
+  siteCode: Joi.string().trim().required().messages({
+    'string.empty': 'Enter the Site ID.',
   }),
   name: Joi.string().trim().required().messages({
     'string.empty': 'Enter the site name.',

@@ -66,8 +66,8 @@ export interface FuelBrief {
 
 export interface PortfolioSite {
   id: string
-  customerSiteCode: string
-  coloplusCode: string
+  tenantId: string
+  siteCode: string
   name: string
   siteType: string
   state: string

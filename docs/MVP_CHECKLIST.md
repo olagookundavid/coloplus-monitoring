@@ -67,7 +67,7 @@ Not in the first release by decision: formula versions, estimated energy, XLSX/P
 - [x] the customer sees a published view of approved reports only (no notes, authors, review comments)
 - [x] Explanation required for late submissions (a correction already requires its reason) (DECISIONS 049)
 - [~] Events that cross midnight: an outage still going at the end of a day is assumed to continue into the next until it reports otherwise, shown as assumed outage (DECISIONS 062; switch `MIDNIGHT_CARRY_OVER`). Automatic splitting of one entry into two days' reports is not built, since it writes into another day's report; the reporter still splits by hand
-- [x] CSV site import: dry run, row-by-row errors, duplicate detection on the customer site code, all-or-nothing commit, safe to repeat (`POST /sites/import`, DECISIONS 059). XLSX and importing reports or users not built; XLSX **needs a new dependency**
+- [x] CSV site import: dry run, row-by-row errors, duplicate detection on the tenant id, all-or-nothing commit, safe to repeat (`POST /sites/import`, DECISIONS 059, 103). XLSX and importing reports or users not built; XLSX **needs a new dependency**
 - [x] Source hours on the daily summary (`source_minutes`, in the API and the CSV export)
 - [x] Planned maintenance on the daily summary (`excluded_maintenance_minutes`); open issues are on the incident register
 - [x] Fuel the manual way: per-site agreed litres per hour and tank size, engineers record deliveries and tank readings, the level is estimated from reported generator hours and labelled an estimate (DECISIONS 050)

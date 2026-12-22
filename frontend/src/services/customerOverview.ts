@@ -55,8 +55,8 @@ interface FuelBriefDTO {
 
 interface SiteRowDTO {
   site_id: string
-  customer_site_code: string
-  coloplus_code: string
+  tenant_id: string
+  site_code: string
   name: string
   site_type: string
   state: string
@@ -149,8 +149,8 @@ function mapFuel(dto: FuelBriefDTO): FuelBrief {
 function mapSite(dto: SiteRowDTO): PortfolioSite {
   return {
     id: dto.site_id,
-    customerSiteCode: dto.customer_site_code,
-    coloplusCode: dto.coloplus_code,
+    tenantId: dto.tenant_id,
+    siteCode: dto.site_code,
     name: dto.name,
     siteType: dto.site_type,
     state: dto.state,

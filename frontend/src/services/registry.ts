@@ -87,7 +87,7 @@ interface TodayDTO {
 interface BoardSiteDTO {
   site_id: string
   site_name: string
-  customer_site_code: string
+  tenant_id: string
   state: string
   status: RegistryStatus
   status_since: string | null
@@ -174,7 +174,7 @@ function mapBoardSite(dto: BoardSiteDTO): RegistryBoardSite {
   return {
     siteId: dto.site_id,
     siteName: dto.site_name,
-    customerSiteCode: dto.customer_site_code,
+    tenantId: dto.tenant_id,
     state: dto.state,
     status: dto.status,
     statusSince: dto.status_since ?? null,

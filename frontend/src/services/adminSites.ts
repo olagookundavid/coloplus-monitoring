@@ -17,8 +17,8 @@ import { mapAxiosError } from './auth'
 // rest for the site-management page.
 interface SiteDTO {
   id: string
-  customer_site_code: string
-  coloplus_code: string
+  tenant_id: string
+  site_code: string
   name: string
   address: string
   region: string
@@ -47,8 +47,8 @@ interface SiteDTO {
 function mapAdminSite(dto: SiteDTO): AdminSite {
   return {
     id: dto.id,
-    customerSiteCode: dto.customer_site_code,
-    coloplusCode: dto.coloplus_code,
+    tenantId: dto.tenant_id,
+    siteCode: dto.site_code,
     name: dto.name,
     siteType: dto.site_type,
     region: dto.region,
@@ -59,8 +59,8 @@ function mapAdminSite(dto: SiteDTO): AdminSite {
 function mapSiteProfile(dto: SiteDTO): SiteProfile {
   return {
     id: dto.id,
-    customerSiteCode: dto.customer_site_code,
-    coloplusCode: dto.coloplus_code,
+    tenantId: dto.tenant_id,
+    siteCode: dto.site_code,
     name: dto.name,
     address: dto.address,
     region: dto.region,
@@ -89,8 +89,8 @@ function mapSiteProfile(dto: SiteDTO): SiteProfile {
 
 function toSiteRequestBody(input: SiteProfileInput) {
   return {
-    customer_site_code: input.customerSiteCode,
-    coloplus_code: input.coloplusCode,
+    tenant_id: input.tenantId,
+    site_code: input.siteCode,
     name: input.name,
     address: input.address,
     region: input.region,

@@ -4,7 +4,7 @@ import { mapAxiosError } from './auth'
 
 interface SiteImportRowDTO {
   line: number
-  customer_site_code: string
+  tenant_id: string
   action: SiteImportRowAction
   problems?: string[]
 }
@@ -22,7 +22,7 @@ interface SiteImportResultDTO {
 function mapSiteImportRow(dto: SiteImportRowDTO): SiteImportRow {
   return {
     line: dto.line,
-    customerSiteCode: dto.customer_site_code,
+    tenantId: dto.tenant_id,
     action: dto.action,
     problems: dto.problems,
   }

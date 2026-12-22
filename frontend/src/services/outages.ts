@@ -4,8 +4,8 @@ import type { IncidentOutages, Outage, OutageListParams, OutageListResult } from
 
 interface OutageItemDTO {
   site_id: string
-  customer_site_code: string
-  coloplus_code: string
+  tenant_id: string
+  site_code: string
   site_name: string
   region: string
   start: string
@@ -32,8 +32,8 @@ interface OutageListResponseDTO {
 function mapOutage(dto: OutageItemDTO): Outage {
   return {
     siteId: dto.site_id,
-    customerSiteCode: dto.customer_site_code,
-    coloplusCode: dto.coloplus_code,
+    tenantId: dto.tenant_id,
+    siteCode: dto.site_code,
     siteName: dto.site_name,
     region: dto.region,
     start: dto.start,

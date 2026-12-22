@@ -203,7 +203,7 @@ type SiteRepository interface {
 
 // SiteCodes identifies a site by its two business codes.
 type SiteCodes struct {
-	ID, CustomerSiteCode, ColoplusCode string
+	ID, TenantID, SiteCode string
 }
 
 // ReportFilter narrows a report listing. Scope works as in SiteFilter.

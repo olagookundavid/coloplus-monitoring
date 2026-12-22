@@ -23,7 +23,7 @@ func toSiteDTO(s domain.Site) dto.SiteDTO {
 		sources[i] = string(p)
 	}
 	out := dto.SiteDTO{
-		ID: s.ID, CustomerSiteCode: s.CustomerSiteCode, ColoplusCode: s.ColoplusCode, Name: s.Name, Address: s.Address,
+		ID: s.ID, TenantID: s.TenantID, SiteCode: s.SiteCode, Name: s.Name, Address: s.Address,
 		Region: s.Region, State: s.State, SiteType: s.SiteType, PowerSources: sources, ResponsibleTeam: s.ResponsibleTeam,
 		ConsumptionLPH: s.ConsumptionLPH, TankCapacityLitres: s.TankCapacityLitres,
 		UnreportedTime:     string(unreportedOrAvailable(s.UnreportedTime)),
@@ -46,7 +46,7 @@ func fromSiteRequest(r dto.SiteRequest) (domain.Site, error) {
 		sources[i] = domain.PowerSource(p)
 	}
 	site := domain.Site{
-		CustomerSiteCode: r.CustomerSiteCode, ColoplusCode: r.ColoplusCode, Name: r.Name, Address: r.Address,
+		TenantID: r.TenantID, SiteCode: r.SiteCode, Name: r.Name, Address: r.Address,
 		Region: r.Region, State: r.State, SiteType: r.SiteType, PowerSources: sources, ResponsibleTeam: strings.TrimSpace(r.ResponsibleTeam),
 		ConsumptionLPH: r.ConsumptionLPH, TankCapacityLitres: r.TankCapacityLitres,
 		UnreportedTime:     domain.UnreportedPolicy(r.UnreportedTime),
@@ -188,7 +188,7 @@ func toOverviewResponse(o services.Overview, loc *time.Location) dto.OverviewRes
 	rows := make([]dto.SiteRowDTO, len(o.Sites))
 	for i, r := range o.Sites {
 		row := dto.SiteRowDTO{
-			SiteID: r.Site.ID, CustomerSiteCode: r.Site.CustomerSiteCode, ColoplusCode: r.Site.ColoplusCode, Name: r.Site.Name,
+			SiteID: r.Site.ID, TenantID: r.Site.TenantID, SiteCode: r.Site.SiteCode, Name: r.Site.Name,
 			SiteType: r.Site.SiteType, State: r.Site.State, Status: string(r.Site.Status), Condition: string(r.Condition),
 			Region: r.Site.Region, ResponsibleTeam: r.Site.ResponsibleTeam, CurrentSource: string(r.CurrentSource), DaysReported: r.DaysReported, DaysWithoutReport: r.DaysWithoutReport,
 			DataQuality: toDataQualityDTO(r.Quality), SLA: toSLADTO(r.SLA),
@@ -230,7 +230,7 @@ func toMySitesResponse(m services.MySites) dto.MySitesResponse {
 			bars[j] = dto.DayBarDTO{Date: b.Date.Format("2006-01-02"), Color: string(b.Color)}
 		}
 		rows[i] = dto.MySiteRowDTO{
-			SiteID: r.Site.ID, CustomerSiteCode: r.Site.CustomerSiteCode, ColoplusCode: r.Site.ColoplusCode, Name: r.Site.Name,
+			SiteID: r.Site.ID, TenantID: r.Site.TenantID, SiteCode: r.Site.SiteCode, Name: r.Site.Name,
 			SiteType: r.Site.SiteType, Address: r.Site.Address, State: r.Site.State,
 			GeneratorCapacity: r.Site.GeneratorCapacity, AccessContactName: r.Site.AccessContactName,
 			AccessContactPhone: r.Site.AccessContactPhone, SupervisorName: r.Site.SupervisorName,

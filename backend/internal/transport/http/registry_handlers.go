@@ -128,7 +128,7 @@ func (a *api) registryBoard(c *gin.Context) {
 			basis = "assumed"
 		}
 		row := dto.RegistryBoardSiteDTO{
-			SiteID: r.Site.ID, SiteName: r.Site.Name, CustomerSiteCode: r.Site.CustomerSiteCode, State: r.Site.State,
+			SiteID: r.Site.ID, SiteName: r.Site.Name, TenantID: r.Site.TenantID, State: r.Site.State,
 			Status: r.Status, StatusBasis: basis, Reason: boardReasonDTO(r.Reason),
 			Today: figuresDTO(r.Today), Live: true, PendingEntries: r.Pending, CanChange: r.CanChange,
 			ConfirmEntryID: r.ConfirmEntryID,

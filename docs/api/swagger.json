@@ -3877,7 +3877,7 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Search customer site code, Coloplus code or name",
+                        "description": "Search tenant id, site code or name",
                         "name": "q",
                         "in": "query"
                     },
@@ -3986,7 +3986,7 @@
         },
         "/api/v1/sites/import": {
             "post": {
-                "description": "Creates new sites and updates existing ones, matched on the customer site code (column customer_site_code). Send the file's text in the csv field (the front end reads the chosen file and sends its text; the API takes JSON only). Columns: customer_site_code (required), coloplus_code, name, state, power_sources (grid;generator), region, address, site_type, responsible_team, service_start and service_end (06:00, 24:00), freshness_hours, status, commissioning_date (2026-09-01), latitude, longitude, consumption_lph, tank_capacity_litres, unreported_time, generator_capacity, access_contact_name, access_contact_phone, supervisor_name. On an existing site a blank cell leaves the value as it is. At most 1,000 rows. It is all or nothing: if any row has a problem nothing is written and every problem is listed by line. Set dry_run to check a file first. Needs site management; recorded in the audit log.",
+                "description": "Creates new sites and updates existing ones, matched on the tenant id (column tenant_id). Send the file's text in the csv field (the front end reads the chosen file and sends its text; the API takes JSON only). Columns: tenant_id (required), site_code, name, state, power_sources (grid;generator), region, address, site_type, responsible_team, service_start and service_end (06:00, 24:00), freshness_hours, status, commissioning_date (2026-09-01), latitude, longitude, consumption_lph, tank_capacity_litres, unreported_time, generator_capacity, access_contact_name, access_contact_phone, supervisor_name. On an existing site a blank cell leaves the value as it is. At most 1,000 rows. It is all or nothing: if any row has a problem nothing is written and every problem is listed by line. Set dry_run to check a file first. Needs site management; recorded in the audit log.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7729,12 +7729,6 @@
                         "$ref": "#/definitions/dto.DayBarDTO"
                     }
                 },
-                "coloplus_code": {
-                    "type": "string"
-                },
-                "customer_site_code": {
-                    "type": "string"
-                },
                 "fuel": {
                     "description": "Fuel is the site's estimated diesel; absent when you may not see fuel, or\nthe site has no agreed rate or nothing recorded.",
                     "allOf": [
@@ -7752,6 +7746,9 @@
                 "open_incidents": {
                     "type": "integer"
                 },
+                "site_code": {
+                    "type": "string"
+                },
                 "site_id": {
                     "type": "string"
                 },
@@ -7762,6 +7759,9 @@
                     "type": "string"
                 },
                 "supervisor_name": {
+                    "type": "string"
+                },
+                "tenant_id": {
                     "type": "string"
                 },
                 "today_status": {
@@ -7978,12 +7978,6 @@
         "dto.OutageItemDTO": {
             "type": "object",
             "properties": {
-                "coloplus_code": {
-                    "type": "string"
-                },
-                "customer_site_code": {
-                    "type": "string"
-                },
                 "end": {
                     "type": "string"
                 },
@@ -8007,6 +8001,9 @@
                 "report_revision": {
                     "type": "integer"
                 },
+                "site_code": {
+                    "type": "string"
+                },
                 "site_id": {
                     "type": "string"
                 },
@@ -8014,6 +8011,9 @@
                     "type": "string"
                 },
                 "start": {
+                    "type": "string"
+                },
+                "tenant_id": {
                     "type": "string"
                 }
             }
@@ -8839,9 +8839,6 @@
                     "description": "ConfirmEntryID is the pending entry to confirm while the status is\npending_confirmation (POST /registry/events/{id}/confirm).",
                     "type": "string"
                 },
-                "customer_site_code": {
-                    "type": "string"
-                },
                 "fuel": {
                     "$ref": "#/definitions/dto.RegistryFuelDTO"
                 },
@@ -8922,6 +8919,9 @@
                     "example": "entered"
                 },
                 "status_since": {
+                    "type": "string"
+                },
+                "tenant_id": {
                     "type": "string"
                 },
                 "today": {
@@ -9996,9 +9996,6 @@
         "dto.RunChangeDTO": {
             "type": "object",
             "properties": {
-                "customer_site_code": {
-                    "type": "string"
-                },
                 "now": {
                     "$ref": "#/definitions/dto.RunRowDTO"
                 },
@@ -10010,6 +10007,9 @@
                     "type": "string"
                 },
                 "site_name": {
+                    "type": "string"
+                },
+                "tenant_id": {
                     "type": "string"
                 },
                 "then": {
@@ -10055,9 +10055,6 @@
                 "coverage_percent": {
                     "type": "number"
                 },
-                "customer_site_code": {
-                    "type": "string"
-                },
                 "days_in_period": {
                     "type": "integer"
                 },
@@ -10089,6 +10086,9 @@
                     "type": "string"
                 },
                 "site_name": {
+                    "type": "string"
+                },
+                "tenant_id": {
                     "type": "string"
                 },
                 "unknown_minutes": {
@@ -10167,9 +10167,6 @@
                 "address": {
                     "type": "string"
                 },
-                "coloplus_code": {
-                    "type": "string"
-                },
                 "commissioning_date": {
                     "type": "string",
                     "example": "2026-09-01"
@@ -10179,9 +10176,6 @@
                     "example": 4.5
                 },
                 "created_at": {
-                    "type": "string"
-                },
-                "customer_site_code": {
                     "type": "string"
                 },
                 "freshness_hours": {
@@ -10229,6 +10223,9 @@
                     "type": "integer",
                     "example": 0
                 },
+                "site_code": {
+                    "type": "string"
+                },
                 "site_type": {
                     "type": "string"
                 },
@@ -10245,6 +10242,9 @@
                 "tank_capacity_litres": {
                     "type": "number",
                     "example": 1000
+                },
+                "tenant_id": {
+                    "type": "string"
                 },
                 "unreported_time": {
                     "description": "ConsumptionLPH is the generator's agreed fuel use in litres per running\nhour; null until agreed. TankCapacityLitres is the tank size; null if unknown.\nUnreportedTime is how time nobody reported counts: available (the default,\na site is available unless someone says otherwise) or unknown.",
@@ -10324,9 +10324,6 @@
                     "type": "string",
                     "example": "create"
                 },
-                "customer_site_code": {
-                    "type": "string"
-                },
                 "line": {
                     "type": "integer",
                     "example": 2
@@ -10336,6 +10333,9 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "tenant_id": {
+                    "type": "string"
                 }
             }
         },
@@ -10475,18 +10475,12 @@
                 "address": {
                     "type": "string"
                 },
-                "coloplus_code": {
-                    "type": "string"
-                },
                 "commissioning_date": {
                     "type": "string",
                     "example": "2026-09-01"
                 },
                 "consumption_lph": {
                     "type": "number"
-                },
-                "customer_site_code": {
-                    "type": "string"
                 },
                 "freshness_hours": {
                     "type": "integer"
@@ -10526,6 +10520,9 @@
                 "service_start_minute": {
                     "type": "integer"
                 },
+                "site_code": {
+                    "type": "string"
+                },
                 "site_type": {
                     "type": "string"
                 },
@@ -10542,6 +10539,9 @@
                 "tank_capacity_litres": {
                     "type": "number"
                 },
+                "tenant_id": {
+                    "type": "string"
+                },
                 "unreported_time": {
                     "description": "UnreportedTime is available (default) or unknown.",
                     "type": "string"
@@ -10554,9 +10554,6 @@
                 "as_of": {
                     "type": "string"
                 },
-                "coloplus_code": {
-                    "type": "string"
-                },
                 "condition": {
                     "description": "Condition is available, outage_reported or awaiting_update.",
                     "type": "string",
@@ -10566,9 +10563,6 @@
                     "description": "CurrentSource is what the site was last observed running on; absent when\nthe report is stale, the last interval was an outage or none was observed.",
                     "type": "string",
                     "example": "grid"
-                },
-                "customer_site_code": {
-                    "type": "string"
                 },
                 "data_quality": {
                     "description": "DataQuality says how much of the figure rests on reports.",
@@ -10604,6 +10598,9 @@
                     "description": "ResponsibleTeam is the team accountable for the site.",
                     "type": "string"
                 },
+                "site_code": {
+                    "type": "string"
+                },
                 "site_id": {
                     "type": "string"
                 },
@@ -10631,6 +10628,9 @@
                             "$ref": "#/definitions/dto.SummaryDTO"
                         }
                     ]
+                },
+                "tenant_id": {
+                    "type": "string"
                 },
                 "today_status": {
                     "description": "TodayStatus/YesterdayStatus are the report that best represents that\nday's live status (in-progress if there is one, else the approved\none); nil when nothing has ever been filed. For the reporter's own\nprogress view, not the approved-only Summary/Condition above.",

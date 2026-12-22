@@ -82,7 +82,7 @@ export function DailyReportPanel({
       open={open}
       onClose={onClose}
       eyebrow={`Daily report · ${formatReportDateLabel(reportDate)}`}
-      title={`${site.customerSiteCode} · ${site.name}`}
+      title={`${site.tenantId} · ${site.name}`}
       subtitle={report?.source ? <ReportSourceBadge source={report.source} /> : undefined}
       footer={
         readOnly || isRegistry || showFillNotice ? (

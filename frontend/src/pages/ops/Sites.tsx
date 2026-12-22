@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react'
-import { DocumentArrowUpIcon, PencilSquareIcon, PlusIcon } from '@heroicons/react/24/outline'
+import { DocumentArrowUpIcon, EyeIcon, PencilSquareIcon, PlusIcon } from '@heroicons/react/24/outline'
 
-import { DashboardPageHeader, ImportSitesModal, SiteFormPanel } from '../../components/dashboard'
+import {
+  DashboardPageHeader,
+  ImportSitesModal,
+  SiteFormPanel,
+  SiteViewPanel,
+} from '../../components/dashboard'
 import {
   Button,
   DataTable,
@@ -25,28 +30,33 @@ export function Sites() {
   const [createOpen, setCreateOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [editSite, setEditSite] = useState<SiteProfile | null>(null)
+  const [viewSite, setViewSite] = useState<SiteProfile | null>(null)
 
   const columns: Column<SiteProfile>[] = useMemo(
     () => [
-      { header: 'Site', accessor: (site) => site.customerSiteCode },
       {
-        header: 'Name and type',
-        accessor: (site) => site.name,
-        cell: (site) => (
-          <div>
-            <p className="font-medium text-text">{site.name}</p>
-            <p className="text-xs text-text-muted">{site.siteType || '—'}</p>
-          </div>
-        ),
+        header: 'Tenant ID',
+        accessor: (site) => site.tenantId,
       },
       {
-        header: 'Region / State',
-        accessor: (site) => `${site.region} ${site.state}`,
-        cell: (site) => (
-          <span>
-            {site.region || '—'} · {site.state}
-          </span>
-        ),
+        header: 'Site ID',
+        accessor: (site) => site.siteCode,
+      },
+      {
+        header: 'Name',
+        accessor: (site) => site.name,
+      },
+      {
+        header: 'Type',
+        accessor: (site) => site.siteType || '—',
+      },
+      {
+        header: 'Region',
+        accessor: (site) => site.region || '—',
+      },
+      {
+        header: 'State',
+        accessor: (site) => site.state,
       },
       {
         header: 'Power sources',
@@ -66,14 +76,20 @@ export function Sites() {
         accessor: () => null,
         align: 'right',
         cell: (site) => {
-          if (!canManage) return null
           const actions: RowAction[] = [
             {
+              label: 'View',
+              icon: EyeIcon,
+              onClick: () => setViewSite(site),
+            },
+          ]
+          if (canManage) {
+            actions.push({
               label: 'Edit',
               icon: PencilSquareIcon,
               onClick: () => setEditSite(site),
-            },
-          ]
+            })
+          }
           return <RowActions actions={actions} label={`Actions for ${site.name}`} />
         },
       },
@@ -109,7 +125,7 @@ export function Sites() {
         columns={columns}
         getRowId={(site) => site.id}
         loading={sitesQuery.isLoading}
-        searchPlaceholder="Search site code or name..."
+        searchPlaceholder="Search Tenant ID, Site ID or name..."
         emptyMessage="No sites yet."
       />
 
@@ -123,6 +139,8 @@ export function Sites() {
       />
 
       <ImportSitesModal open={importOpen} onClose={() => setImportOpen(false)} />
+
+      <SiteViewPanel site={viewSite} open={Boolean(viewSite)} onClose={() => setViewSite(null)} />
     </div>
   )
 }

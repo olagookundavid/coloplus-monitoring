@@ -193,7 +193,7 @@ export function CreateTicketModal({
               <option value="">Select a site</option>
               {(sitesQuery.data ?? []).map((site) => (
                 <option key={site.id} value={site.id}>
-                  {site.name} ({site.customerSiteCode})
+                  {site.name} ({site.tenantId})
                 </option>
               ))}
             </Select>

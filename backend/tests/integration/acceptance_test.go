@@ -27,7 +27,7 @@ func TestAcceptance_OnlyCustomerAcceptsAndThatBringsTheSiteIntoService(t *testin
 	ctx := context.Background()
 
 	site := w.expect(w.call("POST", "/api/v1/sites", map[string]any{
-		"customer_site_code": uniq("AIR"), "coloplus_code": uniq("CP"), "name": "New site", "state": "Lagos",
+		"tenant_id": uniq("AIR"), "site_code": uniq("CP"), "name": "New site", "state": "Lagos",
 		"power_sources": []string{"grid"}, "status": "pending_acceptance",
 	}, w.admin), 201).str("id")
 	supEmail, _ := w.seedUser(domain.RoleSupervisor, site)
@@ -56,11 +56,11 @@ func TestAcceptance_OnlyCustomerAcceptsAndThatBringsTheSiteIntoService(t *testin
 	// ranges, and a new site cannot start active (DECISIONS 099, 101).
 	w.expect(step(sup, map[string]any{"stage": "ready_for_inspection", "note": "Built, tested, photos in the folder."}), 400)
 	siteBody := map[string]any{
-		"customer_site_code": uniq("AIR"), "coloplus_code": uniq("CP"), "name": "New site", "state": "Lagos", "power_sources": []string{"grid"},
+		"tenant_id": uniq("AIR"), "site_code": uniq("CP"), "name": "New site", "state": "Lagos", "power_sources": []string{"grid"},
 	}
 	cur := w.expect(w.call("GET", "/api/v1/sites/"+site, nil, w.admin), 200)
 	w.expect(w.call("PUT", "/api/v1/sites/"+site, map[string]any{
-		"customer_site_code": cur.str("customer_site_code"), "coloplus_code": cur.str("coloplus_code"), "name": "New site", "state": "Lagos",
+		"tenant_id": cur.str("tenant_id"), "site_code": cur.str("site_code"), "name": "New site", "state": "Lagos",
 		"power_sources": []string{"grid"}, "status": "active",
 	}, w.admin), 400)
 	siteBody["status"] = "active"
