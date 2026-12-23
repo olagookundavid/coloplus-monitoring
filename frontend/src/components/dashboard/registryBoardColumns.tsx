@@ -8,6 +8,7 @@ import {
   formatMinutesTotal,
   formatTimeWAT,
   pendingIsStale,
+  readingKindWord,
   watToday,
 } from '../../utils'
 import { BasisBadge, Button, RowActions, StatusBadge, type Column, type RowAction } from '../ui'
@@ -17,7 +18,7 @@ import { RegistryStatusBadge } from './RegistryStatusBadge'
 
 export interface RegistryBoardColumnOptions {
   /** True when the person holds registry.detail: the generator, grid, fuel
-      and voltage columns are shown. Decided by permission, never by role. */
+      and power columns are shown. Decided by permission, never by role. */
   canSeeDetail: boolean
   /** True for Coloplus staff (not the customer's people): internal wording
       such as "No change recorded today" is for them only. */
@@ -205,20 +206,26 @@ export function buildRegistryBoardColumns(
           ),
       },
       {
-        header: 'Voltage (last hour)',
-        accessor: (site) => site.voltage?.volts ?? '',
+        header: 'Power (latest reading)',
+        accessor: (site) => site.power?.kw ?? '',
         cell: (site) =>
           site.status === 'down' ? (
             <div>
               <span className="text-sm text-text-muted">—</span>
               <p className={SUB}>No supply while DOWN</p>
             </div>
-          ) : site.voltage && site.voltage.volts !== null ? (
-            <span className="text-sm text-text">{site.voltage.volts.toFixed(1)} V</span>
+          ) : site.power && site.power.kw !== null && site.power.amps !== null ? (
+            <div className="min-w-32">
+              <span className="text-sm text-text">{site.power.kw.toFixed(2)} kW</span>
+              <p className={SUB}>
+                {site.power.amps.toFixed(2)} A · {readingKindWord(site.power.intervalMinutes)}{' '}
+                reading
+              </p>
+            </div>
           ) : (
             <div>
               <span className="text-sm text-text-muted">—</span>
-              <p className={SUB}>Next reading within the hour</p>
+              <p className={SUB}>No reading yet</p>
             </div>
           ),
       }

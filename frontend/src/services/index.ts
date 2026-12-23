@@ -159,6 +159,9 @@ export {
   fetchDowntimeReasons,
   fetchSiteOperations,
   updateSiteOperations,
+  fetchPowerRanges,
+  savePowerRanges,
+  fetchPowerDay,
   fetchAlertRecipients,
   updateAlertRecipients,
 } from './registry'

@@ -80,9 +80,12 @@ const (
 	PermRegistryRead    Permission = "registry.read"
 	PermRegistryRecord  Permission = "registry.record"
 	PermRegistryApprove Permission = "registry.approve"
-	PermSitesConfigure  Permission = "sites.configure"
-	PermAlertsConfigure Permission = "alerts.configure"
-	// PermRegistryDetail shows the generator, grid, voltage and fuel on the
+	// PermRegistryCompliance shows verified time and reporting compliance: how well
+	// each site is tracked (DECISIONS 106). Coloplus staff only, never the customer.
+	PermRegistryCompliance Permission = "registry.compliance"
+	PermSitesConfigure     Permission = "sites.configure"
+	PermAlertsConfigure    Permission = "alerts.configure"
+	// PermRegistryDetail shows the generator, grid, power and fuel on the
 	// registry; PermRolesManage lets the administrator edit what each role holds.
 	PermRegistryDetail Permission = "registry.detail"
 	PermRolesManage    Permission = "roles.manage"

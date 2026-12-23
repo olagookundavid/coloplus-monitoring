@@ -19,7 +19,6 @@ import {
   usePermissions,
   useRegistryOutages,
   useRegistrySummary,
-  useSiteOperations,
   useSiteRegistry,
   useTickets,
 } from '../../hooks'
@@ -58,8 +57,6 @@ import {
   restoreFigures,
   singleSiteOutageCallouts,
   topSitesBars,
-  voltageExcursionCallout,
-  voltageStats,
   weightedAvailability,
   shiftDate,
   toast,
@@ -89,7 +86,6 @@ import { ReportCallouts } from './ReportCallouts'
 import { ReportDonutChart } from './ReportDonutChart'
 import { ReportSectionHeader } from './ReportSectionHeader'
 import { SitePicker } from './SitePicker'
-import { VoltageChart } from './VoltageChart'
 import type { RequestHandler } from './RequestActions'
 import { StatCard } from './StatCard'
 
@@ -99,7 +95,7 @@ export interface PastReportsProps {
   siteName?: string
   /** The sites the person can see, for the picker on the portfolio view. */
   sites: RegistryBoardSite[]
-  /** True when the person holds registry.detail: generator hours, voltage and
+  /** True when the person holds registry.detail: generator hours and
       the fault behind each outage are shown to them. */
   canSeeDetail: boolean
   /** A customer's dispute or question about a day. */
@@ -304,10 +300,15 @@ export function PastReports({
   // stat cards can show a real "vs the period before" change -- never a
   // second poll, since a past period never moves.
   const prevRange = range ? previousRange(range) : null
-  const prevRegistryQuery = useSiteRegistry(activeSiteId, prevRange?.from ?? '', prevRange?.to ?? '', {
-    poll: false,
-    enabled: hasRange && single && Boolean(prevRange),
-  })
+  const prevRegistryQuery = useSiteRegistry(
+    activeSiteId,
+    prevRange?.from ?? '',
+    prevRange?.to ?? '',
+    {
+      poll: false,
+      enabled: hasRange && single && Boolean(prevRange),
+    }
+  )
   const prevOutagesQuery = useRegistryOutages(
     { from: prevRange?.from ?? '', to: prevRange?.to ?? '', siteId: activeSiteId, limit: 200 },
     hasRange && single && Boolean(prevRange)
@@ -317,7 +318,12 @@ export function PastReports({
     { enabled: portfolioOn && !multi && Boolean(prevRange), staleTime: REUSE_MS }
   )
   const prevSummaryPickedQuery = useRegistrySummary(
-    { from: prevRange?.from ?? '', to: prevRange?.to ?? '', siteIds: pickedSites, limit: TOP_SITES_LIMIT },
+    {
+      from: prevRange?.from ?? '',
+      to: prevRange?.to ?? '',
+      siteIds: pickedSites,
+      limit: TOP_SITES_LIMIT,
+    },
     { enabled: portfolioOn && multi && Boolean(prevRange), staleTime: REUSE_MS }
   )
   const prevSummaryRegionQuery = useRegistrySummary(
@@ -456,28 +462,10 @@ export function PastReports({
   const [showAllTop, setShowAllTop] = useState(false)
   const topShown = showAllTop ? topSites : topSites.slice(0, TOP_SITES_SHOWN)
   const topMax = Math.max(1, ...topSites.map((site) => site.downtimeMinutes))
-  // Voltage, generator hours and the fault behind an outage are shown to anyone
-  // who holds registry.detail (everyone does by default). The chart explains an
-  // empty site itself; the column needs readings.
-  const showVoltageChart = single && canSeeDetail
-  const showVoltage =
-    showVoltageChart &&
-    closedDays.some((d) => d.hours.some((h) => h.volts !== undefined && h.volts !== null))
-  const operationsQuery = useSiteOperations(activeSiteId, showVoltageChart)
-  const voltageRange =
-    showVoltageChart &&
-    operationsQuery.data &&
-    operationsQuery.data.voltageMin !== null &&
-    operationsQuery.data.voltageMax !== null
-      ? { min: operationsQuery.data.voltageMin, max: operationsQuery.data.voltageMax }
-      : null
   const causes = useMemo(() => causeBreakdown(outages), [outages])
   const causeSlices = causeDonutSlices(causes)
-  const voltageCallout = showVoltageChart ? voltageExcursionCallout(closedDays, voltageRange) : null
   const calloutItems = single
-    ? voltageCallout
-      ? [...singleSiteOutageCallouts(outages), voltageCallout]
-      : singleSiteOutageCallouts(outages)
+    ? singleSiteOutageCallouts(outages)
     : portfolioOutageCallouts(topSites, downtimeTotal, restore, restoreMinutes)
   const concentrationSlices = downtimeConcentrationSlices(topSites, downtimeTotal)
   const topBars = topSitesBars(topSites)
@@ -533,7 +521,11 @@ export function PastReports({
     })
   }
   if (showGenerator && generatorTotal !== null) {
-    finalCallouts.push({ label: 'Generator ran', value: hoursLabel(generatorTotal), tone: 'neutral' as const })
+    finalCallouts.push({
+      label: 'Generator ran',
+      value: hoursLabel(generatorTotal),
+      tone: 'neutral' as const,
+    })
   }
   if (summaryGeneratorHours !== null) {
     finalCallouts.push({
@@ -614,22 +606,6 @@ export function PastReports({
       align: 'right',
       cell: (row) => row.day?.totals?.outages ?? '—',
     },
-    ...(showVoltage
-      ? [
-          {
-            header: 'Volts (min / avg / max)',
-            accessor: (row: DayRow) => (row.day ? (voltageStats(row.day)?.avg ?? null) : null),
-            sortable: true,
-            align: 'right' as const,
-            cell: (row: DayRow) => {
-              const stats = row.day ? voltageStats(row.day) : null
-              return stats
-                ? `${stats.min.toFixed(1)} / ${stats.avg.toFixed(1)} / ${stats.max.toFixed(1)}`
-                : '—'
-            },
-          },
-        ]
-      : []),
     ...(showGenerator
       ? [
           {
@@ -909,25 +885,15 @@ export function PastReports({
 
           {single ? (
             <>
-              {(causeSlices.length > 0 || showVoltageChart) && (
+              {causeSlices.length > 0 && (
                 <>
                   <ReportSectionHeader title="Downtime breakdown" />
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    {causeSlices.length > 0 && (
-                      <ReportDonutChart
-                        title="Cause of downtime"
-                        slices={causeSlices}
-                        formatValue={(value) => formatMinutesTotal(value)}
-                      />
-                    )}
-                    {showVoltageChart && (
-                      <VoltageChart
-                        siteId={activeSiteId as string}
-                        days={closedDays}
-                        canSetRange={permissions.can('sites.configure')}
-                        onSetRange={siteId ? () => onOpenSite(siteId, { tab: 'settings' }) : undefined}
-                      />
-                    )}
+                    <ReportDonutChart
+                      title="Cause of downtime"
+                      slices={causeSlices}
+                      formatValue={(value) => formatMinutesTotal(value)}
+                    />
                   </div>
                 </>
               )}
@@ -965,8 +931,13 @@ export function PastReports({
                   <ReportSectionHeader title="Downtime breakdown" />
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     {topBars.length > 0 && (
-                      <section className="flex flex-col gap-2" aria-label="Sites with the most downtime">
-                        <h3 className="text-sm font-semibold text-text">Sites with the most DOWN time</h3>
+                      <section
+                        className="flex flex-col gap-2"
+                        aria-label="Sites with the most downtime"
+                      >
+                        <h3 className="text-sm font-semibold text-text">
+                          Sites with the most DOWN time
+                        </h3>
                         <ReportBarChart
                           items={topBars}
                           formatValue={(value) => formatMinutesTotal(value)}

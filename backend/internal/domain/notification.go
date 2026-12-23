@@ -72,3 +72,26 @@ type UserToken struct {
 func (t UserToken) Usable(now time.Time) bool {
 	return t.UsedAt == nil && now.Before(t.ExpiresAt)
 }
+
+// MaxTrustedDevices is how many remembered devices one person can hold at
+// once. Remembering another retires the oldest, so the list cannot grow
+// without limit.
+const MaxTrustedDevices = 10
+
+// TrustedDevice is a browser a person asked to remember, so it may skip the
+// authenticator step until ExpiresAt. Only a hash of its secret is stored.
+type TrustedDevice struct {
+	ID         string
+	UserID     string
+	Label      string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+	ExpiresAt  time.Time
+	RevokedAt  *time.Time
+}
+
+// Usable reports whether the device is still remembered: neither expired nor
+// revoked.
+func (d TrustedDevice) Usable(now time.Time) bool {
+	return d.RevokedAt == nil && now.Before(d.ExpiresAt)
+}

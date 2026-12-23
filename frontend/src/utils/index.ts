@@ -101,6 +101,14 @@ export {
 } from './registryDisplay'
 export type { HourPiece } from './registryDisplay'
 export { siteOperationsErrors, parseOptionalNumber } from './registryValidation'
+export {
+  readingEveryPhrase,
+  readingKindWord,
+  periodHours,
+  powerRangesErrors,
+  powerChartPoints,
+} from './power'
+export type { PowerChartPoint, PowerRangeFormValue, PowerRangesFormValues } from './power'
 export type { SiteOperationsFormValues } from './registryValidation'
 export { tabForPath } from './hubTabs'
 export {
@@ -121,8 +129,6 @@ export {
   restoreFigures,
   timeAxisLabel,
   timeAxisTicks,
-  voltagePoints,
-  voltageStats,
   weightedAvailability,
 } from './pastReports'
 export type {
@@ -132,13 +138,11 @@ export type {
   RangePreset,
   ResolvedRange,
   RestoreFigures,
-  VoltagePoint,
 } from './pastReports'
 export { roleLabel } from './roles'
 export {
   causeDonutSlices,
   singleSiteOutageCallouts,
-  voltageExcursionCallout,
   downtimeConcentrationSlices,
   topSitesBars,
   portfolioOutageCallouts,

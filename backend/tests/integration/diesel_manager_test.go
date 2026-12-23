@@ -21,20 +21,19 @@ func TestDieselManager_AllSitesAndEverythingFuel(t *testing.T) {
 	ago := func(d time.Duration) string { return time.Now().Add(-d).UTC().Format(time.RFC3339) }
 
 	w.expect(w.call("PUT", ops, map[string]any{
-		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 450, "voltage_min": 215, "voltage_max": 235,
-	}, w.admin), 200)
+		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 450}, w.admin), 200)
 
 	// Sees the site though none is assigned.
 	w.expect(w.call("GET", "/api/v1/sites/"+w.site, nil, dm), 200)
 
-	// Sets all three fuel settings; the voltage range stays as it was.
+	// Sets all three fuel settings.
 	w.expect(w.call("PUT", fs, map[string]any{"consumption_lph": 12.5, "tank_capacity_litres": 2000, "fuel_threshold_litres": 300}, dm), 200)
 	got := w.expect(w.call("GET", fs, nil, dm), 200)
 	if got.Body["consumption_lph"] != 12.5 || got.Body["tank_capacity_litres"] != float64(2000) || got.Body["fuel_threshold_litres"] != float64(300) {
 		t.Fatalf("fuel settings = %s", got.Raw)
 	}
 	kept := w.expect(w.call("GET", ops, nil, w.admin), 200)
-	if kept.Body["fuel_threshold_litres"] != float64(300) || kept.Body["consumption_lph"] != 12.5 || kept.Body["voltage_min"] != float64(215) || kept.Body["voltage_max"] != float64(235) {
+	if kept.Body["fuel_threshold_litres"] != float64(300) || kept.Body["consumption_lph"] != 12.5 {
 		t.Fatalf("operating values after the fuel change = %s", kept.Raw)
 	}
 	w.expect(w.call("PUT", fs, map[string]any{"consumption_lph": 12.5, "tank_capacity_litres": 2000, "fuel_threshold_litres": 5000}, dm), 400) // threshold above the tank
@@ -48,7 +47,7 @@ func TestDieselManager_AllSitesAndEverythingFuel(t *testing.T) {
 		t.Fatalf("level after a tank reading of 1500 = %s", st.Raw)
 	}
 
-	// Nothing more: not the voltage range, not a registry entry; and nobody
+	// Nothing more: not a registry entry; and nobody
 	// without the permission sets the fuel settings.
 	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10}, dm), 403)
 	w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/registry/events", map[string]any{

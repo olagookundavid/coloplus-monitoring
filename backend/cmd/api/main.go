@@ -218,7 +218,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	dashboard := services.NewDashboardService(siteRepo, reportRepo, incidentRepo, fuelRepo, clock, loc, cfg.Dashboard.CacheTTL, cfg.Fuel.LowHours).WithSLA(sla).WithAdjustments(adjustments)
 	periodRepo := postgres.NewPeriodClosureRepository(db)
 	registryService := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, txManager, audit, clock, notifications, loc,
-		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).WithFuel(fuelRepo, cfg.Fuel.LowHours).WithAmpsDivisor(cfg.Figures.AmpsDivisor).WithPowerInterval(cfg.Figures.PowerInterval)
+		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour, CheckinGap: time.Duration(cfg.Figures.CheckinGapHours) * time.Hour}).WithFuel(fuelRepo, cfg.Fuel.LowHours).WithAmpsDivisor(cfg.Figures.AmpsDivisor).WithPowerInterval(cfg.Figures.PowerInterval).WithCheckins(postgres.NewCheckinRepository(db))
 	roleRepo := postgres.NewRoleRepository(db)
 	registryService.WithRoles(roleRepo)
 	fuelService.WithRegistry(registryRepo, registryService)
@@ -236,6 +236,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	authService.WithTrustedDevices(postgres.NewTrustedDeviceRepository(db), cfg.Auth.TrustedDeviceTTL)
 	digest := services.NewDigestService(userRepo, postgres.NewDigestPreferenceRepository(db), authService, dashboard, incidentRepo,
 		notifications, clock, loc, cfg.Mail.BaseURL).WithRegistry(registryService, reportRepo)
 
@@ -294,15 +295,6 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		n, err := fuelService.AlertLow(ctx)
 		if n > 0 {
 			log.Info("low fuel alerts queued", "emails", n)
-		}
-		return err
-	}); err != nil {
-		return err
-	}
-	if err := scheduler.Add("voltage-readings", cfg.Jobs.VoltageCron, func(ctx context.Context) error {
-		n, err := registryService.GenerateVoltage(ctx)
-		if n > 0 {
-			log.Info("simulated voltage readings made", "readings", n)
 		}
 		return err
 	}); err != nil {

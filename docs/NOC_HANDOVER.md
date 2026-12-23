@@ -45,7 +45,7 @@ Then, for each site, open its Uptime Registry panel and set the **operating valu
 | **Registry start date** | The first day counted. Set it to the day the site goes live in the portal; days before it are never counted. Until it is set, the site is not closed automatically each night. |
 | **Fuel use (litres per running hour)** | Turns generator running time into a fuel estimate. |
 | **Tank capacity** and **Low-fuel threshold** | The estimate is capped by the tank and the low-fuel email goes out at the threshold. |
-| **kW ranges** | A minimum and maximum kW for each of the five fixed periods of the day (Overnight, Ramp-up, Peak, Traffic, Cooldown). **Required before a site can go live:** the site cannot be handed over for inspection or made active without all five. Once live, the system makes a reading every 15 minutes (the administrator can set it to every hour or once a day for the whole system, `POWER_INTERVAL`), and works out amps and kWh itself. The old voltage range is no longer needed. |
+| **kW ranges** | A minimum and maximum kW for each of the five fixed periods of the day (Overnight, Ramp-up, Peak, Traffic, Cooldown). **Required before a site can go live:** the site cannot be handed over for inspection or made active without all five. Once live, the system makes a reading every 15 minutes (the administrator can set it to every hour or once a day for the whole system, `POWER_INTERVAL`), and works out amps and kWh itself. |
 
 Then open **Who is emailed** (the site's row menu, or Sites then Edit): choose who is told when the site goes down, comes back up and runs low on fuel. The list only offers people who can see the site, so add the people first (step 3) and come back, or pick them after.
 
@@ -84,7 +84,7 @@ One person owns diesel across every site.
 4. **Act on low-tank alerts.** They get the low-diesel email and the alert in the portal for every site, once each time a tank goes low, unless a site's **Who is emailed** setting names other people.
 5. **Watch levels:** every site's estimated diesel, its history and the fuel line on the Uptime Registry.
 
-**What they cannot do:** mark a site up or down, handle incidents, reports or exports, add people or sites, or change a site's voltage range or registry start date. Those stay with the NOC Manager and the administrator.
+**What they cannot do:** mark a site up or down, handle incidents, reports or exports, add people or sites, or change a site's registry start date. Those stay with the NOC Manager and the administrator.
 
 **What the estimate needs.** Diesel is always an estimate. It works only when the site's **Fuel use (litres per running hour)** and **Tank capacity** are set (Step 2; the Diesel Manager can set or correct them too), and while the NOC Operators keep the generator's running and stopped entries up to date. With either missing the screen says why instead of showing a number.
 
@@ -95,6 +95,7 @@ One person owns diesel across every site.
 - **Marking a site down or up:** Uptime Registry, the site's **Mark DOWN** or **Mark UP**. A site reads UP until someone records it down. Mark DOWN opens an incident and emails the site's recipients.
 - **Not sure it is down yet:** **Mark pending**. The site is not DOWN and is not counted as an outage until someone presses **Confirm DOWN** (with the real cause) or **Mark UP**.
 - **Generator or grid changed:** row menu, **Change power mode**.
+- **Tracking a site without a change to report** (the backend is ready; the screen is still to be built, `docs/FRONTEND.md`): open the site and press **Site is up**. That says the site was up from the last time it was tracked until now, however long ago that was. If it went down for a while in between, add each stretch (when it went down, why, when it came back) in the same form; the site is still up now. There is no set interval, but the portal expects an update at least every 4 hours (`REGISTRY_CHECKIN_GAP_HOURS`, set by the administrator). Time nobody has tracked still reads UP, but it is shown to staff as not yet verified. A check-in cannot be made while the site is down, and cannot cover time that was already tracked. One check-in covers at most 48 hours. Made by mistake: **Void** it with a reason (your own, or a supervisor's). The customer sees only uptime, the current readings and the reports; how well sites are tracked (**Reporting compliance**, for supervisors and the NOC Manager) is internal.
 - **A forgotten outage** (it is already over): row menu, **Add a past outage**, with when it went down, why, and when it came back. It fits in even when later outages are on record. If it began more than 6 hours ago it waits for the NOC Manager under **Approvals**, as one decision for both ends. The NOC Manager cannot approve their own. Voiding either end removes the whole outage.
 - **Any other entry older than 6 hours** (a status or power change): an operator can enter it, but it waits for the NOC Manager to approve it under **Approvals**.
 - **Planned maintenance:** a Field Service Engineer requests it, Head, Ops approves it. Nobody approves their own request.

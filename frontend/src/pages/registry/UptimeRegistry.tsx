@@ -101,8 +101,9 @@ function Tile({ label, value, icon, caption, active = false, onClick }: TileProp
 
 // The Uptime Registry: the first screen every role sees. Whether each site is
 // UP or DOWN right now, since when and why, and a way into the record of
-// every day. It renders on what the response contains: the staff-only fields
-// (generator, grid, fuel, voltage) simply are not there for a customer.
+// every day. Generator, grid, fuel and power come to whoever holds
+// registry.detail (the customer too, DECISIONS 087); what is Coloplus's own
+// (notes, who entered what, tracking) is never sent to a customer.
 export function UptimeRegistry() {
   const permissions = usePermissions()
   const navigate = useNavigate()
@@ -114,7 +115,7 @@ export function UptimeRegistry() {
   const board = boardQuery.data
   const sites = board?.sites ?? NO_SITES
   const awaiting = board?.awaitingAcceptance ?? NO_AWAITING
-  // The generator, grid, fuel and voltage columns, cards and strips are shown
+  // The generator, grid, fuel and power columns, cards and strips are shown
   // to anyone who holds registry.detail (every role does by default, the
   // customer's people too); what a person may change is decided by canChange
   // on each site. Staff-only wording (the customer's people never see it) keys

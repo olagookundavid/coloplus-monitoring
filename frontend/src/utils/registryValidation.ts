@@ -5,8 +5,6 @@ export interface SiteOperationsFormValues {
   consumptionLph: string
   tankCapacityLitres: string
   fuelThresholdLitres: string
-  voltageMin: string
-  voltageMax: string
   registryStartedOn: string
 }
 
@@ -30,19 +28,6 @@ export function siteOperationsErrors(
     const value = parseOptionalNumber(values[field])
     if (value !== null && (Number.isNaN(value) || value <= 0)) {
       errors[field] = `${label} must be a number above zero, or left empty.`
-    }
-  }
-  const min = parseOptionalNumber(values.voltageMin)
-  const max = parseOptionalNumber(values.voltageMax)
-  if (min !== null && (Number.isNaN(min) || min <= 0))
-    errors.voltageMin = 'Enter volts above zero, or leave empty.'
-  if (max !== null && (Number.isNaN(max) || max <= 0))
-    errors.voltageMax = 'Enter volts above zero, or leave empty.'
-  if (!errors.voltageMin && !errors.voltageMax) {
-    if ((min === null) !== (max === null)) {
-      errors.voltageMax = 'Set both the lowest and the highest voltage, or neither.'
-    } else if (min !== null && max !== null && max < min) {
-      errors.voltageMax = 'The highest voltage cannot be below the lowest.'
     }
   }
   const threshold = parseOptionalNumber(values.fuelThresholdLitres)

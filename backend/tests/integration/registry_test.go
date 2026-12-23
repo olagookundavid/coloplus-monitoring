@@ -147,16 +147,16 @@ func TestRegistry_FuelFollowsTheGeneratorAndTheLowAlertGoesToChosenPeople(t *tes
 	ops := "/api/v1/sites/" + w.site + "/operations"
 	started := time.Now().In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
 
-	// The administrator sets the fuel rate, the tank, the threshold and the voltage range.
+	// The administrator sets the fuel rate, the tank, and the threshold.
 	w.expect(w.call("PUT", ops, map[string]any{
 		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 450,
-		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
+		"registry_started_on": started,
 	}, w.admin), 200)
-	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10, "voltage_min": 235, "voltage_max": 215}, w.admin), 400)
+	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10, "fuel_threshold_litres": 5000, "tank_capacity_litres": 1000}, w.admin), 400)
 	// The NOC Manager runs the sites too (DECISIONS 092); the same values, so nothing below changes.
 	w.expect(w.call("PUT", ops, map[string]any{
 		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 450,
-		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
+		"registry_started_on": started,
 	}, w.supervisor), 200)
 	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10}, w.reporter), 403)
 	w.expect(w.call("PUT", ops, map[string]any{"consumption_lph": 10}, w.customer), 403)
@@ -181,7 +181,7 @@ func TestRegistry_FuelFollowsTheGeneratorAndTheLowAlertGoesToChosenPeople(t *tes
 	// Raise the threshold above the level: low. The default goes to the supervisors and reporters on the site.
 	w.expect(w.call("PUT", ops, map[string]any{
 		"consumption_lph": 10, "tank_capacity_litres": 1000, "fuel_threshold_litres": 495,
-		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
+		"registry_started_on": started,
 	}, w.admin), 200)
 	lowMails := func(addr string) int {
 		n := 0
@@ -224,60 +224,6 @@ func TestRegistry_FuelFollowsTheGeneratorAndTheLowAlertGoesToChosenPeople(t *tes
 	alert()
 	if sup, rep := lowMails(w.supEmail), lowMails(w.repEmail); sup != 2 || rep != 1 {
 		t.Fatalf("with only the supervisor chosen, the supervisor has %d emails (want 2) and the reporter %d (want 1)", sup, rep)
-	}
-}
-
-// The simulated voltage stays inside the site's range, is labelled simulated,
-// is staff-only, and an hour with downtime has no reading.
-func TestRegistry_SimulatedVoltageStaysInRangeAndIsStaffOnly(t *testing.T) {
-	w := newWorkflow(t)
-	started := time.Now().In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
-	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{
-		"voltage_min": 215, "voltage_max": 235, "registry_started_on": started,
-	}, w.admin), 200)
-
-	// Saving the range already filled in the hours since the site joined the
-	// registry, so the hourly run has nothing left to add, and an hour keeps
-	// the reading it has.
-	var before, after int
-	count := func(n *int) {
-		if err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM registry_voltage WHERE site_id = $1`, w.site).Scan(n); err != nil {
-			t.Fatal(err)
-		}
-	}
-	count(&before)
-	if _, err := w.registry.GenerateVoltage(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	count(&after)
-	if before == 0 || after != before {
-		t.Fatalf("the saved range should already have filled the hours: %d readings before the run, %d after", before, after)
-	}
-	yesterday := time.Now().In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
-	day := w.expect(w.call("GET", "/api/v1/sites/"+w.site+"/registry?from="+yesterday+"&to="+yesterday, nil, w.supervisor), 200).list("days")[0].(map[string]any)
-	filled := 0
-	for _, h := range day["hours"].([]any) {
-		if h.(map[string]any)["volts"] != nil {
-			filled++
-		}
-	}
-	if filled < 20 {
-		t.Fatalf("yesterday should have a reading for almost every hour, has %d", filled)
-	}
-	row := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.supervisor), 200).list("sites")[0].(map[string]any)
-	v, _ := row["voltage"].(map[string]any)
-	if v == nil || v["simulated"] != true || v["volts"].(float64) < 215 || v["volts"].(float64) > 235 {
-		t.Fatalf("voltage = %v", row["voltage"])
-	}
-	if crow := w.expect(w.call("GET", "/api/v1/registry/board", nil, w.customer), 200).list("sites")[0].(map[string]any); crow["voltage"] == nil {
-		t.Fatal("the customer sees voltage like everyone (DECISIONS 087)")
-	}
-
-	// Down: no supply, so no reading is shown.
-	w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/registry/events", map[string]any{"track": "status", "value": "down", "reason_code": "grid_outage"}, w.reporter), 201)
-	row = w.expect(w.call("GET", "/api/v1/registry/board", nil, w.supervisor), 200).list("sites")[0].(map[string]any)
-	if v, _ := row["voltage"].(map[string]any); v == nil || v["volts"] != nil {
-		t.Fatalf("a DOWN site must show no reading: %v", row["voltage"])
 	}
 }
 

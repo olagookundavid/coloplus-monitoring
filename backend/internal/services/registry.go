@@ -35,7 +35,7 @@ type RegistryService struct {
 	rules     domain.RegistryRules
 
 	// fuel and fuelLowHours let the board show each site's estimated tank level;
-	// random draws the simulated voltage. All three are optional.
+	// random draws the generated kW readings. All three are optional.
 	fuel         ports.FuelRepository
 	fuelLowHours float64
 	random       func() float64
@@ -47,6 +47,8 @@ type RegistryService struct {
 	reportSvc *ReportService
 	// roles lets an alert go to whole roles and checks the roles named.
 	roles ports.RoleRepository
+	// checkins holds check-ins and feeds the compliance figures (DECISIONS 106).
+	checkins ports.CheckinRepository
 }
 
 // WithRoles lets an alert rule name roles, and finds the people in them.
@@ -68,7 +70,7 @@ func (s *RegistryService) WithFuel(fuel ports.FuelRepository, lowHours float64) 
 	return s
 }
 
-// WithRandom replaces the source of the simulated voltage readings (a test uses
+// WithRandom replaces the source of the generated kW readings (a test uses
 // a fixed one); the default is math/rand.
 func (s *RegistryService) WithRandom(f func() float64) *RegistryService {
 	s.random = f
@@ -925,8 +927,6 @@ type OperationsView struct {
 	ConsumptionLPH      *float64
 	TankCapacityLitres  *float64
 	FuelThresholdLitres *float64
-	VoltageMin          *float64
-	VoltageMax          *float64
 	RegistryStartedOn   *time.Time
 }
 
@@ -952,8 +952,8 @@ func (s *RegistryService) Operations(ctx context.Context, actor domain.Actor, si
 func operationsView(site domain.Site, o domain.SiteOperations) OperationsView {
 	return OperationsView{
 		SiteID: site.ID, ConsumptionLPH: site.ConsumptionLPH, TankCapacityLitres: site.TankCapacityLitres,
-		FuelThresholdLitres: o.FuelThresholdLitres, VoltageMin: o.VoltageMin, VoltageMax: o.VoltageMax,
-		RegistryStartedOn: o.RegistryStartedOn,
+		FuelThresholdLitres: o.FuelThresholdLitres,
+		RegistryStartedOn:   o.RegistryStartedOn,
 	}
 }
 
@@ -974,18 +974,11 @@ func (s *RegistryService) SaveOperations(ctx context.Context, actor domain.Actor
 	}
 	positive("litres per hour", in.ConsumptionLPH, 1000)
 	positive("tank size", in.TankCapacityLitres, 1_000_000)
-	positive("voltage minimum", in.VoltageMin, 1000)
-	positive("voltage maximum", in.VoltageMax, 1000)
 	if in.FuelThresholdLitres != nil && (*in.FuelThresholdLitres < 0 || *in.FuelThresholdLitres > 1_000_000) {
 		problems = append(problems, "the fuel threshold must be 0 or more")
 	}
 	if in.FuelThresholdLitres != nil && in.TankCapacityLitres != nil && *in.FuelThresholdLitres > *in.TankCapacityLitres {
 		problems = append(problems, "the fuel threshold cannot be more than the tank size")
-	}
-	if (in.VoltageMin == nil) != (in.VoltageMax == nil) {
-		problems = append(problems, "set both the voltage minimum and maximum, or neither")
-	} else if in.VoltageMin != nil && *in.VoltageMin > *in.VoltageMax {
-		problems = append(problems, "the voltage minimum cannot be more than the maximum")
 	}
 	if len(problems) > 0 {
 		return OperationsView{}, invalidProblems(problems)
@@ -1001,7 +994,6 @@ func (s *RegistryService) SaveOperations(ctx context.Context, actor domain.Actor
 		}
 		ops := domain.SiteOperations{
 			SiteID: siteID, RegistryStartedOn: in.RegistryStartedOn, FuelThresholdLitres: in.FuelThresholdLitres,
-			VoltageMin: in.VoltageMin, VoltageMax: in.VoltageMax,
 		}
 		if err := s.repo.SaveOperations(ctx, ops, actor.UserID, s.clock.Now()); err != nil {
 			return err
@@ -1012,15 +1004,10 @@ func (s *RegistryService) SaveOperations(ctx context.Context, actor domain.Actor
 			ActorID: actor.UserID, Action: "site.operations_changed", EntityType: "site", EntityID: siteID,
 			Metadata: map[string]any{
 				"consumption_lph": in.ConsumptionLPH, "tank_capacity_litres": in.TankCapacityLitres,
-				"fuel_threshold_litres": in.FuelThresholdLitres, "voltage_min": in.VoltageMin, "voltage_max": in.VoltageMax,
+				"fuel_threshold_litres": in.FuelThresholdLitres,
 			},
 		})
 	})
-	if err == nil && in.VoltageMin != nil {
-		// The save has succeeded; filling in earlier hours is a convenience, so
-		// a failure here must not turn it into an error. The hourly job still runs.
-		_, _ = s.BackfillVoltage(ctx, siteID)
-	}
 	return out, err
 }
 
@@ -1061,8 +1048,7 @@ func (s *RegistryService) FuelSettings(ctx context.Context, actor domain.Actor, 
 
 // SaveFuelSettings sets a site's litres per running hour, tank size and
 // low-diesel threshold together; a nil value clears one. It is the narrow way in
-// for the Diesel Manager, who may not change the site's voltage range or its
-// registry start date (DECISIONS 100).
+// for the Diesel Manager, who may not change the site's registry start date (DECISIONS 100).
 func (s *RegistryService) SaveFuelSettings(ctx context.Context, actor domain.Actor, siteID string, in FuelSettingsView) (FuelSettingsView, error) {
 	if !s.canSetFuel(actor) {
 		return FuelSettingsView{}, apperrors.ErrForbidden

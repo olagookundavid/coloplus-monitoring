@@ -109,8 +109,8 @@ func newSeeder(ctx context.Context, cfg config.Config, log *slog.Logger, silent 
 	reportsService := services.NewReportService(reportRepo, siteRepo, txManager, audit, clock, loc).
 		WithRegistry(registryRepo, userRepo)
 	registryService := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidentsService, reportRepo, periodRepo, txManager, audit, clock, notifications, loc,
-		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour}).
-		WithFuel(fuelRepo, cfg.Fuel.LowHours).WithRoles(roleRepo).WithReportService(reportsService).WithAmpsDivisor(cfg.Figures.AmpsDivisor).WithPowerInterval(cfg.Figures.PowerInterval)
+		cfg.Mail.BaseURL, domain.RegistryRules{BackdateWindow: time.Duration(cfg.Figures.RegistryBackdateHours) * time.Hour, CheckinGap: time.Duration(cfg.Figures.CheckinGapHours) * time.Hour}).
+		WithFuel(fuelRepo, cfg.Fuel.LowHours).WithRoles(roleRepo).WithReportService(reportsService).WithAmpsDivisor(cfg.Figures.AmpsDivisor).WithPowerInterval(cfg.Figures.PowerInterval).WithCheckins(postgres.NewCheckinRepository(db))
 
 	liveGate := services.NewLiveGate(registryRepo, clock, loc, cfg.Figures.AmpsDivisor, cfg.Figures.PowerInterval)
 	sd := &seeder{
@@ -1383,9 +1383,6 @@ func (sd *seeder) run(ctx context.Context) error {
 	// reports too, so Monthly performance and Weekly exceptions see it as well.
 	const registryDaysBack = 75
 	registryStart := addDays(today, -registryDaysBack)
-	voltageRanges := map[string][2]float64{
-		ibadanID: {215, 230}, kadunaID: {210, 235}, josID: {212, 232}, beninID: {218, 238}, warriID: {208, 240},
-	}
 	// freshSite tracks which of the five just had their operations set for
 	// the first time this run. Past outages are only ever recorded for a
 	// fresh site: RecordPastOutage checks the month isn't closed before it
@@ -1404,9 +1401,8 @@ func (sd *seeder) run(ctx context.Context) error {
 			continue
 		}
 		freshSite[id] = true
-		min, max := voltageRanges[id][0], voltageRanges[id][1]
 		if _, err := sd.registry.SaveOperations(ctx, adminActor, id, services.OperationsView{
-			RegistryStartedOn: &registryStart, VoltageMin: &min, VoltageMax: &max,
+			RegistryStartedOn: &registryStart,
 		}); err != nil {
 			return fmt.Errorf("seeding operations for new site %s: %w", id, err)
 		}
@@ -1466,11 +1462,6 @@ func (sd *seeder) run(ctx context.Context) error {
 		}
 	}
 
-	for _, id := range newSiteIDs {
-		if _, err := sd.registry.BackfillVoltage(ctx, id); err != nil {
-			return fmt.Errorf("backfilling voltage for new site %s: %w", id, err)
-		}
-	}
 	if _, err := sd.reports.CloseRegistryDaysSince(ctx, adminActor, registryStart); err != nil {
 		return fmt.Errorf("closing registry days for the new sites: %w", err)
 	}

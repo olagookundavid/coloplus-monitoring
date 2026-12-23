@@ -36,7 +36,7 @@ type BoardSite struct {
 	// ConfirmEntryID is the pending confirmation entry while Status is
 	// pending_confirmation: what "Confirm DOWN" completes.
 	ConfirmEntryID string
-	// Generator, Grid, Fuel and Voltage need registry.detail; nil without it.
+	// Generator, Grid, Fuel and Power need registry.detail; nil without it.
 	Generator *TrackView
 	Grid      *TrackView
 	// PowerMode is what is running the site now, read from the generator and
@@ -47,9 +47,13 @@ type BoardSite struct {
 	Today        domain.RegistryFigures
 	Pending      int
 	CanChange    bool
-	// Fuel is an estimate; Voltage has no reading while the site is down.
-	Fuel    *BoardFuel
-	Voltage *BoardVoltage
+	// TrackedUntil is where the site was last checked in to (DECISIONS 106) and
+	// CheckinDueAt when the next update is due under the longest acceptable gap;
+	// staff only, nil when the site was never checked in.
+	TrackedUntil *time.Time
+	CheckinDueAt *time.Time
+	// Fuel is an estimate.
+	Fuel *BoardFuel
 	// Power is the last five-minute kW reading; its figures are nil while the
 	// site is down. Needs registry.detail.
 	Power *BoardPower
@@ -61,13 +65,6 @@ type BoardFuel struct {
 	HoursLeft       *float64
 	ThresholdLitres *float64
 	Low             bool
-}
-
-// BoardVoltage is the last simulated hourly reading. Volts is nil while the site
-// is down, when there is no supply to read.
-type BoardVoltage struct {
-	Hour  time.Time
-	Volts *float64
 }
 
 // BoardPower is the last generated reading (DECISIONS 101, 102).
@@ -170,21 +167,23 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 		}
 	}
 	canRecord := actor.Can(domain.PermRegistryRecord)
+	var trackedUntil map[string]time.Time
+	if staff && s.checkins != nil {
+		if trackedUntil, err = s.checkins.LastEnds(ctx, ids); err != nil {
+			return Board{}, err
+		}
+	}
 
-	// Generator, grid, fuel and the last voltage reading are shown to whoever
+	// Generator, grid, fuel and the last kW reading are shown to whoever
 	// holds registry.detail; fuel also needs the right to read it.
 	detail := actor.Can(domain.PermRegistryDetail)
 	var fuels map[string]siteFuel
-	var voltage map[string]domain.VoltageReading
 	var power map[string]domain.PowerReading
 	if detail {
 		if actor.Can(domain.PermFuelRead) && s.fuel != nil {
 			if fuels, err = fuelEstimates(ctx, s.fuel, s.reports, s.repo, sites, now, s.loc); err != nil {
 				return Board{}, err
 			}
-		}
-		if voltage, err = s.repo.LatestVoltage(ctx, ids); err != nil {
-			return Board{}, err
 		}
 		if power, err = s.repo.LatestPower(ctx, ids); err != nil {
 			return Board{}, err
@@ -198,6 +197,10 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 			Site: site, Status: st.Value, StatusSince: sinceOrNil(st.Since),
 			Today:     domain.RegistryDayFigures(ev, dayStart, now),
 			CanChange: canRecord && actor.CanAccessSite(site.ID),
+		}
+		if t, ok := trackedUntil[site.ID]; ok {
+			tt, due := t, t.Add(s.checkinGap())
+			row.TrackedUntil, row.CheckinDueAt = &tt, &due
 		}
 		// Assumed until someone enters a status today.
 		row.StatusAssumed = true
@@ -233,15 +236,6 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 				if low {
 					board.Summary.LowFuel++
 				}
-			}
-			if v, ok := voltage[site.ID]; ok {
-				bv := &BoardVoltage{Hour: v.HourStart}
-				// No reading while down, and none for an hour a later entry shows was down.
-				if st.Value != domain.StatusDown && !hourWasDown(ev, v.HourStart, v.HourStart.Add(time.Hour)) {
-					volts := v.Volts
-					bv.Volts = &volts
-				}
-				row.Voltage = bv
 			}
 			if p, ok := power[site.ID]; ok {
 				bp := &BoardPower{At: p.At, Interval: p.Interval, Period: p.Period}
@@ -337,11 +331,8 @@ type RegistryDay struct {
 	Basis    string
 	Segments []DaySegment
 	Hours    []domain.RegistryHour
-	// Volts is the simulated reading for each hour, nil where there is none.
-	// Coloplus-only.
-	Volts  []*float64
-	Totals *domain.RegistryFigures
-	Report *ReportRef
+	Totals   *domain.RegistryFigures
+	Report   *ReportRef
 	// Closed is set when the system has closed the day: an approved report made
 	// from the registry exists. Revision is that report's revision; RevisedAt is
 	// when it was made, only for a revision after the first (a late change to the
@@ -356,6 +347,10 @@ type RegistryDay struct {
 	RevisedAt        *time.Time
 	CarriedOverFrom  *time.Time
 	ContinuesNextDay bool
+	// VerifiedMinutes and UnverifiedMinutes split the day into time someone vouched
+	// for (a check-in, or a reported outage) and time nobody did (DECISIONS 106).
+	// Staff only; nil for a customer and for a day before the registry start.
+	VerifiedMinutes, UnverifiedMinutes *int
 }
 
 // markClosed fills the closed-day fields from the day's report: the system's own
@@ -382,8 +377,8 @@ const maxRegistryDays = 92
 
 // SiteDays lays out a site's record day by day, newest first. Everyone reads the
 // same figures, drawn from the registry's entries, today included and live.
-// What differs is what the person may see beside them: generator, grid and
-// voltage need registry.detail, and the list of changes, who made them and the
+// What differs is what the person may see beside them: generator and grid
+// need registry.detail, and the list of changes, who made them and the
 // notes are Coloplus's own. A day before the site joined the registry has no
 // entries to read, so it comes from its approved report, or is left empty.
 func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, siteID string, from, to time.Time) (SiteRegistry, error) {
@@ -422,6 +417,12 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 	if err != nil {
 		return SiteRegistry{}, err
 	}
+	var checks []domain.Checkin
+	if staff && s.checkins != nil {
+		if checks, err = s.checkins.Active(ctx, []string{siteID}, first, windowEndOf(last, now, s.loc)); err != nil {
+			return SiteRegistry{}, err
+		}
+	}
 
 	var dates []time.Time
 	for d := last; !d.Before(first); d = d.AddDate(0, 0, -1) {
@@ -442,18 +443,6 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 	}
 	for _, r := range list {
 		approved[ports.DayKey(siteID, r.Date)] = r
-	}
-
-	var volts map[time.Time]float64
-	if detail {
-		readings, err := s.repo.Voltage(ctx, []string{siteID}, first, last.AddDate(0, 0, 1))
-		if err != nil {
-			return SiteRegistry{}, err
-		}
-		volts = make(map[time.Time]float64, len(readings))
-		for _, r := range readings {
-			volts[r.HourStart.UTC()] = r.Volts
-		}
 	}
 
 	out := SiteRegistry{}
@@ -513,15 +502,10 @@ func (s *RegistryService) SiteDays(ctx context.Context, actor domain.Actor, site
 		figures := domain.RegistryDayFigures(events, dayStart, windowEnd)
 		day.Totals = &figures
 		day.Hours = domain.RegistryHours(events, dayStart, windowEnd)
-		if detail {
-			day.Volts = s.dayVoltage(volts, dayStart)
-			// A reading stored before a late DOWN entry is not shown for an hour
-			// that now reads down: there was no supply to read.
-			for h, cell := range day.Hours {
-				if cell.Status != domain.StatusUp && cell.Status != domain.StatusPendingConfirmation && h < len(day.Volts) {
-					day.Volts[h] = nil
-				}
-			}
+		if staff && s.checkins != nil {
+			verified := domain.VerifiedMinutes(events, checks, dayStart, windowEnd)
+			unverified := figures.WindowMinutes - verified
+			day.VerifiedMinutes, day.UnverifiedMinutes = &verified, &unverified
 		}
 		tracks := []domain.RegistryTrack{domain.TrackStatus}
 		if detail {

@@ -176,10 +176,9 @@ type RegistryBoardSiteDTO struct {
 	// read from the generator and grid; null when it cannot be told. PowerSources
 	// are the choices "Change power mode" offers. Both come to whoever holds
 	// registry.detail.
-	PowerMode    *PowerChoiceDTO     `json:"power_mode"`
-	PowerSources []PowerChoiceDTO    `json:"power_sources"`
-	Fuel         *RegistryFuelDTO    `json:"fuel"`
-	Voltage      *RegistryVoltageDTO `json:"voltage"`
+	PowerMode    *PowerChoiceDTO  `json:"power_mode"`
+	PowerSources []PowerChoiceDTO `json:"power_sources"`
+	Fuel         *RegistryFuelDTO `json:"fuel"`
 	// Power is the last generated five-minute kW reading, for registry.detail.
 	Power *RegistryPowerDTO  `json:"power"`
 	Today RegistryFiguresDTO `json:"today"`
@@ -190,6 +189,13 @@ type RegistryBoardSiteDTO struct {
 	// ConfirmEntryID is the pending entry to confirm while the status is
 	// pending_confirmation (POST /registry/events/{id}/confirm).
 	ConfirmEntryID string `json:"confirm_entry_id,omitempty"`
+	// TrackedUntil is where the site was last checked in to (DECISIONS 106): when
+	// someone last vouched for it being up. Coloplus staff only.
+	TrackedUntil *time.Time `json:"tracked_until,omitempty"`
+	// CheckinDueAt is when the next update is due: tracked_until plus the
+	// longest acceptable gap. Past it, the site is overdue for a check-in.
+	// Coloplus staff only.
+	CheckinDueAt *time.Time `json:"checkin_due_at,omitempty"`
 }
 
 // RegistryFuelDTO is the site's estimated tank level, Coloplus-only.
@@ -199,13 +205,6 @@ type RegistryFuelDTO struct {
 	ThresholdLitres *float64 `json:"threshold_litres"`
 	Low             bool     `json:"low"`
 	Basis           string   `json:"basis" example:"estimate"`
-}
-
-// RegistryVoltageDTO is the last hour's simulated reading, Coloplus-only.
-type RegistryVoltageDTO struct {
-	Hour      time.Time `json:"hour"`
-	Volts     *float64  `json:"volts"`
-	Simulated bool      `json:"simulated"`
 }
 
 // RegistryPowerDTO is the last kW reading. kw and amps are null while the site is
@@ -251,14 +250,11 @@ type RegistrySegmentDTO struct {
 	IncidentID string             `json:"incident_id,omitempty"`
 }
 
-// RegistryHourDTO is one hour of a day: UP, DOWN or mixed, and the simulated
-// reading (Coloplus-only, null while the site was not up for the hour).
+// RegistryHourDTO is one hour of a day: UP, DOWN or mixed.
 type RegistryHourDTO struct {
-	Hour        int      `json:"hour"`
-	Status      string   `json:"status" example:"up"`
-	DownMinutes int      `json:"down_minutes"`
-	Volts       *float64 `json:"volts"`
-	Simulated   bool     `json:"simulated"`
+	Hour        int    `json:"hour"`
+	Status      string `json:"status" example:"up"`
+	DownMinutes int    `json:"down_minutes"`
 }
 
 // RegistryReportDTO points at the day's report.
@@ -299,6 +295,11 @@ type RegistryDayDTO struct {
 	// that ended with the site still down.
 	CarriedOverFrom  string `json:"carried_over_from,omitempty" example:"2026-11-25"`
 	ContinuesNextDay bool   `json:"continues_next_day"`
+	// VerifiedMinutes is the time of the day someone vouched for (a check-in, or a
+	// reported outage); UnverifiedMinutes the rest, which still reads UP
+	// (DECISIONS 106). Coloplus staff only, for days on the registry.
+	VerifiedMinutes   *int `json:"verified_minutes,omitempty"`
+	UnverifiedMinutes *int `json:"unverified_minutes,omitempty"`
 }
 
 // SiteRegistryResponse is a site's days, newest first, and for Coloplus the
@@ -343,8 +344,6 @@ type SiteOperationsDTO struct {
 	ConsumptionLPH      *float64 `json:"consumption_lph"`
 	TankCapacityLitres  *float64 `json:"tank_capacity_litres"`
 	FuelThresholdLitres *float64 `json:"fuel_threshold_litres"`
-	VoltageMin          *float64 `json:"voltage_min"`
-	VoltageMax          *float64 `json:"voltage_max"`
 	// RegistryStartedOn is the first day (2026-11-26) the site's reports come
 	// from the registry. Before it, periods are typed by hand.
 	RegistryStartedOn *string `json:"registry_started_on"`

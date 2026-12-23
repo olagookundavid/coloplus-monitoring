@@ -33,6 +33,7 @@ The two hold the same set; the one difference is that **Field Service Engineers 
 
 **Does**
 - Marks a site UP, DOWN or pending confirmation, with the reason (a DOWN opens its incident), changes the power mode, and enters earlier changes (an entry more than 6 hours old waits for the NOC Manager).
+- Checks a site in: says it was up from where it was last tracked until now, with any downtime in that time beside it (DECISIONS 106). No second person is needed, but downtime more than 6 hours old waits for the NOC Manager, and a check-in made after the fact counts as late or missed, never on time. Voids their own check-in with a reason.
 - Writes and submits the daily report for each of their sites **only for days before the site started on the uptime registry**; from then on the day closes itself.
 - Starts a correction on an approved report, with a reason. The original stays until the correction is approved.
 - Logs incidents, adds notes, and marks an incident restored (with the time power actually came back).
@@ -56,9 +57,10 @@ The two hold the same set; the one difference is that **Field Service Engineers 
 - Works support tickets: starts, replies publicly, adds internal notes that the customer never sees, resolves.
 - Runs acceptance: builds, declares a site ready for inspection, puts it on hold or resumes it.
 - Records fuel, and can void a mistaken fuel entry with a reason.
+- Voids anyone's mistaken check-in with a reason, and reads reporting compliance: how often each site was checked in on time, late or not at all (`registry.compliance`, DECISIONS 106; Head, Ops and the administrator hold it too, the customer never does).
 - Downloads CSV reports, reads the audit log, and chooses who is emailed about a site.
 - Can also mark sites UP or DOWN, log incidents and read maintenance windows.
-- **Runs the people and the sites** (DECISIONS 092): adds the NOC team and the customer's users, changes their name, role (among the roles they may hand out), active state and site scope, resends an invitation and resets a lost two-step sign-in; creates and edits sites (single, or a CSV import) and sets their operating values (fuel rate, tank, threshold, voltage range, start date). A site they create is assigned to them.
+- **Runs the people and the sites** (DECISIONS 092): adds the NOC team and the customer's users, changes their name, role (among the roles they may hand out), active state and site scope, resends an invitation and resets a lost two-step sign-in; creates and edits sites (single, or a CSV import) and sets their operating values (the five kW ranges a site needs to go live, fuel rate, tank, threshold, start date). A site they create is assigned to them.
 
 **Cannot**
 - Review their own entry, or inspect, accept or reject a site (only the customer decides acceptance).
@@ -83,7 +85,7 @@ The two hold the same set; the one difference is that **Field Service Engineers 
 **Does**
 - Invites, edits, disables users and sets which sites each person can see.
 - Makes, renames, deletes and edits roles (Roles and access), and chooses which roles need two-step sign-in.
-- Creates, imports and edits sites and their operating values (fuel rate, tank, voltage range), and closes reporting periods.
+- Creates, imports and edits sites and their operating values (the five kW ranges, fuel rate, tank, fuel threshold), and closes reporting periods.
 - Reads the audit log, reports, incidents, disputes, tickets and acceptance, and exports figures.
 - Requests and approves maintenance windows (but not their own request).
 
@@ -101,7 +103,7 @@ Read-only. Reads reports, maintenance, alerts and the audit log on the sites cho
 ### Customer
 
 **Does**
-- Reads the Uptime Registry for their sites as staff do (up or down and why, generator and grid, fuel, voltage, today live; DECISIONS 087) and approved reports and published incidents. A site is UP until a change is recorded and DOWN until it is recorded back up; the customer is never shown assumed or unconfirmed time (DECISIONS 085).
+- Reads the Uptime Registry for their sites as staff do (up or down and why, generator and grid, fuel, power, today live; DECISIONS 087) and approved reports and published incidents. A site is UP until a change is recorded and DOWN until it is recorded back up; the customer is never shown assumed or unconfirmed time (DECISIONS 085).
 - Raises disputes about a figure, and comments on them. Supplies evidence when asked, withdraws a dispute, acknowledges a resolution and closes it, or reopens it.
 - Raises support tickets, comments, and reopens a ticket that was resolved.
 - **Inspects, accepts or rejects a site** during acceptance.

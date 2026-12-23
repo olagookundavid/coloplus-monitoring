@@ -13,8 +13,8 @@ Tick each box. Where the result is not what is written, note the step and what y
 | [ ] A1 | Admin | Users, **Invite user**: name "Test Manager", the first alias, role **NOC Manager**, no sites | Invitation email arrives; the person shows as invited |
 | [ ] A2 | Test Manager | Open the email link, choose a password, sign in | The sidebar shows Uptime Registry, Approvals, Customer requests, Performance, **Sites**, **Users**. No Settings. |
 | [ ] A3 | Test Manager | Users: try to invite someone as an administrator | The role is not offered. |
-| [ ] A4 | Test Manager | Sites, **New site**: Customer site code `ZZ-001`, Coloplus code `ZZ-001`, name "ZZ Test Site", state Lagos, power sources **Grid and Generator** | The site appears in the list |
-| [ ] A5 | Test Manager | Open the site in the Uptime Registry, set operating values: **start date yesterday** (so the late entries in C4 fall inside it), fuel use 10 L per hour, tank 1000 L, low-fuel threshold 800 L, voltage 215 to 235 | Saved. Today shows as a day in progress; yesterday reads UP. |
+| [ ] A4 | Test Manager | Sites, **New site**: Tenant ID `ZZ-001`, Site ID `ZZ-001`, name "ZZ Test Site", state Lagos, power sources **Grid and Generator** | The site appears in the list |
+| [ ] A5 | Test Manager | Open the site in the Uptime Registry, set operating values: **start date yesterday** (so the late entries in C4 fall inside it), fuel use 10 L per hour, tank 1000 L, low-fuel threshold 800 L; then, under **kW ranges** on the Settings tab, a lowest and highest kW for each of the five periods (e.g. 2 to 4) | Saved. Today shows as a day in progress; yesterday reads UP. The Power tab shows readings once the site is live. |
 | [ ] A6 | Test Manager | Users, **Invite user**: name "Test Operator", the second alias, role **NOC Operators**, site ZZ Test Site | Invitation arrives |
 | [ ] A7 | Test Operator | Accept the invitation and sign in | Sees Uptime Registry with ZZ Test Site only |
 | [ ] A8 | Test Manager | On the site, **Who is emailed**: the site-down emails go to the Test Manager | Saved; the dropdown lists only people who can see the site |

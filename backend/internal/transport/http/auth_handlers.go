@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"coloplus-backend/internal/dto"
+	"coloplus-backend/internal/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -24,6 +25,27 @@ func (a *api) setAuthCookie(c *gin.Context, token string, expires time.Time) {
 	})
 }
 
+// deviceCookieName is the remembered-device cookie, named after the access cookie.
+func (a *api) deviceCookieName() string { return a.cookie.Name + "_device" }
+
+// devicePath keeps the remembered-device cookie to the sign-in routes, so it
+// travels with no other request.
+const devicePath = "/api/v1/auth"
+
+func (a *api) setDeviceCookie(c *gin.Context, secret string, expires time.Time) {
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name: a.deviceCookieName(), Value: secret, Path: devicePath, Domain: a.cookie.Domain,
+		Expires: expires, HttpOnly: true, Secure: a.cookie.Secure, SameSite: a.cookie.SameSite,
+	})
+}
+
+func (a *api) clearDeviceCookie(c *gin.Context) {
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name: a.deviceCookieName(), Value: "", Path: devicePath, Domain: a.cookie.Domain,
+		MaxAge: -1, HttpOnly: true, Secure: a.cookie.Secure, SameSite: a.cookie.SameSite,
+	})
+}
+
 func (a *api) clearAuthCookie(c *gin.Context) {
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name: a.cookie.Name, Value: "", Path: "/", Domain: a.cookie.Domain,
@@ -34,7 +56,7 @@ func (a *api) clearAuthCookie(c *gin.Context) {
 // login godoc
 //
 //	@Summary		Sign in
-//	@Description	Checks the password and, when two-step verification is on, the authenticator code. On success the access token is set as an HttpOnly cookie and also returned. When a code is needed the response status is "mfa_required" and no token is issued: send the request again with totp_code.
+//	@Description	Checks the password and, when two-step verification is on, the authenticator code. On success the access token is set as an HttpOnly cookie and also returned. When a code is needed the response status is "mfa_required" and no token is issued: send the request again with totp_code. Send remember_device with a correct code to remember this browser: it then skips the code, not the password, until device_expires_at (a second HttpOnly cookie, kept to /api/v1/auth). A password change or reset, or a two-step reset, ends every remembered browser.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
@@ -49,20 +71,74 @@ func (a *api) login(c *gin.Context) {
 		a.fail(c, err)
 		return
 	}
-	res, err := a.auth.Login(c.Request.Context(), req.Email, req.Password, req.TOTPCode)
+	secret, _ := c.Cookie(a.deviceCookieName())
+	res, err := a.auth.Login(c.Request.Context(), services.LoginInput{
+		Email: req.Email, Password: req.Password, Code: req.TOTPCode,
+		RememberDevice: req.RememberDevice, DeviceSecret: secret, DeviceLabel: c.Request.UserAgent(),
+	})
 	if err != nil {
 		a.fail(c, err)
 		return
+	}
+	if res.ForgetDevice {
+		a.clearDeviceCookie(c)
 	}
 	if res.MFARequired {
 		c.JSON(http.StatusOK, dto.LoginResponse{Status: "mfa_required"})
 		return
 	}
 	a.setAuthCookie(c, res.Token, res.ExpiresAt)
+	out := dto.LoginResponse{
+		Status: "ok", MFASetupRequired: res.MFASetupRequired, AccessToken: res.Token, ExpiresAt: &res.ExpiresAt,
+	}
 	u := toUserDTO(res.User)
-	c.JSON(http.StatusOK, dto.LoginResponse{
-		Status: "ok", MFASetupRequired: res.MFASetupRequired, AccessToken: res.Token, ExpiresAt: &res.ExpiresAt, User: &u,
-	})
+	out.User = &u
+	if res.DeviceSecret != "" {
+		a.setDeviceCookie(c, res.DeviceSecret, res.DeviceExpiresAt)
+		out.DeviceRemembered, out.DeviceExpiresAt = true, &res.DeviceExpiresAt
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// listDevices godoc
+//
+//	@Summary		Browsers remembered for this account
+//	@Description	The signed-in person's remembered browsers that have not expired or been forgotten, newest first. current marks the browser asking. Remembering happens at sign-in (remember_device).
+//	@Tags			auth
+//	@Produce		json
+//	@Success		200	{object}	dto.TrustedDevicesResponse
+//	@Router			/api/v1/auth/devices [get]
+func (a *api) listDevices(c *gin.Context) {
+	secret, _ := c.Cookie(a.deviceCookieName())
+	list, err := a.auth.Devices(c.Request.Context(), actorFrom(c), secret)
+	if err != nil {
+		a.fail(c, err)
+		return
+	}
+	out := make([]dto.TrustedDeviceDTO, len(list))
+	for i, d := range list {
+		out[i] = dto.TrustedDeviceDTO{
+			ID: d.ID, Label: d.Label, CreatedAt: d.CreatedAt, LastUsedAt: d.LastUsedAt, ExpiresAt: d.ExpiresAt, Current: d.Current,
+		}
+	}
+	c.JSON(http.StatusOK, dto.TrustedDevicesResponse{Devices: out})
+}
+
+// forgetDevice godoc
+//
+//	@Summary		Forget a remembered browser
+//	@Description	That browser is asked for an authenticator code again at its next sign-in. Only the signed-in person's own devices can be forgotten. Recorded in the audit log.
+//	@Tags			auth
+//	@Param			id	path	string	true	"Device id"
+//	@Success		204
+//	@Failure		404	{object}	dto.ErrorResponse
+//	@Router			/api/v1/auth/devices/{id} [delete]
+func (a *api) forgetDevice(c *gin.Context) {
+	if err := a.auth.ForgetDevice(c.Request.Context(), actorFrom(c), c.Param("id")); err != nil {
+		a.fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 // logout godoc

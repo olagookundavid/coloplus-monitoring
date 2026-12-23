@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"coloplus-backend/internal/domain"
@@ -30,6 +31,11 @@ type AuthService struct {
 	log      *slog.Logger
 	ttl      time.Duration
 
+	// devices and deviceTTL serve "remember this device". Without them (or
+	// with a zero life) the feature is off and every sign-in asks for a code.
+	devices   ports.TrustedDeviceRepository
+	deviceTTL time.Duration
+
 	// dummyHash lets a lookup for an unknown email cost the same as a real
 	// one, so response time does not reveal which emails have accounts.
 	dummyHash string
@@ -52,6 +58,26 @@ func NewAuthService(
 	}, nil
 }
 
+// WithTrustedDevices turns on "remember this device": a browser the person
+// asked to remember skips the authenticator step for ttl. A zero ttl keeps it off.
+func (s *AuthService) WithTrustedDevices(devices ports.TrustedDeviceRepository, ttl time.Duration) *AuthService {
+	s.devices, s.deviceTTL = devices, ttl
+	return s
+}
+
+// DevicesEnabled reports whether a person can be offered "remember this device".
+func (s *AuthService) DevicesEnabled() bool { return s.devices != nil && s.deviceTTL > 0 }
+
+// LoginInput is one sign-in attempt. DeviceSecret is the remembered-device
+// cookie the browser sent, if any; RememberDevice asks to remember this browser
+// after a correct authenticator code; DeviceLabel describes the browser.
+type LoginInput struct {
+	Email, Password, Code string
+	RememberDevice        bool
+	DeviceSecret          string
+	DeviceLabel           string
+}
+
 // LoginResult is what a sign-in attempt produced. When MFARequired is set the
 // password was right but a code is still needed; no token is issued. When
 // MFASetupRequired is set the person is signed in but may do nothing except
@@ -62,13 +88,19 @@ type LoginResult struct {
 	Token            string
 	ExpiresAt        time.Time
 	User             domain.User
+	// DeviceSecret and DeviceExpiresAt are set when this sign-in remembered the
+	// browser: the caller puts the secret in a cookie. ForgetDevice asks the
+	// caller to drop a remembered-device cookie that no longer counts.
+	DeviceSecret    string
+	DeviceExpiresAt time.Time
+	ForgetDevice    bool
 }
 
 // Login checks the password and, if the account has two-step verification on,
 // the authenticator code.
-func (s *AuthService) Login(ctx context.Context, email, password, code string) (LoginResult, error) {
+func (s *AuthService) Login(ctx context.Context, in LoginInput) (LoginResult, error) {
 	now := s.clock.Now()
-	email = domain.NormalizeEmail(email)
+	email, password, code := domain.NormalizeEmail(in.Email), in.Password, in.Code
 
 	user, err := s.users.GetByEmail(ctx, email)
 	if errors.Is(err, apperrors.ErrNotFound) {
@@ -86,12 +118,33 @@ func (s *AuthService) Login(ctx context.Context, email, password, code string) (
 	}
 
 	setupRequired := false
+	var remembered LoginResult
+	trustedID := ""
 	if user.TOTPEnabled {
-		if code == "" {
-			return LoginResult{MFARequired: true}, nil
+		// A remembered browser skips the code, never the password. If a code is
+		// sent anyway it is checked like any other.
+		if code == "" && in.DeviceSecret != "" {
+			id, ok := s.deviceTrusted(ctx, user, in.DeviceSecret, now)
+			if ok {
+				trustedID = id
+			} else {
+				remembered.ForgetDevice = true
+			}
 		}
-		if err := s.checkSecondStep(ctx, user, code, now); err != nil {
-			return LoginResult{}, err
+		if trustedID == "" {
+			if code == "" {
+				return LoginResult{MFARequired: true, ForgetDevice: remembered.ForgetDevice}, nil
+			}
+			if err := s.checkSecondStep(ctx, user, code, now); err != nil {
+				return LoginResult{}, err
+			}
+			if in.RememberDevice && s.DevicesEnabled() {
+				secret, expires, err := s.rememberDevice(ctx, user, in.DeviceLabel, now)
+				if err != nil {
+					return LoginResult{}, err
+				}
+				remembered.DeviceSecret, remembered.DeviceExpiresAt, remembered.ForgetDevice = secret, expires, false
+			}
 		}
 	} else if setupRequired, err = s.users.RoleRequiresMFA(ctx, user.Role); err != nil {
 		return LoginResult{}, fmt.Errorf("checking two-step policy: %w", err)
@@ -104,8 +157,132 @@ func (s *AuthService) Login(ctx context.Context, email, password, code string) (
 	if err := s.users.RecordLoginSuccess(ctx, user.ID, now); err != nil {
 		return LoginResult{}, fmt.Errorf("recording sign-in: %w", err)
 	}
-	_ = s.audit.Record(ctx, domain.AuditEvent{ActorID: user.ID, Action: "auth.login", EntityType: "user", EntityID: user.ID})
-	return LoginResult{Token: token, ExpiresAt: expires, User: user, MFASetupRequired: setupRequired}, nil
+	event := domain.AuditEvent{ActorID: user.ID, Action: "auth.login", EntityType: "user", EntityID: user.ID}
+	if trustedID != "" {
+		event.Metadata = map[string]any{"trusted_device_id": trustedID}
+	}
+	_ = s.audit.Record(ctx, event)
+	return LoginResult{
+		Token: token, ExpiresAt: expires, User: user, MFASetupRequired: setupRequired,
+		DeviceSecret: remembered.DeviceSecret, DeviceExpiresAt: remembered.DeviceExpiresAt, ForgetDevice: remembered.ForgetDevice,
+	}, nil
+}
+
+// deviceTrusted reports whether secret is one of this person's remembered
+// devices that still counts: not expired, not revoked, and set up after their
+// password last changed (a password change, reset or two-step reset ends it,
+// like it ends sessions). It returns the device's id.
+func (s *AuthService) deviceTrusted(ctx context.Context, user domain.User, secret string, now time.Time) (string, bool) {
+	if !s.DevicesEnabled() {
+		return "", false
+	}
+	d, err := s.devices.GetByHash(ctx, user.ID, hashToken(secret))
+	if err != nil {
+		if !errors.Is(err, apperrors.ErrNotFound) {
+			s.log.Error("looking up remembered device", "user_id", user.ID, "error", err)
+		}
+		return "", false
+	}
+	if !d.Usable(now) || d.CreatedAt.Add(sessionSkew).Before(user.PasswordChangedAt) {
+		return "", false
+	}
+	if err := s.devices.Touch(ctx, d.ID, now); err != nil {
+		s.log.Error("recording remembered device use", "user_id", user.ID, "error", err)
+	}
+	return d.ID, true
+}
+
+// rememberDevice stores a new remembered device and its audit row together and
+// returns the secret for the browser's cookie.
+func (s *AuthService) rememberDevice(ctx context.Context, user domain.User, label string, now time.Time) (string, time.Time, error) {
+	secret, err := newToken()
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	// The browser's User-Agent is untrusted bytes: keep it valid UTF-8 and cut it
+	// by character, so a long or malformed one can never fail the sign-in.
+	label = strings.ToValidUTF8(label, "")
+	if r := []rune(label); len(r) > maxDeviceLabel {
+		label = string(r[:maxDeviceLabel])
+	}
+	expires := now.Add(s.deviceTTL)
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		d, err := s.devices.Create(ctx, domain.TrustedDevice{UserID: user.ID, Label: label, ExpiresAt: expires}, hashToken(secret))
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordInTx(ctx, domain.AuditEvent{
+			ActorID: user.ID, Action: "auth.device_remembered", EntityType: "user", EntityID: user.ID,
+			Metadata: map[string]any{"device_id": d.ID, "label": label},
+		})
+	})
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("remembering device: %w", err)
+	}
+	return secret, expires, nil
+}
+
+// DeviceView is one remembered device as the person sees it.
+type DeviceView struct {
+	domain.TrustedDevice
+	// Current is true for the browser asking.
+	Current bool
+}
+
+// Devices lists the person's remembered devices. secret is the asking browser's
+// remembered-device cookie, so its own entry can be marked.
+//
+// Only devices that would still skip the code are listed: one made before the
+// person's password last changed (a change, reset, two-step reset or logout-all)
+// no longer counts, so it is not shown either. With the feature off the list is
+// empty.
+func (s *AuthService) Devices(ctx context.Context, actor domain.Actor, secret string) ([]DeviceView, error) {
+	if actor.MFASetupRequired {
+		return nil, apperrors.ErrForbidden
+	}
+	if !s.DevicesEnabled() {
+		return []DeviceView{}, nil
+	}
+	user, err := s.users.GetByID(ctx, actor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	list, hashes, err := s.devices.ListUsable(ctx, actor.UserID, s.clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	mine := ""
+	if secret != "" {
+		mine = hashToken(secret)
+	}
+	out := make([]DeviceView, 0, len(list))
+	for i, d := range list {
+		if d.CreatedAt.Add(sessionSkew).Before(user.PasswordChangedAt) {
+			continue
+		}
+		out = append(out, DeviceView{TrustedDevice: d, Current: mine != "" && hashes[i] == mine})
+	}
+	return out, nil
+}
+
+// ForgetDevice stops remembering one of the person's own devices.
+func (s *AuthService) ForgetDevice(ctx context.Context, actor domain.Actor, id string) error {
+	if actor.MFASetupRequired {
+		return apperrors.ErrForbidden
+	}
+	if s.devices == nil {
+		return apperrors.ErrNotFound
+	}
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.devices.Revoke(ctx, actor.UserID, id, s.clock.Now()); err != nil {
+			return err
+		}
+		return s.audit.RecordInTx(ctx, domain.AuditEvent{
+			ActorID: actor.UserID, Action: "auth.device_forgotten", EntityType: "user", EntityID: actor.UserID,
+			Metadata: map[string]any{"device_id": id},
+		})
+	})
+	return err
 }
 
 // checkSecondStep accepts an authenticator code, or one of the person's
@@ -177,6 +354,10 @@ func (s *AuthService) failLogin(ctx context.Context, user domain.User, now time.
 // sessionSkew tolerates a small clock difference between this process and the
 // database, which stamps password changes made by an administrator.
 const sessionSkew = 2 * time.Second
+
+// maxDeviceLabel is the most characters of a browser's User-Agent kept as a
+// remembered device's label.
+const maxDeviceLabel = 200
 
 // Authenticate builds the Actor for a verified token's user. A deactivated
 // user is refused here, so revoking access takes effect on the next request,

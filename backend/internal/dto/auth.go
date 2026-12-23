@@ -8,6 +8,9 @@ type LoginRequest struct {
 	// TOTPCode is the six-digit authenticator code, or a recovery code, needed
 	// when two-step verification is on.
 	TOTPCode string `json:"totp_code,omitempty" example:"123456"`
+	// RememberDevice asks to remember this browser for a while after a correct
+	// code, so the code is not asked here again until then. The password still is.
+	RememberDevice bool `json:"remember_device,omitempty"`
 }
 
 type LoginResponse struct {
@@ -21,6 +24,27 @@ type LoginResponse struct {
 	AccessToken      string     `json:"access_token,omitempty"`
 	ExpiresAt        *time.Time `json:"expires_at,omitempty"`
 	User             *UserDTO   `json:"user,omitempty"`
+	// DeviceRemembered is true when this sign-in remembered the browser, and
+	// DeviceExpiresAt is when it will ask for a code again.
+	DeviceRemembered bool       `json:"device_remembered,omitempty"`
+	DeviceExpiresAt  *time.Time `json:"device_expires_at,omitempty"`
+}
+
+// TrustedDeviceDTO is a browser the person asked to remember.
+type TrustedDeviceDTO struct {
+	ID string `json:"id"`
+	// Label is what the browser called itself (its User-Agent), for the person
+	// to recognise it by.
+	Label      string     `json:"label"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+	ExpiresAt  time.Time  `json:"expires_at"`
+	// Current marks the browser that is asking.
+	Current bool `json:"current"`
+}
+
+type TrustedDevicesResponse struct {
+	Devices []TrustedDeviceDTO `json:"devices"`
 }
 
 type MeResponse struct {

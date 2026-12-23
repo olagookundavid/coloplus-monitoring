@@ -101,7 +101,7 @@ func (a *api) downtimeReasons(c *gin.Context) {
 // registryBoard godoc
 //
 //	@Summary		The uptime registry board
-//	@Description	Every site the person can see: up or down now, since when and why (the fault named, never Coloplus's own note), the incident, today's figures so far, with the sites that are down first. Generator and grid, fuel and the last voltage reading come to whoever holds registry.detail (every role by default, the customer's too; fuel also needs fuel.read). Staff also get status_basis and pending entries. Today is live. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
+//	@Description	Every site the person can see: up or down now, since when and why (the fault named, never Coloplus's own note), the incident, today's figures so far, with the sites that are down first. Generator and grid, fuel and the last kW reading come to whoever holds registry.detail (every role by default, the customer's too; fuel also needs fuel.read). Staff also get status_basis, pending entries, and tracked_until and checkin_due_at (where the site was last checked in to and when the next update is due; DECISIONS 106). Today is live. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
 //	@Tags			registry
 //	@Produce		json
 //	@Param			region	query		string	false	"One region"
@@ -142,14 +142,15 @@ func (a *api) registryBoard(c *gin.Context) {
 			since := r.StatusSince.In(a.loc)
 			row.StatusSince = &since
 		}
+		if r.TrackedUntil != nil {
+			t, due := r.TrackedUntil.In(a.loc), r.CheckinDueAt.In(a.loc)
+			row.TrackedUntil, row.CheckinDueAt = &t, &due
+		}
 		if r.Fuel != nil {
 			row.Fuel = &dto.RegistryFuelDTO{
 				Litres: r.Fuel.Litres, HoursLeft: r.Fuel.HoursLeft, ThresholdLitres: r.Fuel.ThresholdLitres,
 				Low: r.Fuel.Low, Basis: "estimate",
 			}
-		}
-		if r.Voltage != nil {
-			row.Voltage = &dto.RegistryVoltageDTO{Hour: r.Voltage.Hour.In(a.loc), Volts: r.Voltage.Volts, Simulated: true}
 		}
 		if r.Power != nil {
 			row.Power = &dto.RegistryPowerDTO{At: r.Power.At.In(a.loc), IntervalMinutes: int(r.Power.Interval / time.Minute), Period: string(r.Power.Period), KW: r.Power.KW, Amps: r.Power.Amps, Source: domain.ReadingGenerated}
@@ -167,7 +168,7 @@ func (a *api) registryBoard(c *gin.Context) {
 // siteRegistry godoc
 //
 //	@Summary		A site's record, day by day
-//	@Description	Each local day, newest first: the status as stretches (generator and grid too, for whoever holds registry.detail), the 24 hourly cells (with volts for registry.detail), the totals (downtime minutes, outages, restored_outages, open_outages, MTTR, availability) and the day's report. Every role reads the same figures, drawn from the registry's entries, today included and live (live and partial true). A day before the site joined the registry has no entries: it is what its approved report says, or awaiting_approval with no figures. Staff also get the list of changes with who made each, when it happened and when it was entered. Default is the last 7 days; at most 92. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
+//	@Description	Each local day, newest first: the status as stretches (generator and grid too, for whoever holds registry.detail), the 24 hourly cells, the totals (downtime minutes, outages, restored_outages, open_outages, MTTR, availability) and the day's report. Every role reads the same figures, drawn from the registry's entries, today included and live (live and partial true). A day before the site joined the registry has no entries: it is what its approved report says, or awaiting_approval with no figures. Staff also get the list of changes with who made each, when it happened and when it was entered. Default is the last 7 days; at most 92. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
 //	@Tags			registry
 //	@Produce		json
 //	@Param			id		path		string	true	"Site id"
@@ -214,12 +215,8 @@ func (a *api) siteRegistry(c *gin.Context) {
 				Reason: boardReasonDTO(s.Reason), IncidentID: s.IncidentID,
 			}
 		}
-		detail := actor.Can(domain.PermRegistryDetail)
 		for j, h := range d.Hours {
-			day.Hours[j] = dto.RegistryHourDTO{Hour: h.Hour, Status: h.Status, DownMinutes: h.DownMinutes, Simulated: detail}
-			if detail && j < len(d.Volts) {
-				day.Hours[j].Volts = d.Volts[j]
-			}
+			day.Hours[j] = dto.RegistryHourDTO{Hour: h.Hour, Status: h.Status, DownMinutes: h.DownMinutes}
 		}
 		if d.Totals != nil {
 			f := figuresDTO(*d.Totals)
@@ -229,6 +226,7 @@ func (a *api) siteRegistry(c *gin.Context) {
 			day.Report = &dto.RegistryReportDTO{ID: d.Report.ID, Status: d.Report.Status, Source: d.Report.Source}
 		}
 		day.Closed, day.Revision, day.ContinuesNextDay = d.Closed, d.Revision, d.ContinuesNextDay
+		day.VerifiedMinutes, day.UnverifiedMinutes = d.VerifiedMinutes, d.UnverifiedMinutes
 		if d.RevisedAt != nil {
 			at := d.RevisedAt.In(a.loc)
 			day.RevisedAt = &at
@@ -535,7 +533,7 @@ func (a *api) registrySummary(c *gin.Context) {
 func operationsDTO(v services.OperationsView) dto.SiteOperationsDTO {
 	out := dto.SiteOperationsDTO{
 		ConsumptionLPH: v.ConsumptionLPH, TankCapacityLitres: v.TankCapacityLitres,
-		FuelThresholdLitres: v.FuelThresholdLitres, VoltageMin: v.VoltageMin, VoltageMax: v.VoltageMax,
+		FuelThresholdLitres: v.FuelThresholdLitres,
 	}
 	if v.RegistryStartedOn != nil {
 		d := v.RegistryStartedOn.Format("2006-01-02")
@@ -547,7 +545,7 @@ func operationsDTO(v services.OperationsView) dto.SiteOperationsDTO {
 // siteOperations godoc
 //
 //	@Summary		A site's operating values
-//	@Description	Fuel use in litres per hour and tank size (from the site), the low-fuel threshold, the simulated voltage range, and the first day the site's reports come from the registry. For Coloplus staff.
+//	@Description	Fuel use in litres per hour and tank size (from the site), the low-fuel threshold, and the first day the site's reports come from the registry. For Coloplus staff.
 //	@Tags			registry
 //	@Produce		json
 //	@Param			id	path		string	true	"Site id"
@@ -565,7 +563,7 @@ func (a *api) siteOperations(c *gin.Context) {
 // saveSiteOperations godoc
 //
 //	@Summary		Set a site's operating values
-//	@Description	Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. The voltage range is the old input and no longer needed to go live; the kW ranges (`/power-ranges`) are (DECISIONS 101). Recorded in the audit log.
+//	@Description	Replaces all four values; a null clears one. For supervisors on their own sites and administrators. The threshold cannot exceed the tank. The kW ranges (`/power-ranges`) are set separately and are what a site needs to go live (DECISIONS 101). Recorded in the audit log.
 //	@Tags			registry
 //	@Accept			json
 //	@Produce		json
@@ -581,7 +579,7 @@ func (a *api) saveSiteOperations(c *gin.Context) {
 	}
 	in := services.OperationsView{
 		ConsumptionLPH: req.ConsumptionLPH, TankCapacityLitres: req.TankCapacityLitres,
-		FuelThresholdLitres: req.FuelThresholdLitres, VoltageMin: req.VoltageMin, VoltageMax: req.VoltageMax,
+		FuelThresholdLitres: req.FuelThresholdLitres,
 	}
 	if req.RegistryStartedOn != nil && *req.RegistryStartedOn != "" {
 		d, err := services.ParseDate(*req.RegistryStartedOn)
@@ -626,7 +624,7 @@ func (a *api) siteFuelSettings(c *gin.Context) {
 // saveSiteFuelSettings godoc
 //
 //	@Summary		Set a site's fuel settings
-//	@Description	Replaces the litres per running hour, the tank size and the low-diesel threshold together (null clears one) and touches none of the site's other operating values (voltage range, registry start date). For the Diesel Manager (fuel.configure) and for anyone who may configure sites. The threshold cannot be more than the tank. Recorded in the audit log. The tank's current level is not a setting: record a tank reading with POST /sites/{id}/fuel.
+//	@Description	Replaces the litres per running hour, the tank size and the low-diesel threshold together (null clears one) and touches none of the site's other operating values (registry start date). For the Diesel Manager (fuel.configure) and for anyone who may configure sites. The threshold cannot be more than the tank. Recorded in the audit log. The tank's current level is not a setting: record a tank reading with POST /sites/{id}/fuel.
 //	@Tags			fuel
 //	@Accept			json
 //	@Produce		json
@@ -936,7 +934,7 @@ func (a *api) sitePower(c *gin.Context) {
 	for i, r := range v.Readings {
 		out.Readings[i] = dto.PowerReadingDTO{
 			At: r.At.In(a.loc), IntervalMinutes: int(r.Interval / time.Minute), UpMinutes: r.UpMinutes, Period: string(r.Period),
-			KW: r.KW, Amps: r.Amps, KWh: r.KWh, Source: r.Source,
+			PeriodLabel: domain.PeriodLabel(r.Period), KW: r.KW, Amps: r.Amps, KWh: r.KWh, Source: r.Source,
 		}
 	}
 	c.JSON(http.StatusOK, out)

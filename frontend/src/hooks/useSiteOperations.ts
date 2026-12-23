@@ -21,7 +21,7 @@ export function useUpdateSiteOperationsMutation() {
       updateSiteOperations(siteId, values),
     onSuccess: (_saved, { siteId }) => {
       queryClient.invalidateQueries({ queryKey: [...SITE_OPERATIONS_QUERY_KEY, siteId] })
-      // The fuel estimate, threshold and voltage range show on the board.
+      // The fuel estimate, threshold shows on the board.
       queryClient.invalidateQueries({ queryKey: REGISTRY_QUERY_KEY })
     },
   })

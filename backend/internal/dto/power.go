@@ -54,10 +54,13 @@ type PowerReadingDTO struct {
 	IntervalMinutes int       `json:"interval_minutes" example:"15"`
 	UpMinutes       int       `json:"up_minutes" example:"15"`
 	Period          string    `json:"period" example:"peak"`
-	KW              float64   `json:"kw"`
-	Amps            float64   `json:"amps"`
-	KWh             float64   `json:"kwh"`
-	Source          string    `json:"source" example:"generated"`
+	// PeriodLabel is the period's name to show ("Peak", or "Whole day" for a
+	// once-a-day reading), so the app never keeps its own list.
+	PeriodLabel string  `json:"period_label" example:"Peak"`
+	KW          float64 `json:"kw"`
+	Amps        float64 `json:"amps"`
+	KWh         float64 `json:"kwh"`
+	Source      string  `json:"source" example:"generated"`
 }
 
 // PowerDaySummaryDTO adds a day up: total_kwh is the sum of the readings' own

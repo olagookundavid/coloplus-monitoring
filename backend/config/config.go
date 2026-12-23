@@ -65,6 +65,9 @@ type Auth struct {
 	TokenKey       string
 	CookieName     string
 	AccessTokenTTL time.Duration
+	// TrustedDeviceTTL is how long a browser the person chose to remember skips
+	// the authenticator step (DECISIONS 105). Zero turns the feature off.
+	TrustedDeviceTTL time.Duration
 	// SecretsKey is the 32-character key that encrypts TOTP seeds at rest.
 	SecretsKey string
 	// CookieSameSite is lax, strict or none. none is for a front end served
@@ -165,6 +168,10 @@ type Figures struct {
 	// RegistryBackdateHours is how far back a person may set the time something
 	// happened in the uptime registry; an older entry waits for a supervisor.
 	RegistryBackdateHours int
+	// CheckinGapHours is the longest acceptable time between updates of a site. It
+	// sets the slots reporting compliance is counted in (DECISIONS 106): 1, 2, 3, 4,
+	// 6, 8, 12 or 24, so slots line up with midnight. A setting of the system.
+	CheckinGapHours int
 	// AmpsDivisor turns kW into amps: amps = kW x 1000 / AmpsDivisor (DECISIONS 101).
 	// A setting of the system, never of a site owner.
 	AmpsDivisor float64
@@ -220,7 +227,6 @@ type Jobs struct {
 	AcceptanceAlertsCron string
 	AttachmentGCCron     string
 	FuelAlertsCron       string
-	VoltageCron          string
 	// PowerCron is how often the job looks for kW readings to make (DECISIONS 101);
 	// the readings themselves come at POWER_INTERVAL.
 	PowerCron        string
@@ -272,15 +278,16 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			Timezone: r.str("DB_TIMEZONE", "Africa/Lagos"),
 		},
 		Auth: Auth{
-			TokenKey:       r.str("TOKEN_SYMMETRIC_KEY", ""),
-			CookieName:     r.str("AUTH_COOKIE_NAME", ""),
-			AccessTokenTTL: r.duration("ACCESS_TOKEN_TTL", 168*time.Hour),
-			SecretsKey:     r.str("SECRETS_KEY", ""),
-			CookieSameSite: strings.ToLower(r.str("AUTH_COOKIE_SAMESITE", "lax")),
-			CookieSecure:   r.boolean("AUTH_COOKIE_SECURE", env == EnvProduction),
-			CookieDomain:   r.str("AUTH_COOKIE_DOMAIN", ""),
-			BcryptCost:     r.integer("BCRYPT_COST", 12),
-			MFAIssuer:      r.str("MFA_ISSUER", "Coloplus"),
+			TokenKey:         r.str("TOKEN_SYMMETRIC_KEY", ""),
+			CookieName:       r.str("AUTH_COOKIE_NAME", ""),
+			AccessTokenTTL:   r.duration("ACCESS_TOKEN_TTL", 168*time.Hour),
+			TrustedDeviceTTL: r.duration("TRUSTED_DEVICE_TTL", 90*24*time.Hour),
+			SecretsKey:       r.str("SECRETS_KEY", ""),
+			CookieSameSite:   strings.ToLower(r.str("AUTH_COOKIE_SAMESITE", "lax")),
+			CookieSecure:     r.boolean("AUTH_COOKIE_SECURE", env == EnvProduction),
+			CookieDomain:     r.str("AUTH_COOKIE_DOMAIN", ""),
+			BcryptCost:       r.integer("BCRYPT_COST", 12),
+			MFAIssuer:        r.str("MFA_ISSUER", "Coloplus"),
 		},
 		CORS: CORS{AllowOrigins: r.list("CORS_ALLOW_ORIGINS")},
 		RateLimit: RateLimit{
@@ -317,6 +324,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			MaintenanceMaxHours:        r.integer("MAINTENANCE_MAX_HOURS", 8),
 			MaintenanceMonthlyCapHours: r.integer("MAINTENANCE_MONTHLY_CAP_HOURS", 12),
 			RegistryBackdateHours:      r.integer("REGISTRY_BACKDATE_HOURS", 6),
+			CheckinGapHours:            r.integer("REGISTRY_CHECKIN_GAP_HOURS", 4),
 			AmpsDivisor:                r.float("POWER_AMPS_DIVISOR", 48),
 			PowerInterval:              r.duration("POWER_INTERVAL", 15*time.Minute),
 		},
@@ -342,7 +350,6 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			AcceptanceAlertsCron: r.str("JOB_ACCEPTANCE_ALERTS_CRON", "*/30 * * * *"),
 			AttachmentGCCron:     r.str("JOB_ATTACHMENT_GC_CRON", "17 3 * * *"),
 			FuelAlertsCron:       r.str("JOB_FUEL_ALERTS_CRON", "*/10 * * * *"),
-			VoltageCron:          r.str("JOB_VOLTAGE_CRON", "2 * * * *"),
 			PowerCron:            r.str("JOB_POWER_CRON", "*/5 * * * *"),
 			WeeklyDigestCron:     r.str("JOB_WEEKLY_DIGEST_CRON", "0 7 * * 1"),
 			WeeklyDigestEnabled:  r.boolean("WEEKLY_DIGEST_ENABLED", true),
@@ -454,6 +461,9 @@ func (c Config) validate() []error {
 	}
 	if c.Figures.RegistryBackdateHours < 1 || c.Figures.RegistryBackdateHours > 72 {
 		bad("REGISTRY_BACKDATE_HOURS must be 1 to 72")
+	}
+	if g := c.Figures.CheckinGapHours; g < 1 || g > 24 || 24%g != 0 {
+		bad("REGISTRY_CHECKIN_GAP_HOURS must be 1, 2, 3, 4, 6, 8, 12 or 24")
 	}
 	if c.Response.DisputeHours < 0 || c.Response.DisputeHours > 24*60 || c.Response.AcceptanceEscalateDays < 0 || c.Response.AcceptanceEscalateDays > 365 {
 		bad("DISPUTE_RESPONSE_HOURS must be 0 to 1440 and ACCEPTANCE_ESCALATE_DAYS 0 to 365 (0 turns the alert off)")

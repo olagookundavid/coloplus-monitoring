@@ -15,7 +15,6 @@ import type {
   OperationsHealthPreview,
   PortfolioOverview,
   PortfolioSite,
-  RegistryDay,
   RegistryOutage,
   RegistryTopSite,
   ReporterIncident,
@@ -61,7 +60,11 @@ const CATEGORY_COLORS = ['--color-primary-600', '--color-danger-600', '--color-w
 const OTHER_COLOR = '--color-text-muted'
 const MAX_DONUT_SLICES = 3
 
-const POWER_MODE_LABELS: Record<string, string> = { grid: 'Grid', generator: 'Generator', battery: 'Battery' }
+const POWER_MODE_LABELS: Record<string, string> = {
+  grid: 'Grid',
+  generator: 'Generator',
+  battery: 'Battery',
+}
 const POWER_MODE_COLORS: Record<string, string> = {
   grid: '--color-primary-600',
   generator: '--color-warning-500',
@@ -80,7 +83,9 @@ function median(values: number[]): number {
   if (values.length === 0) return 0
   const sorted = [...values].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 0 ? ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2 : (sorted[mid] ?? 0)
+  return sorted.length % 2 === 0
+    ? ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
+    : (sorted[mid] ?? 0)
 }
 
 function percentile(values: number[], p: number): number {
@@ -158,7 +163,8 @@ export function causeDonutSlices(causes: CauseRow[]): DonutSlice[] {
     colorVar: CATEGORY_COLORS[i] ?? OTHER_COLOR,
   }))
   const restMinutes = rest.reduce((sum, c) => sum + c.minutes, 0)
-  if (restMinutes > 0) slices.push({ label: 'Other causes', value: restMinutes, colorVar: OTHER_COLOR })
+  if (restMinutes > 0)
+    slices.push({ label: 'Other causes', value: restMinutes, colorVar: OTHER_COLOR })
   return slices
 }
 
@@ -189,38 +195,6 @@ export function singleSiteOutageCallouts(outages: RegistryOutage[]): ReportCallo
     })
   }
   return items
-}
-
-/** Hours a site's voltage ran outside its configured range, and the worst
-    reading; null when the site has no range set or stayed inside it. */
-export function voltageExcursionCallout(
-  days: RegistryDay[],
-  range: { min: number; max: number } | null
-): ReportCallout | null {
-  if (!range) return null
-  let hoursOutside = 0
-  let worstReading: number | null = null
-  let worstDeviation = 0
-  for (const day of days) {
-    for (const hour of day.hours) {
-      const volts = hour.volts
-      if (volts === undefined || volts === null) continue
-      const deviation = volts < range.min ? range.min - volts : volts > range.max ? volts - range.max : 0
-      if (deviation <= 0) continue
-      hoursOutside += 1
-      if (deviation > worstDeviation) {
-        worstDeviation = deviation
-        worstReading = volts
-      }
-    }
-  }
-  if (hoursOutside === 0 || worstReading === null) return null
-  return {
-    label: hoursOutside === 1 ? 'Hour outside the voltage range' : 'Hours outside the voltage range',
-    value: String(hoursOutside),
-    sub: `Worst reading ${worstReading.toFixed(1)} V (range ${range.min}-${range.max} V)`,
-    tone: 'warning',
-  }
 }
 
 // ---- Past reports: portfolio -----------------------------------------------
@@ -304,13 +278,20 @@ export function dataQualityDonutSlices(sites: PortfolioSite[]): DonutSlice[] {
   }
   return (['good', 'fair', 'poor'] as const)
     .filter((level) => counts[level] > 0)
-    .map((level) => ({ label: QUALITY_LABELS[level], value: counts[level], colorVar: QUALITY_COLORS[level] }))
+    .map((level) => ({
+      label: QUALITY_LABELS[level],
+      value: counts[level],
+      colorVar: QUALITY_COLORS[level],
+    }))
 }
 
 /** The sites with the lowest reported availability, as ranked bar items --
     the PDF's replacement for a per-site detail table (DECISIONS 096): the
     worst few sites, not every site. */
-export function dailySummariesAvailabilityBars(sites: PortfolioSite[], limit = 10): ReportBarItem[] {
+export function dailySummariesAvailabilityBars(
+  sites: PortfolioSite[],
+  limit = 10
+): ReportBarItem[] {
   return sites
     .map((s) => ({ name: s.name, pct: s.summary?.reportedAvailabilityPct ?? null }))
     .filter((s): s is { name: string; pct: number } => s.pct !== null)
@@ -323,8 +304,15 @@ export function dailySummariesAvailabilityBars(sites: PortfolioSite[], limit = 1
 export function dailySummariesCallouts(overview: PortfolioOverview): ReportCallout[] {
   const items: ReportCallout[] = []
   const ranked = overview.sites
-    .filter((s) => s.summary?.reportedAvailabilityPct !== null && s.summary?.reportedAvailabilityPct !== undefined)
-    .sort((a, b) => (a.summary?.reportedAvailabilityPct ?? 0) - (b.summary?.reportedAvailabilityPct ?? 0))
+    .filter(
+      (s) =>
+        s.summary?.reportedAvailabilityPct !== null &&
+        s.summary?.reportedAvailabilityPct !== undefined
+    )
+    .sort(
+      (a, b) =>
+        (a.summary?.reportedAvailabilityPct ?? 0) - (b.summary?.reportedAvailabilityPct ?? 0)
+    )
   const lowest = ranked[0]
   if (lowest) {
     items.push({
@@ -382,7 +370,9 @@ export function downtimeByRegionBars(sites: PortfolioSite[]): ReportBarItem[] {
     if (minutes <= 0) continue
     totals.set(s.region, (totals.get(s.region) ?? 0) + minutes)
   }
-  return [...totals.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)
+  return [...totals.entries()]
+    .map(([label, value]) => ({ label, value }))
+    .sort((a, b) => b.value - a.value)
 }
 
 /** The portfolio's outage minutes in the period, pooled by state -- the
@@ -421,11 +411,19 @@ export function fuelCallouts(sites: PortfolioSite[]): ReportCallout[] {
   const items: ReportCallout[] = []
   const empty = sites.filter((s) => s.fuel?.empty).length
   if (empty > 0) {
-    items.push({ label: empty === 1 ? 'Site out of fuel' : 'Sites out of fuel', value: String(empty), tone: 'danger' })
+    items.push({
+      label: empty === 1 ? 'Site out of fuel' : 'Sites out of fuel',
+      value: String(empty),
+      tone: 'danger',
+    })
   }
   const low = sites.filter((s) => s.fuel?.low && !s.fuel.empty).length
   if (low > 0) {
-    items.push({ label: low === 1 ? 'Site low on fuel' : 'Sites low on fuel', value: String(low), tone: 'warning' })
+    items.push({
+      label: low === 1 ? 'Site low on fuel' : 'Sites low on fuel',
+      value: String(low),
+      tone: 'warning',
+    })
   }
   return items
 }
@@ -445,7 +443,11 @@ const INCIDENT_CATEGORY_LABELS: Record<string, string> = {
 }
 
 /** Incidents whose start falls inside [from, to], Lagos dates, both ends included. */
-export function incidentsInRange(incidents: ReporterIncident[], from: string, to: string): ReporterIncident[] {
+export function incidentsInRange(
+  incidents: ReporterIncident[],
+  from: string,
+  to: string
+): ReporterIncident[] {
   return incidents.filter((incident) => {
     const date = lagosDateOf(incident.startedAt)
     return date >= from && date <= to
@@ -459,7 +461,9 @@ export function incidentCategoryBars(incidents: ReporterIncident[]): ReportBarIt
     const label = INCIDENT_CATEGORY_LABELS[incident.category] ?? incident.category
     counts.set(label, (counts.get(label) ?? 0) + 1)
   }
-  return [...counts.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)
+  return [...counts.entries()]
+    .map(([label, value]) => ({ label, value }))
+    .sort((a, b) => b.value - a.value)
 }
 
 const SEVERITY_DONUT_LABELS = { minor: 'Minor', major: 'Major', critical: 'Critical' } as const
@@ -476,13 +480,19 @@ export function incidentSeverityDonutSlices(incidents: ReporterIncident[]): Donu
   for (const incident of incidents) counts[incident.severity] += 1
   return (Object.keys(counts) as (keyof typeof counts)[])
     .filter((key) => counts[key] > 0)
-    .map((key) => ({ label: SEVERITY_DONUT_LABELS[key], value: counts[key], colorVar: SEVERITY_DONUT_COLORS[key] }))
+    .map((key) => ({
+      label: SEVERITY_DONUT_LABELS[key],
+      value: counts[key],
+      colorVar: SEVERITY_DONUT_COLORS[key],
+    }))
 }
 
 /** How many incidents started, how many are still open, and the longest-open one. */
 export function incidentRegisterCallouts(incidents: ReporterIncident[]): ReportCallout[] {
   if (incidents.length === 0) return []
-  const items: ReportCallout[] = [{ label: 'Incidents started', value: String(incidents.length), tone: 'neutral' }]
+  const items: ReportCallout[] = [
+    { label: 'Incidents started', value: String(incidents.length), tone: 'neutral' },
+  ]
   const open = incidents.filter((i) => !i.restoredAt)
   const longestOpen = [...open].sort(
     (a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime()
@@ -519,10 +529,20 @@ export function incidentRestoreTimeCallouts(incidents: ReporterIncident[]): Repo
     .filter((m) => m >= 0)
   if (minutes.length === 0) return []
   const open = incidents.length - restored.length
-  const sub = open > 0 ? `${restored.length} restored, ${open} still open` : `${restored.length} restored`
+  const sub =
+    open > 0 ? `${restored.length} restored, ${open} still open` : `${restored.length} restored`
   return [
-    { label: 'Mean time to restore', value: formatMinutesTotal(Math.round(mean(minutes))), sub, tone: 'neutral' },
-    { label: 'Median time to restore', value: formatMinutesTotal(Math.round(median(minutes))), tone: 'neutral' },
+    {
+      label: 'Mean time to restore',
+      value: formatMinutesTotal(Math.round(mean(minutes))),
+      sub,
+      tone: 'neutral',
+    },
+    {
+      label: 'Median time to restore',
+      value: formatMinutesTotal(Math.round(median(minutes))),
+      tone: 'neutral',
+    },
     {
       label: '90th percentile restore time',
       value: formatMinutesTotal(Math.round(percentile(minutes, 90))),
@@ -551,7 +571,10 @@ export function incidentRestoreTimeByCategoryBars(incidents: ReporterIncident[])
     nearest thing the product tracks to "who worked it" (there is no
     separate field-engineer identity; DECISIONS 097). Restored incidents
     with a recorded restorer only. */
-export function incidentRestoreTimeByOperatorBars(incidents: ReporterIncident[], limit = 10): ReportBarItem[] {
+export function incidentRestoreTimeByOperatorBars(
+  incidents: ReporterIncident[],
+  limit = 10
+): ReportBarItem[] {
   const byOperator = new Map<string, number[]>()
   for (const i of incidents) {
     if (!i.restoredAt || !i.restoredByName) continue
@@ -594,7 +617,10 @@ const AGE_BUCKETS = [
 
 /** How long the still-open incidents have been open, bucketed -- an ageing
     view, counting every open incident whether or not it was ever restored. */
-export function incidentAgeingBars(incidents: ReporterIncident[], now = new Date()): ReportBarItem[] {
+export function incidentAgeingBars(
+  incidents: ReporterIncident[],
+  now = new Date()
+): ReportBarItem[] {
   const open = incidents.filter((i) => !i.closedAt)
   const counts = new Map<string, number>(AGE_BUCKETS.map((b): [string, number] => [b.label, 0]))
   for (const i of open) {
@@ -603,7 +629,9 @@ export function incidentAgeingBars(incidents: ReporterIncident[], now = new Date
     const bucket = AGE_BUCKETS.find((b) => hours <= b.maxHours)!
     counts.set(bucket.label, (counts.get(bucket.label) ?? 0) + 1)
   }
-  return AGE_BUCKETS.map((b) => ({ label: b.label, value: counts.get(b.label) ?? 0 })).filter((b) => b.value > 0)
+  return AGE_BUCKETS.map((b) => ({ label: b.label, value: counts.get(b.label) ?? 0 })).filter(
+    (b) => b.value > 0
+  )
 }
 
 type IncidentTimeField = 'startedAt' | 'restoredAt' | 'verifiedAt' | 'closedAt' | 'publishedAt'
@@ -651,7 +679,9 @@ export function backlogStageBars(acceptances: Acceptance[]): ReportBarItem[] {
     const label = acceptanceStageLabel(a.stage).label
     counts.set(label, (counts.get(label) ?? 0) + 1)
   }
-  return [...counts.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)
+  return [...counts.entries()]
+    .map(([label, value]) => ({ label, value }))
+    .sort((a, b) => b.value - a.value)
 }
 
 /** How many sites are in the backlog, how many are overdue, and the longest waiting. */
@@ -690,7 +720,10 @@ const STAGE_TIMESTAMP: Partial<Record<AcceptanceStage, AcceptanceTimeField>> = {
     readyAgeHours (which is fixed to the ready-for-inspection moment
     specifically). A stage with no timestamp of its own (on_hold has no
     "held at" field) falls back to the record's last update. */
-export function backlogDaysPerStageBars(acceptances: Acceptance[], now = new Date()): ReportBarItem[] {
+export function backlogDaysPerStageBars(
+  acceptances: Acceptance[],
+  now = new Date()
+): ReportBarItem[] {
   const byStage = new Map<string, number[]>()
   for (const a of acceptances) {
     const field = STAGE_TIMESTAMP[a.stage]
@@ -723,11 +756,18 @@ export function performanceSlaDonutSlices(preview: MonthlyPerformancePreview): D
   }
   return (Object.keys(counts) as (keyof typeof counts)[])
     .filter((key) => counts[key] > 0)
-    .map((key) => ({ label: SLA_DONUT_LABELS[key], value: counts[key], colorVar: SLA_DONUT_COLORS[key] }))
+    .map((key) => ({
+      label: SLA_DONUT_LABELS[key],
+      value: counts[key],
+      colorVar: SLA_DONUT_COLORS[key],
+    }))
 }
 
 /** The sites furthest below their SLA target, as ranked bar items (availability percent). */
-export function performanceBelowTargetBars(preview: MonthlyPerformancePreview, limit = 10): ReportBarItem[] {
+export function performanceBelowTargetBars(
+  preview: MonthlyPerformancePreview,
+  limit = 10
+): ReportBarItem[] {
   return preview.sites
     .filter((s) => s.belowTarget && s.availabilityPercent !== null)
     .sort((a, b) => (a.availabilityPercent ?? 0) - (b.availabilityPercent ?? 0))
@@ -752,7 +792,11 @@ export function performanceCallouts(preview: MonthlyPerformancePreview): ReportC
     })
   }
   if (preview.incidentsStarted > 0) {
-    items.push({ label: 'Incidents started', value: String(preview.incidentsStarted), tone: 'warning' })
+    items.push({
+      label: 'Incidents started',
+      value: String(preview.incidentsStarted),
+      tone: 'warning',
+    })
   }
   return items
 }
@@ -778,7 +822,9 @@ export function performancePowerModeSlices(preview: MonthlyPerformancePreview): 
 
 /** How much of the pooled power-mode time ran on the generator, as a chip
     beside the mix donut. Null when no site has registry history in the month. */
-export function performanceGeneratorRelianceCallout(preview: MonthlyPerformancePreview): ReportCallout | null {
+export function performanceGeneratorRelianceCallout(
+  preview: MonthlyPerformancePreview
+): ReportCallout | null {
   const slices = performancePowerModeSlices(preview)
   const total = slices.reduce((sum, s) => sum + s.value, 0)
   if (total <= 0) return null
@@ -815,12 +861,17 @@ export function exceptionReasonBars(preview: WeeklyExceptionsPreview): ReportBar
       counts.set(label, (counts.get(label) ?? 0) + 1)
     }
   }
-  return [...counts.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)
+  return [...counts.entries()]
+    .map(([label, value]) => ({ label, value }))
+    .sort((a, b) => b.value - a.value)
 }
 
 /** The sites with the most outage minutes that week, as ranked bar items --
     the PDF's replacement for a per-site detail table (DECISIONS 096). */
-export function exceptionOutageMinutesBars(preview: WeeklyExceptionsPreview, limit = 10): ReportBarItem[] {
+export function exceptionOutageMinutesBars(
+  preview: WeeklyExceptionsPreview,
+  limit = 10
+): ReportBarItem[] {
   return preview.sites
     .filter((s) => s.outageMinutes > 0)
     .sort((a, b) => b.outageMinutes - a.outageMinutes)
@@ -838,7 +889,11 @@ export function exceptionCallouts(preview: WeeklyExceptionsPreview): ReportCallo
   ]
   const totalOutageMinutes = preview.sites.reduce((sum, s) => sum + s.outageMinutes, 0)
   if (totalOutageMinutes > 0) {
-    items.push({ label: 'Outage minutes', value: formatMinutesTotal(totalOutageMinutes), tone: 'danger' })
+    items.push({
+      label: 'Outage minutes',
+      value: formatMinutesTotal(totalOutageMinutes),
+      tone: 'danger',
+    })
   }
   const openDisputes = preview.sites.reduce((sum, s) => sum + s.openDisputes, 0)
   if (openDisputes > 0) {
@@ -862,7 +917,10 @@ export function exceptionCallouts(preview: WeeklyExceptionsPreview): ReportCallo
 
 /** The week's sites flagged as repeat short-outage offenders, ranked by how
     many short outages each had. */
-export function exceptionRepeatOffenderBars(preview: WeeklyExceptionsPreview, limit = 10): ReportBarItem[] {
+export function exceptionRepeatOffenderBars(
+  preview: WeeklyExceptionsPreview,
+  limit = 10
+): ReportBarItem[] {
   return preview.sites
     .filter((s) => s.shortOutages > 0)
     .sort((a, b) => b.shortOutages - a.shortOutages)
@@ -873,7 +931,10 @@ export function exceptionRepeatOffenderBars(preview: WeeklyExceptionsPreview, li
 // ---- Exports tab: operations health (DECISIONS 097) ------------------------
 
 /** The sites with the most late or backdated registry entries, ranked. */
-export function opsHealthLateEntryBars(preview: OperationsHealthPreview, limit = 10): ReportBarItem[] {
+export function opsHealthLateEntryBars(
+  preview: OperationsHealthPreview,
+  limit = 10
+): ReportBarItem[] {
   return preview.sites
     .filter((s) => s.lateEntries > 0)
     .sort((a, b) => b.lateEntries - a.lateEntries)
@@ -884,7 +945,10 @@ export function opsHealthLateEntryBars(preview: OperationsHealthPreview, limit =
 /** The sites with the widest silent gap -- the longest stretch with no
     status entry at all in the period (a long one could just as well hide
     an unrecorded outage, not only a quiet, healthy site). */
-export function opsHealthSilentGapBars(preview: OperationsHealthPreview, limit = 10): ReportBarItem[] {
+export function opsHealthSilentGapBars(
+  preview: OperationsHealthPreview,
+  limit = 10
+): ReportBarItem[] {
   return preview.sites
     .filter((s) => s.silentGapHours > 0)
     .sort((a, b) => b.silentGapHours - a.silentGapHours)
@@ -895,9 +959,14 @@ export function opsHealthSilentGapBars(preview: OperationsHealthPreview, limit =
 /** Who voided the most registry entries in the period, ranked -- empty
     whenever the signed-in person holds no audit.read (never a zeroed chart
     in its place; preview.voidsByUser is absent entirely in that case). */
-export function opsHealthVoidsByUserBars(preview: OperationsHealthPreview, limit = 10): ReportBarItem[] {
+export function opsHealthVoidsByUserBars(
+  preview: OperationsHealthPreview,
+  limit = 10
+): ReportBarItem[] {
   if (!preview.voidsByUser) return []
-  return preview.voidsByUser.slice(0, limit).map((a) => ({ label: a.userName ?? a.userId, value: a.count }))
+  return preview.voidsByUser
+    .slice(0, limit)
+    .map((a) => ({ label: a.userName ?? a.userId, value: a.count }))
 }
 
 /** How the period's time split across power modes, pooled across every site
@@ -925,11 +994,19 @@ export function opsHealthRegistryCallouts(preview: OperationsHealthPreview): Rep
   const items: ReportCallout[] = []
   const lateTotal = preview.sites.reduce((sum, s) => sum + s.lateEntries, 0)
   if (lateTotal > 0) {
-    items.push({ label: lateTotal === 1 ? 'Late entry' : 'Late entries', value: String(lateTotal), tone: 'warning' })
+    items.push({
+      label: lateTotal === 1 ? 'Late entry' : 'Late entries',
+      value: String(lateTotal),
+      tone: 'warning',
+    })
   }
   const voidsTotal = preview.sites.reduce((sum, s) => sum + s.voids, 0)
   if (voidsTotal > 0) {
-    items.push({ label: voidsTotal === 1 ? 'Voided entry' : 'Voided entries', value: String(voidsTotal), tone: 'neutral' })
+    items.push({
+      label: voidsTotal === 1 ? 'Voided entry' : 'Voided entries',
+      value: String(voidsTotal),
+      tone: 'neutral',
+    })
   }
   const widestGap = [...preview.sites].sort((a, b) => b.silentGapHours - a.silentGapHours)[0]
   if (widestGap && widestGap.silentGapHours > 0) {
@@ -953,7 +1030,10 @@ export function opsHealthApprovalsCallouts(preview: OperationsHealthPreview): Re
     {
       label: 'Open approvals',
       value: String(approvals.openCount),
-      sub: approvals.openCount > 0 ? `Oldest waiting ${Math.round(approvals.oldestOpenHours)} h` : undefined,
+      sub:
+        approvals.openCount > 0
+          ? `Oldest waiting ${Math.round(approvals.oldestOpenHours)} h`
+          : undefined,
       tone: approvals.openCount > 0 ? 'warning' : 'neutral',
     },
   ]
@@ -979,7 +1059,10 @@ export function opsHealthApprovalsCallouts(preview: OperationsHealthPreview): Re
 /** The sites with the shortest mean gap between fuel deliveries, ranked --
     the most frequently resupplied sites first; a long gap generally means
     an infrequently delivered site, not a problem by itself. */
-export function opsHealthFuelDeliveryBars(preview: OperationsHealthPreview, limit = 10): ReportBarItem[] {
+export function opsHealthFuelDeliveryBars(
+  preview: OperationsHealthPreview,
+  limit = 10
+): ReportBarItem[] {
   if (!preview.fuel) return []
   return preview.fuel
     .filter((f) => f.meanDaysBetween !== undefined)

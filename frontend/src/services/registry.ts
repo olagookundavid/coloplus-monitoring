@@ -35,7 +35,10 @@ import type {
   RegistryToday,
   RegistryTotals,
   RegistryTrack,
-  RegistryVoltage,
+  RegistryPower,
+  PowerRanges,
+  PowerRangeInput,
+  PowerDay,
   SiteOperations,
   SiteRegistry,
 } from '../types'
@@ -70,10 +73,13 @@ interface FuelDTO {
   basis: 'estimate'
 }
 
-interface VoltageDTO {
-  hour?: string
-  volts: number | null
-  simulated: true
+interface PowerDTO {
+  at: string
+  interval_minutes: number
+  period: string
+  kw: number | null
+  amps: number | null
+  source: 'generated' | 'metered'
 }
 
 interface TodayDTO {
@@ -104,7 +110,7 @@ interface BoardSiteDTO {
   power_mode?: { code: string; label: string } | null
   power_sources?: { code: string; label: string }[] | null
   fuel?: FuelDTO | null
-  voltage?: VoltageDTO | null
+  power?: PowerDTO | null
   today: TodayDTO
   live?: boolean
   pending_entries?: number
@@ -155,9 +161,16 @@ function mapFuel(dto?: FuelDTO | null): RegistryFuel | null {
   }
 }
 
-function mapVoltage(dto?: VoltageDTO | null): RegistryVoltage | null {
+function mapPower(dto?: PowerDTO | null): RegistryPower | null {
   if (!dto) return null
-  return { hour: dto.hour, volts: dto.volts ?? null, simulated: true }
+  return {
+    at: dto.at,
+    intervalMinutes: dto.interval_minutes,
+    period: dto.period,
+    kw: dto.kw ?? null,
+    amps: dto.amps ?? null,
+    source: dto.source,
+  }
 }
 
 function mapToday(dto: TodayDTO): RegistryToday {
@@ -189,7 +202,7 @@ function mapBoardSite(dto: BoardSiteDTO): RegistryBoardSite {
     powerMode: dto.power_mode ?? null,
     powerSources: dto.power_sources ?? undefined,
     fuel: mapFuel(dto.fuel),
-    voltage: mapVoltage(dto.voltage),
+    power: mapPower(dto.power),
     today: mapToday(dto.today),
     live: dto.live ?? true,
     pendingEntries: dto.pending_entries ?? 0,
@@ -245,8 +258,6 @@ interface HourDTO {
   hour: number | string
   status: 'up' | 'down' | 'mixed' | 'pending_confirmation'
   down_minutes: number
-  volts?: number | null
-  simulated?: boolean
 }
 
 interface TotalsDTO {
@@ -326,8 +337,6 @@ function mapHour(dto: HourDTO): RegistryHour {
     hour: parseHour(dto.hour),
     status: dto.status,
     downMinutes: dto.down_minutes,
-    volts: dto.volts,
-    simulated: dto.simulated,
   }
 }
 
@@ -713,8 +722,6 @@ interface SiteOperationsDTO {
   consumption_lph: number | null
   tank_capacity_litres: number | null
   fuel_threshold_litres: number | null
-  voltage_min: number | null
-  voltage_max: number | null
   registry_started_on: string | null
 }
 
@@ -723,8 +730,6 @@ function mapOperations(dto: SiteOperationsDTO): SiteOperations {
     consumptionLph: dto.consumption_lph ?? null,
     tankCapacityLitres: dto.tank_capacity_litres ?? null,
     fuelThresholdLitres: dto.fuel_threshold_litres ?? null,
-    voltageMin: dto.voltage_min ?? null,
-    voltageMax: dto.voltage_max ?? null,
     registryStartedOn: dto.registry_started_on ?? null,
   }
 }
@@ -747,8 +752,6 @@ export async function updateSiteOperations(
       consumption_lph: values.consumptionLph,
       tank_capacity_litres: values.tankCapacityLitres,
       fuel_threshold_litres: values.fuelThresholdLitres,
-      voltage_min: values.voltageMin,
-      voltage_max: values.voltageMax,
       registry_started_on: values.registryStartedOn,
     })
     return mapOperations(data)
@@ -821,5 +824,125 @@ export async function updateAlertRecipients(
     return mapRecipients(data)
   } catch (error) {
     throw mapAxiosError(error, 'Could not save who gets this alert.')
+  }
+}
+
+interface PowerRangesDTO {
+  timezone: string
+  complete: boolean
+  reading_interval_minutes: number
+  reading_interval_options?: number[] | null
+  periods: {
+    period: string
+    label: string
+    start_hour: number
+    end_hour: number
+    hours: number
+    min_kw: number | null
+    max_kw: number | null
+    min_amps: number | null
+    max_amps: number | null
+  }[]
+}
+
+function mapPowerRanges(dto: PowerRangesDTO): PowerRanges {
+  return {
+    timezone: dto.timezone,
+    complete: dto.complete,
+    readingIntervalMinutes: dto.reading_interval_minutes,
+    readingIntervalOptions: dto.reading_interval_options ?? [],
+    periods: dto.periods.map((p) => ({
+      period: p.period,
+      label: p.label,
+      startHour: p.start_hour,
+      endHour: p.end_hour,
+      hours: p.hours,
+      minKw: p.min_kw ?? null,
+      maxKw: p.max_kw ?? null,
+      minAmps: p.min_amps ?? null,
+      maxAmps: p.max_amps ?? null,
+    })),
+  }
+}
+
+/** The five kW ranges of a site (DECISIONS 101), for staff who configure sites. */
+export async function fetchPowerRanges(siteId: string): Promise<PowerRanges> {
+  try {
+    const { data } = await getApi().get<PowerRangesDTO>(`/sites/${siteId}/power-ranges`)
+    return mapPowerRanges(data)
+  } catch (error) {
+    throw mapAxiosError(error, "Could not load this site's kW ranges.")
+  }
+}
+
+/** Sets all five ranges at once. Only the kW values are sent: the hours and the
+    amps are the system's, and the server refuses anything else. */
+export async function savePowerRanges(
+  siteId: string,
+  periods: PowerRangeInput[]
+): Promise<PowerRanges> {
+  try {
+    const { data } = await getApi().put<PowerRangesDTO>(`/sites/${siteId}/power-ranges`, {
+      periods: periods.map((p) => ({ period: p.period, min_kw: p.minKw, max_kw: p.maxKw })),
+    })
+    return mapPowerRanges(data)
+  } catch (error) {
+    throw mapAxiosError(error, "Could not save this site's kW ranges.")
+  }
+}
+
+interface PowerDayDTO {
+  date: string
+  summary: {
+    interval_minutes: number
+    readings: number
+    expected_readings: number
+    total_kwh: number
+    max_amps: number
+    complete: boolean
+  }
+  readings: {
+    at: string
+    interval_minutes: number
+    up_minutes: number
+    period: string
+    period_label: string
+    kw: number
+    amps: number
+    kwh: number
+    source: 'generated' | 'metered'
+  }[]
+}
+
+/** One local day of readings with the day's totals (needs registry.detail). */
+export async function fetchPowerDay(siteId: string, date: string): Promise<PowerDay> {
+  try {
+    const { data } = await getApi().get<PowerDayDTO>(`/sites/${siteId}/power`, {
+      params: { date },
+    })
+    return {
+      date: data.date,
+      summary: {
+        intervalMinutes: data.summary.interval_minutes,
+        readings: data.summary.readings,
+        expectedReadings: data.summary.expected_readings,
+        totalKwh: data.summary.total_kwh,
+        maxAmps: data.summary.max_amps,
+        complete: data.summary.complete,
+      },
+      readings: (data.readings ?? []).map((r) => ({
+        at: r.at,
+        intervalMinutes: r.interval_minutes,
+        upMinutes: r.up_minutes,
+        period: r.period,
+        periodLabel: r.period_label,
+        kw: r.kw,
+        amps: r.amps,
+        kwh: r.kwh,
+        source: r.source,
+      })),
+    }
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not load the power readings.')
   }
 }

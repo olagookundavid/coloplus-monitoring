@@ -170,6 +170,7 @@ func newStack(t *testing.T) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
+	auth.WithTrustedDevices(postgres.NewTrustedDeviceRepository(db), 90*24*time.Hour)
 	accounts := services.NewAccountService(userRepo, userTokenRepo, hasher, tx, notifications, audit, clock, "https://app.test")
 	maintenanceRepo := postgres.NewMaintenanceRepository(db)
 	adjustments := services.NewAdjustments(maintenanceRepo, reportRepo, loc, true)
@@ -195,7 +196,7 @@ func newStack(t *testing.T) *stack {
 		}).WithReports(reportRepo)
 	fuel := services.NewFuelService(fuelRepo, siteRepo, reportRepo, userRepo, tx, audit, clock, notifications, loc, "https://app.test", 24)
 	registry := services.NewRegistryService(registryRepo, siteRepo, userRepo, incidents, reportRepo, periodRepo, tx, audit, clock, notifications, loc,
-		"https://app.test", domain.RegistryRules{BackdateWindow: 6 * time.Hour}).WithFuel(fuelRepo, 24).WithRandom(func() float64 { return 0.5 })
+		"https://app.test", domain.RegistryRules{BackdateWindow: 6 * time.Hour, CheckinGap: 4 * time.Hour}).WithFuel(fuelRepo, 24).WithRandom(func() float64 { return 0.5 }).WithCheckins(postgres.NewCheckinRepository(db))
 	roleRepo := postgres.NewRoleRepository(db)
 	registry.WithRoles(roleRepo)
 	fuel.WithRegistry(registryRepo, registry)

@@ -26,8 +26,6 @@ function toFormValues(ops: SiteOperations): SiteOperationsFormValues {
     consumptionLph: text(ops.consumptionLph),
     tankCapacityLitres: text(ops.tankCapacityLitres),
     fuelThresholdLitres: text(ops.fuelThresholdLitres),
-    voltageMin: text(ops.voltageMin),
-    voltageMax: text(ops.voltageMax),
     registryStartedOn: ops.registryStartedOn ?? '',
   }
 }
@@ -60,8 +58,6 @@ function OperationsFields({ siteId, canEditStartDate, initial }: FieldsProps) {
           consumptionLph: parseOptionalNumber(values.consumptionLph),
           tankCapacityLitres: parseOptionalNumber(values.tankCapacityLitres),
           fuelThresholdLitres: parseOptionalNumber(values.fuelThresholdLitres),
-          voltageMin: parseOptionalNumber(values.voltageMin),
-          voltageMax: parseOptionalNumber(values.voltageMax),
           registryStartedOn: values.registryStartedOn || null,
         },
       })
@@ -120,30 +116,6 @@ function OperationsFields({ siteId, canEditStartDate, initial }: FieldsProps) {
             value={values.fuelThresholdLitres}
             invalid={Boolean(shown('fuelThresholdLitres'))}
             onChange={(event) => change('fuelThresholdLitres', event.target.value)}
-          />
-        </Field>
-        <div className="hidden sm:block" aria-hidden="true" />
-        <Field label="Lowest voltage (V)" htmlFor="ops-vmin" error={shown('voltageMin')}>
-          <Input
-            id="ops-vmin"
-            inputMode="decimal"
-            value={values.voltageMin}
-            invalid={Boolean(shown('voltageMin'))}
-            onChange={(event) => change('voltageMin', event.target.value)}
-          />
-        </Field>
-        <Field
-          label="Highest voltage (V)"
-          htmlFor="ops-vmax"
-          error={shown('voltageMax')}
-          hint="Voltage readings stay between these two values."
-        >
-          <Input
-            id="ops-vmax"
-            inputMode="decimal"
-            value={values.voltageMax}
-            invalid={Boolean(shown('voltageMax'))}
-            onChange={(event) => change('voltageMax', event.target.value)}
           />
         </Field>
       </div>

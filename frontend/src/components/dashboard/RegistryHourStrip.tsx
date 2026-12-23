@@ -1,12 +1,10 @@
 import type { RegistryHour, RegistrySegment, RegistryTrack } from '../../types'
 import { hourPieces, trackWord, type HourPiece } from '../../utils'
 
-export type RegistryStripTrack = RegistryTrack | 'voltage'
-
 export interface RegistryHourStripProps {
   /** YYYY-MM-DD, WAT. */
   date: string
-  track: RegistryStripTrack
+  track: RegistryTrack
   segments: RegistrySegment[]
   hours: RegistryHour[]
   /** Print the hour above each cell. One strip per day does this; the others
@@ -74,32 +72,6 @@ export function RegistryHourStrip({
     <div className="grid grid-cols-8 gap-1 sm:grid-cols-12">
       {HOURS.map((hour) => {
         const entry = hours.find((h) => h.hour === hour)
-
-        if (track === 'voltage') {
-          const volts = entry?.volts
-          // An hour with downtime has no supply; an hour outside the data has no reading.
-          const label =
-            volts !== undefined && volts !== null
-              ? `${pad(hour)}:00: ${volts.toFixed(1)} V`
-              : entry && entry.status !== 'up' && entry.status !== 'pending_confirmation'
-                ? `${pad(hour)}:00: no supply`
-                : `${pad(hour)}:00: no reading`
-          return (
-            <div key={hour} className="flex min-w-0 flex-col gap-0.5">
-              {showHours && (
-                <span className="text-center text-xs text-text-muted">{pad(hour)}</span>
-              )}
-              <div
-                role="img"
-                aria-label={label}
-                title={label}
-                className="flex h-9 items-center justify-center rounded bg-surface-subtle text-xs font-medium text-text-muted"
-              >
-                {volts === undefined || volts === null ? '—' : volts.toFixed(1)}
-              </div>
-            </div>
-          )
-        }
 
         let pieces = hourPieces(date, hour, segments, track, nowMs)
         if (pieces.length === 0 && track === 'status') pieces = fallbackStatusPieces(entry)

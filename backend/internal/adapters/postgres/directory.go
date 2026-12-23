@@ -51,6 +51,8 @@ var labelQueries = map[string]string{
 	"calculation_run": `SELECT id::text, CASE WHEN label <> '' THEN label ELSE kind || ' ' || period_from || ' to ' || period_to END
 		FROM calculation_runs WHERE id = ANY($1::uuid[])`,
 	"notification": `SELECT id::text, kind FROM notifications WHERE id = ANY($1::uuid[])`,
+	"registry_checkin": `SELECT c.id::text, s.name || ' · checked in to ' || to_char(c.covers_to, 'DD Mon HH24:MI')
+		FROM registry_checkins c JOIN sites s ON s.id = c.site_id WHERE c.id = ANY($1::uuid[])`,
 }
 
 // EntityLabels names records of one audit entity type. Types whose ids are

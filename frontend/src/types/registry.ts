@@ -43,11 +43,16 @@ export interface RegistryFuel {
   basis: 'estimate'
 }
 
-/** Shown to anyone who holds registry.detail. volts is null when there was no supply. */
-export interface RegistryVoltage {
-  hour?: string
-  volts: number | null
-  simulated: true
+/** The latest generated kW reading (DECISIONS 101, 102). kw and amps are null while
+    the site is down. Shown to anyone who holds registry.detail. */
+export interface RegistryPower {
+  at: string
+  /** How long the reading stands for: 15, 60 or 1440 (5 for the first ones made). */
+  intervalMinutes: number
+  period: string
+  kw: number | null
+  amps: number | null
+  source: 'generated' | 'metered'
 }
 
 export interface RegistryToday {
@@ -80,7 +85,7 @@ export interface RegistryBoardSite {
       the site is set up): what "Change power mode" offers. */
   powerSources?: PowerChoice[]
   fuel?: RegistryFuel | null
-  voltage?: RegistryVoltage | null
+  power?: RegistryPower | null
   today: RegistryToday
   live: boolean
   pendingEntries: number
@@ -133,11 +138,6 @@ export interface RegistryHour {
   hour: number
   status: 'up' | 'down' | 'mixed' | 'pending_confirmation'
   downMinutes: number
-  /** undefined when the response carries no voltage (customer view); null
-      where there is no supply, such as an hour with downtime. */
-  volts?: number | null
-  /** True for every reading: they are made up, never measured. */
-  simulated?: boolean
 }
 
 export interface RegistryTotals {
@@ -248,7 +248,7 @@ export interface RegistryOutageFilter {
 
 // GET /registry/summary: finished days across every site the person can see,
 // worked out from the registry, customer-safe (no generator, grid, fuel,
-// voltage, notes or names). A day with no closed site has availabilityPercent
+// power, notes or names). A day with no closed site has availabilityPercent
 // null: a gap, never zero.
 export interface RegistrySummaryDay {
   /** YYYY-MM-DD, Lagos. */
@@ -391,8 +391,6 @@ export interface SiteOperations {
   consumptionLph: number | null
   tankCapacityLitres: number | null
   fuelThresholdLitres: number | null
-  voltageMin: number | null
-  voltageMax: number | null
   /** YYYY-MM-DD; null means the site is not on the registry yet. */
   registryStartedOn: string | null
 }
@@ -475,4 +473,66 @@ export const ALERT_MODE_LABELS: Record<AlertRecipientMode, string> = {
   supervisors_and_reporters: 'Everyone who approves or records on the site',
   selected: 'Chosen people',
   roles: 'Everyone in the chosen roles',
+}
+
+/** One of the five fixed parts of the day, with the range the site owner set. The
+    names and hours are the system's; only the kW range is the owner's. */
+export interface PowerRange {
+  period: string
+  label: string
+  startHour: number
+  endHour: number
+  hours: number
+  minKw: number | null
+  maxKw: number | null
+  /** Worked out by the server from the kW range; never typed in. */
+  minAmps: number | null
+  maxAmps: number | null
+}
+
+export interface PowerRanges {
+  timezone: string
+  /** True when all five ranges are set, which a site needs before it can go live. */
+  complete: boolean
+  /** How often a reading is made, for the whole system: 15, 60 or 1440. */
+  readingIntervalMinutes: number
+  readingIntervalOptions: number[]
+  periods: PowerRange[]
+}
+
+export interface PowerRangeInput {
+  period: string
+  minKw: number
+  maxKw: number
+}
+
+export interface PowerReading {
+  at: string
+  intervalMinutes: number
+  /** The part of the interval the site was up; its energy is kw x upMinutes / 60. */
+  upMinutes: number
+  /** One of the five periods, or "day" for a once-a-day reading. */
+  period: string
+  /** The period's name from the server ("Peak", "Whole day"). */
+  periodLabel: string
+  kw: number
+  amps: number
+  kwh: number
+  source: 'generated' | 'metered'
+}
+
+export interface PowerDaySummary {
+  intervalMinutes: number
+  readings: number
+  expectedReadings: number
+  totalKwh: number
+  maxAmps: number
+  /** False for a day still in progress or with readings missing: not a finished day. */
+  complete: boolean
+}
+
+export interface PowerDay {
+  date: string
+  summary: PowerDaySummary
+  readings: PowerReading[]
 }

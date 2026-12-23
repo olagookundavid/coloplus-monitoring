@@ -128,8 +128,6 @@ type SiteOperations struct {
 	// registry. Before it, report periods are typed by hand.
 	RegistryStartedOn   *time.Time
 	FuelThresholdLitres *float64
-	VoltageMin          *float64
-	VoltageMax          *float64
 }
 
 type AlertKind string
@@ -182,6 +180,9 @@ type RegistryRules struct {
 	// BackdateWindow is how far back a person may set the time something
 	// happened. An older entry waits for a supervisor.
 	BackdateWindow time.Duration
+	// CheckinGap is the longest acceptable time between updates of a site; reporting
+	// compliance is counted in slots of this length (DECISIONS 106). Zero means the default.
+	CheckinGap time.Duration
 }
 
 // IsLate reports whether an entry is older than the backdating window.
@@ -570,16 +571,6 @@ func pendingConflict(events []RegistryEvent, before TrackState, value string, oc
 		}
 	}
 	return ""
-}
-
-// VoltageReading is one simulated hourly reading, never a measurement. The range
-// it was drawn from is kept with it.
-type VoltageReading struct {
-	SiteID    string
-	HourStart time.Time
-	Volts     float64
-	RangeMin  float64
-	RangeMax  float64
 }
 
 // ReportSpan is a stretch of an approved report's day.

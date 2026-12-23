@@ -36,6 +36,20 @@ type PeriodSpec struct {
 	EndHour   int
 }
 
+// PeriodLabel is the name a reading's period is shown under: one of the five, or
+// "Whole day" for a once-a-day reading.
+func PeriodLabel(p OperatingPeriod) string {
+	if p == PeriodDay {
+		return "Whole day"
+	}
+	for _, spec := range OperatingPeriods {
+		if spec.Period == p {
+			return spec.Label
+		}
+	}
+	return string(p)
+}
+
 // Hours is how long the period lasts.
 func (p PeriodSpec) Hours() int { return p.EndHour - p.StartHour }
 

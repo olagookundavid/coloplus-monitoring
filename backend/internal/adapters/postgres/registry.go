@@ -231,7 +231,7 @@ func (r *RegistryRepository) Operations(ctx context.Context, siteIDs []string) (
 		return out, nil
 	}
 	rows, err := r.db.q(ctx).Query(ctx,
-		`SELECT site_id::text, registry_started_on, fuel_threshold_litres::float8, voltage_min::float8, voltage_max::float8
+		`SELECT site_id::text, registry_started_on, fuel_threshold_litres::float8
 		   FROM site_operations WHERE site_id = ANY($1::uuid[])`, siteIDs)
 	if err != nil {
 		return nil, mapErr(err, "")
@@ -239,7 +239,7 @@ func (r *RegistryRepository) Operations(ctx context.Context, siteIDs []string) (
 	defer rows.Close()
 	for rows.Next() {
 		var o domain.SiteOperations
-		if err := rows.Scan(&o.SiteID, &o.RegistryStartedOn, &o.FuelThresholdLitres, &o.VoltageMin, &o.VoltageMax); err != nil {
+		if err := rows.Scan(&o.SiteID, &o.RegistryStartedOn, &o.FuelThresholdLitres); err != nil {
 			return nil, err
 		}
 		out[o.SiteID] = o
@@ -249,12 +249,11 @@ func (r *RegistryRepository) Operations(ctx context.Context, siteIDs []string) (
 
 func (r *RegistryRepository) SaveOperations(ctx context.Context, ops domain.SiteOperations, by string, at time.Time) error {
 	_, err := r.db.q(ctx).Exec(ctx,
-		`INSERT INTO site_operations (site_id, registry_started_on, fuel_threshold_litres, voltage_min, voltage_max, updated_by, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		`INSERT INTO site_operations (site_id, registry_started_on, fuel_threshold_litres, updated_by, updated_at)
+		 VALUES ($1, $2, $3, $4, $5)
 		 ON CONFLICT (site_id) DO UPDATE SET registry_started_on = EXCLUDED.registry_started_on,
-		   fuel_threshold_litres = EXCLUDED.fuel_threshold_litres, voltage_min = EXCLUDED.voltage_min,
-		   voltage_max = EXCLUDED.voltage_max, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
-		ops.SiteID, ops.RegistryStartedOn, ops.FuelThresholdLitres, ops.VoltageMin, ops.VoltageMax, by, at.UTC())
+		   fuel_threshold_litres = EXCLUDED.fuel_threshold_litres, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
+		ops.SiteID, ops.RegistryStartedOn, ops.FuelThresholdLitres, by, at.UTC())
 	return mapErr(err, "")
 }
 
@@ -450,68 +449,6 @@ func (r *RegistryRepository) OpenIncidentFor(ctx context.Context, siteID string)
 		return "", nil
 	}
 	return id, mapErr(err, "")
-}
-
-func (r *RegistryRepository) SaveVoltage(ctx context.Context, readings []domain.VoltageReading) (int, error) {
-	saved := 0
-	for _, v := range readings {
-		tag, err := r.db.q(ctx).Exec(ctx,
-			`INSERT INTO registry_voltage (site_id, hour_start, volts, range_min, range_max) VALUES ($1, $2, $3, $4, $5)
-			 ON CONFLICT (site_id, hour_start) DO NOTHING`,
-			v.SiteID, v.HourStart.UTC(), v.Volts, v.RangeMin, v.RangeMax)
-		if err != nil {
-			return saved, mapErr(err, "")
-		}
-		saved += int(tag.RowsAffected())
-	}
-	return saved, nil
-}
-
-func (r *RegistryRepository) Voltage(ctx context.Context, siteIDs []string, from, to time.Time) ([]domain.VoltageReading, error) {
-	siteIDs = uuidsOnly(siteIDs)
-	if len(siteIDs) == 0 {
-		return nil, nil
-	}
-	rows, err := r.db.q(ctx).Query(ctx,
-		`SELECT site_id::text, hour_start, volts::float8, range_min::float8, range_max::float8 FROM registry_voltage
-		  WHERE site_id = ANY($1::uuid[]) AND hour_start >= $2 AND hour_start < $3 ORDER BY site_id, hour_start`,
-		siteIDs, from.UTC(), to.UTC())
-	if err != nil {
-		return nil, mapErr(err, "")
-	}
-	defer rows.Close()
-	var out []domain.VoltageReading
-	for rows.Next() {
-		var v domain.VoltageReading
-		if err := rows.Scan(&v.SiteID, &v.HourStart, &v.Volts, &v.RangeMin, &v.RangeMax); err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, rows.Err()
-}
-
-func (r *RegistryRepository) LatestVoltage(ctx context.Context, siteIDs []string) (map[string]domain.VoltageReading, error) {
-	out := map[string]domain.VoltageReading{}
-	siteIDs = uuidsOnly(siteIDs)
-	if len(siteIDs) == 0 {
-		return out, nil
-	}
-	rows, err := r.db.q(ctx).Query(ctx,
-		`SELECT DISTINCT ON (site_id) site_id::text, hour_start, volts::float8, range_min::float8, range_max::float8
-		   FROM registry_voltage WHERE site_id = ANY($1::uuid[]) ORDER BY site_id, hour_start DESC`, siteIDs)
-	if err != nil {
-		return nil, mapErr(err, "")
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var v domain.VoltageReading
-		if err := rows.Scan(&v.SiteID, &v.HourStart, &v.Volts, &v.RangeMin, &v.RangeMax); err != nil {
-			return nil, err
-		}
-		out[v.SiteID] = v
-	}
-	return out, rows.Err()
 }
 
 func (r *RegistryRepository) PendingEvents(ctx context.Context, allSites bool, siteIDs []string, limit int) ([]domain.RegistryEvent, error) {

@@ -34,6 +34,8 @@ import { RegistryDayBadges } from './RegistryDayBadges'
 import { RegistryHourStrip } from './RegistryHourStrip'
 import { RegistryStatusBadge } from './RegistryStatusBadge'
 import { SiteOperationsForm } from './SiteOperationsForm'
+import { SitePowerDay } from './SitePowerDay'
+import { SitePowerRangesForm } from './SitePowerRangesForm'
 import { SiteOutageCard } from './SiteOutageCard'
 import { ALERT_KINDS } from '../../types'
 
@@ -53,7 +55,7 @@ export interface SiteRegistryPanelProps {
   onRequest?: RequestHandler
 }
 
-type PanelTab = 'days' | 'past' | 'changes' | 'outage' | 'fuel' | 'emails' | 'settings'
+type PanelTab = 'days' | 'past' | 'changes' | 'outage' | 'power' | 'fuel' | 'emails' | 'settings'
 
 const DAYS_PER_PAGE = 7
 // The registry answers for at most 92 days at a time.
@@ -62,7 +64,7 @@ const MAX_DAYS = 92
 interface DayCardProps {
   day: RegistryDay
   customerView: boolean
-  /** Whether the person holds registry.detail: the generator, grid and voltage rows. */
+  /** Whether the person holds registry.detail: the generator and grid rows. */
   canSeeDetail: boolean
   nowMs: number
   /** A customer's dispute and question controls for this day. */
@@ -84,8 +86,6 @@ function DayCard({
   }, [highlight, day.date])
   const hasGenerator = canSeeDetail && day.segments.some((segment) => segment.track === 'generator')
   const hasGrid = canSeeDetail && day.segments.some((segment) => segment.track === 'grid')
-  // A voltage row opens when the response carries a reading slot for the hours.
-  const hasVoltage = canSeeDetail && day.hours.some((hour) => hour.volts !== undefined)
   const totals = day.totals
 
   return (
@@ -169,23 +169,6 @@ function DayCard({
                 />
               </div>
             )}
-            {hasVoltage && (
-              <div>
-                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">
-                  Volts
-                </p>
-                <RegistryHourStrip
-                  date={day.date}
-                  track="voltage"
-                  segments={day.segments}
-                  hours={day.hours}
-                  nowMs={nowMs}
-                />
-                <p className="mt-1 text-xs text-text-muted">
-                  — means no supply that hour, or no reading yet.
-                </p>
-              </div>
-            )}
           </div>
         </>
       )}
@@ -226,7 +209,11 @@ export function SiteRegistryPanel({
     : null
   const [tab, setTab] = useState<PanelTab>(() => {
     const wanted = searchParams.get('tab')
-    return wanted === 'outage' || wanted === 'past' || wanted === 'settings' || wanted === 'emails'
+    return wanted === 'outage' ||
+      wanted === 'past' ||
+      wanted === 'power' ||
+      wanted === 'settings' ||
+      wanted === 'emails'
       ? wanted
       : 'days'
   })
@@ -296,6 +283,7 @@ export function SiteRegistryPanel({
     { value: 'past', label: 'Past reports' },
     { value: 'changes', label: waiting > 0 ? `Changes (${waiting} waiting)` : 'Changes' },
     ...(canSeeOutage ? [{ value: 'outage' as const, label: 'Outage' }] : []),
+    ...(canSeeDetail ? [{ value: 'power' as const, label: 'Power' }] : []),
     ...(canSeeFuel ? [{ value: 'fuel' as const, label: 'Fuel' }] : []),
     ...(canConfigureEmails ? [{ value: 'emails' as const, label: 'Who is emailed' }] : []),
     ...(canConfigure ? [{ value: 'settings' as const, label: 'Settings' }] : []),
@@ -505,6 +493,13 @@ export function SiteRegistryPanel({
             />
           )}
 
+          {activeTab === 'power' && canSeeDetail && (
+            <SitePowerDay
+              siteId={site.siteId}
+              onSetRanges={canConfigure ? () => setTab('settings') : undefined}
+            />
+          )}
+
           {activeTab === 'fuel' && (
             <div className="flex flex-col gap-3">
               {site.fuel ? (
@@ -558,6 +553,9 @@ export function SiteRegistryPanel({
                 siteId={site.siteId}
                 canEditStartDate={permissions.can('sites.configure')}
               />
+              <div className="mt-4 border-t border-border pt-4">
+                <SitePowerRangesForm siteId={site.siteId} />
+              </div>
             </div>
           )}
         </div>

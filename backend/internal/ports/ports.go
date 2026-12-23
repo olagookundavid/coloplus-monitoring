@@ -169,6 +169,25 @@ type RecoveryCodeRepository interface {
 	DeleteAll(ctx context.Context, userID string) error
 }
 
+// TrustedDeviceRepository keeps the browsers a person asked to remember, by the
+// hash of their secret.
+type TrustedDeviceRepository interface {
+	// Create stores the device and retires the person's oldest ones beyond
+	// domain.MaxTrustedDevices. Call it inside a transaction: it locks the
+	// person's row so two at once cannot both pass the cap.
+	Create(ctx context.Context, d domain.TrustedDevice, hash string) (domain.TrustedDevice, error)
+	// GetByHash finds one person's device by its secret's hash; a hash that
+	// belongs to someone else is not found.
+	GetByHash(ctx context.Context, userID, hash string) (domain.TrustedDevice, error)
+	Touch(ctx context.Context, id string, at time.Time) error
+	// ListUsable returns the person's devices that are neither expired nor
+	// revoked, newest first, each with its secret's hash so the caller can mark
+	// the one in use.
+	ListUsable(ctx context.Context, userID string, now time.Time) ([]domain.TrustedDevice, []string, error)
+	// Revoke forgets one of the person's devices. ErrNotFound when it is not theirs.
+	Revoke(ctx context.Context, userID, id string, at time.Time) error
+}
+
 // SiteFilter narrows a site listing. SiteIDs applies only when AllSites is
 // false, so a person never sees a site outside their assignment.
 type SiteFilter struct {
@@ -810,12 +829,6 @@ type RegistryRepository interface {
 	// reports false when the incident is not one, or when the DOWN entry that
 	// opened it has been voided.
 	OutageByIncident(ctx context.Context, incidentID string) (OutageRow, bool, error)
-	// SaveVoltage stores simulated readings; an hour that already has one keeps it.
-	SaveVoltage(ctx context.Context, readings []domain.VoltageReading) (int, error)
-	// Voltage returns readings whose hour starts in [from, to), for the sites.
-	Voltage(ctx context.Context, siteIDs []string, from, to time.Time) ([]domain.VoltageReading, error)
-	// LatestVoltage returns each site's most recent reading.
-	LatestVoltage(ctx context.Context, siteIDs []string) (map[string]domain.VoltageReading, error)
 	// PowerRanges returns each site's kW range for every period it has set.
 	PowerRanges(ctx context.Context, siteIDs []string) (map[string][]domain.PowerBand, error)
 	// SavePowerRanges replaces a site's kW ranges (all five periods).
@@ -830,4 +843,23 @@ type RegistryRepository interface {
 	// OpenIncidentFor returns the incident the site's current DOWN entry opened,
 	// when there is one that has not been restored.
 	OpenIncidentFor(ctx context.Context, siteID string) (string, error)
+}
+
+// CheckinRepository stores check-ins (DECISIONS 106): a person's attestation that a
+// site was up across a span. Every write happens with the site row locked, by the
+// registry service, so the spans of one site never overlap.
+type CheckinRepository interface {
+	Insert(ctx context.Context, c domain.Checkin) (domain.Checkin, error)
+	// FindByClientKey returns the check-in a retried request already made.
+	FindByClientKey(ctx context.Context, userID, key string) (domain.Checkin, bool, error)
+	Get(ctx context.Context, id string, forUpdate bool) (domain.Checkin, error)
+	// LastEnds returns, for each site, where its last active check-in ended.
+	LastEnds(ctx context.Context, siteIDs []string) (map[string]time.Time, error)
+	// Active returns the check-ins that count for the sites and reach into [from, to].
+	Active(ctx context.Context, siteIDs []string, from, to time.Time) ([]domain.Checkin, error)
+	// List returns a site's check-ins in any state whose span reaches into
+	// [from, to], newest first.
+	List(ctx context.Context, siteID string, from, to time.Time) ([]domain.Checkin, error)
+	// Void marks an active check-in voided. It reports false when it no longer counts.
+	Void(ctx context.Context, id, by, reason string, at time.Time) (bool, error)
 }

@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { ClipboardDocumentCheckIcon, MapPinIcon } from '@heroicons/react/24/outline'
 
 import { DashboardPageHeader, FuelPanel } from '../../components/dashboard'
+import { registrySitePath } from '../../constants'
 import { SkeletonListItems } from '../../components/skeletons'
 import {
+  AlertBanner,
   Button,
   ConfirmDialog,
   ConfirmSummary,
@@ -17,6 +19,7 @@ import {
 import {
   useAdminSites,
   usePermissions,
+  usePowerRanges,
   useRequestAcceptanceMutation,
   useSiteAcceptance,
   useSiteOverview,
@@ -86,6 +89,18 @@ function SiteDetailBody({ site, onFuel }: { site: AdminSite; onFuel?: () => void
     acceptanceQuery.isError &&
     acceptanceQuery.error instanceof AuthApiError &&
     acceptanceQuery.error.status === 404
+
+  // A site cannot be handed over for inspection without its five kW ranges
+  // (DECISIONS 101): say so before offering the button, not after it fails. The
+  // ranges are read with sites.configure or registry.record and set with
+  // sites.configure only; without either, the server's own refusal is shown.
+  const canReadRanges = can('sites.configure') || can('registry.record')
+  const canSetRanges = can('sites.configure')
+  const powerRangesQuery = usePowerRanges(
+    site.id,
+    canManageAcceptance && canReadRanges && acceptance?.stage === 'built'
+  )
+  const rangesMissing = powerRangesQuery.data ? !powerRangesQuery.data.complete : false
 
   const requestAcceptanceMutation = useRequestAcceptanceMutation()
   const transitionAcceptanceMutation = useTransitionAcceptanceMutation()
@@ -255,8 +270,27 @@ function SiteDetailBody({ site, onFuel }: { site: AdminSite; onFuel?: () => void
                   placeholder="Dossier: what's built and tested, and where the evidence is (required)"
                   aria-label="Dossier"
                 />
+                {rangesMissing && (
+                  <AlertBanner
+                    tone="warning"
+                    title="Set the five kW ranges first"
+                    description={
+                      canSetRanges
+                        ? 'A site cannot be handed over for inspection until its lowest and highest kW are set for all five parts of the day.'
+                        : 'A site cannot be handed over for inspection until its lowest and highest kW are set for all five parts of the day. Ask someone who sets site operating values to add them.'
+                    }
+                    action={
+                      canSetRanges
+                        ? {
+                            label: 'Set the kW ranges',
+                            to: `${registrySitePath(site.id)}?tab=settings`,
+                          }
+                        : undefined
+                    }
+                  />
+                )}
                 <Button
-                  disabled={!dossierNote.trim()}
+                  disabled={!dossierNote.trim() || rangesMissing}
                   onClick={() =>
                     setPendingAcceptanceAction({
                       kind: 'submitForInspection',
@@ -356,7 +390,9 @@ function SiteDetailBody({ site, onFuel }: { site: AdminSite; onFuel?: () => void
           <div className="flex items-center justify-between rounded-lg border border-border bg-surface p-4">
             <StatusBadge label={condition.label} tone={condition.tone} />
             {overview?.asOf && (
-              <span className="text-xs text-text-muted">as of {formatDateTimeWAT(overview.asOf)}</span>
+              <span className="text-xs text-text-muted">
+                as of {formatDateTimeWAT(overview.asOf)}
+              </span>
             )}
           </div>
         ) : (
@@ -395,7 +431,9 @@ function SiteDetailBody({ site, onFuel }: { site: AdminSite; onFuel?: () => void
 
       <ConfirmDialog
         open={Boolean(pendingAcceptanceAction)}
-        title={pendingAcceptanceAction ? ACCEPTANCE_CONFIRM_COPY[pendingAcceptanceAction.kind].title : ''}
+        title={
+          pendingAcceptanceAction ? ACCEPTANCE_CONFIRM_COPY[pendingAcceptanceAction.kind].title : ''
+        }
         description={
           pendingAcceptanceAction
             ? ACCEPTANCE_CONFIRM_COPY[pendingAcceptanceAction.kind].description

@@ -414,6 +414,55 @@
                 }
             }
         },
+        "/api/v1/auth/devices": {
+            "get": {
+                "description": "The signed-in person's remembered browsers that have not expired or been forgotten, newest first. current marks the browser asking. Remembering happens at sign-in (remember_device).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Browsers remembered for this account",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.TrustedDevicesResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/devices/{id}": {
+            "delete": {
+                "description": "That browser is asked for an authenticator code again at its next sign-in. Only the signed-in person's own devices can be forgotten. Recorded in the audit log.",
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Forget a remembered browser",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Device id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/auth/forgot-password": {
             "post": {
                 "description": "Always answers the same way, whether or not the address has an account, so it cannot be used to find out who does. The link works once and expires in an hour.",
@@ -450,7 +499,7 @@
         },
         "/api/v1/auth/login": {
             "post": {
-                "description": "Checks the password and, when two-step verification is on, the authenticator code. On success the access token is set as an HttpOnly cookie and also returned. When a code is needed the response status is \"mfa_required\" and no token is issued: send the request again with totp_code.",
+                "description": "Checks the password and, when two-step verification is on, the authenticator code. On success the access token is set as an HttpOnly cookie and also returned. When a code is needed the response status is \"mfa_required\" and no token is issued: send the request again with totp_code. Send remember_device with a correct code to remember this browser: it then skips the code, not the password, until device_expires_at (a second HttpOnly cookie, kept to /api/v1/auth). A password change or reset, or a two-step reset, ends every remembered browser.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3249,7 +3298,7 @@
         },
         "/api/v1/registry/board": {
             "get": {
-                "description": "Every site the person can see: up or down now, since when and why (the fault named, never Coloplus's own note), the incident, today's figures so far, with the sites that are down first. Generator and grid, fuel and the last voltage reading come to whoever holds registry.detail (every role by default, the customer's too; fuel also needs fuel.read). Staff also get status_basis and pending entries. Today is live. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).",
+                "description": "Every site the person can see: up or down now, since when and why (the fault named, never Coloplus's own note), the incident, today's figures so far, with the sites that are down first. Generator and grid, fuel and the last kW reading come to whoever holds registry.detail (every role by default, the customer's too; fuel also needs fuel.read). Staff also get status_basis, pending entries, and tracked_until and checkin_due_at (where the site was last checked in to and when the next update is due; DECISIONS 106). Today is live. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).",
                 "produces": [
                     "application/json"
                 ],
@@ -3275,6 +3324,53 @@
                 }
             }
         },
+        "/api/v1/registry/check-ins/{id}/void": {
+            "post": {
+                "description": "Withdraws a mistaken check-in, with a reason; nothing is deleted or edited. The time it covered goes back to unverified. The downtime entered with it is voided separately, as any entry is. The person who made it may void it; a supervisor may void any. Coloplus staff only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Void a check-in",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Check-in id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Why",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistryDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.CheckinDTO"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/registry/close-days": {
             "post": {
                 "description": "Runs the nightly close at once: every active site on the registry gets a final report for each finished day (the last seven) that has none, and any leftover registry draft is finished. Safe to repeat; a day that already has a report is left alone. For administrators, for example after a site's registry start date is moved earlier.",
@@ -3293,6 +3389,58 @@
                             "additionalProperties": {
                                 "type": "integer"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/registry/compliance": {
+            "get": {
+                "description": "Per site and for the portfolio, from each site's registry start day: verified minutes (covered by a check-in or a reported outage) against eligible minutes, and the expected updates, counted in slots of the longest acceptable gap (`gap_minutes`) from midnight, split into actual (updated during the slot, as it happened), late (reported after the fact the same day) and missed (a later day, or never); a slot the site was down for throughout is not expected and is counted in `down_slots` instead. `compliance_percent` is actual over expected. Figures are summed from minutes and counts, never averaged from percentages. Days are listed for a range of up to 31 days. Default is the last 7 days; at most 92. Needs registry.compliance; Coloplus staff only, a customer is answered 403 (DECISIONS 106).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "How well the sites are tracked (reporting compliance)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "First day, 2026-12-16",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last day, 2026-12-22",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "One region",
+                        "name": "region",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "One site",
+                        "name": "site_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ComplianceResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
                         }
                     }
                 }
@@ -4531,7 +4679,7 @@
                 }
             },
             "put": {
-                "description": "Replaces the litres per running hour, the tank size and the low-diesel threshold together (null clears one) and touches none of the site's other operating values (voltage range, registry start date). For the Diesel Manager (fuel.configure) and for anyone who may configure sites. The threshold cannot be more than the tank. Recorded in the audit log. The tank's current level is not a setting: record a tank reading with POST /sites/{id}/fuel.",
+                "description": "Replaces the litres per running hour, the tank size and the low-diesel threshold together (null clears one) and touches none of the site's other operating values (registry start date). For the Diesel Manager (fuel.configure) and for anyone who may configure sites. The threshold cannot be more than the tank. Recorded in the audit log. The tank's current level is not a setting: record a tank reading with POST /sites/{id}/fuel.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4672,7 +4820,7 @@
         },
         "/api/v1/sites/{id}/operations": {
             "get": {
-                "description": "Fuel use in litres per hour and tank size (from the site), the low-fuel threshold, the simulated voltage range, and the first day the site's reports come from the registry. For Coloplus staff.",
+                "description": "Fuel use in litres per hour and tank size (from the site), the low-fuel threshold, and the first day the site's reports come from the registry. For Coloplus staff.",
                 "produces": [
                     "application/json"
                 ],
@@ -4699,7 +4847,7 @@
                 }
             },
             "put": {
-                "description": "Replaces all six values; a null clears one. For supervisors on their own sites and administrators. The voltage range is both or neither, and the threshold cannot exceed the tank. The voltage range is the old input and no longer needed to go live; the kW ranges (`/power-ranges`) are (DECISIONS 101). Recorded in the audit log.",
+                "description": "Replaces all four values; a null clears one. For supervisors on their own sites and administrators. The threshold cannot exceed the tank. The kW ranges (`/power-ranges`) are set separately and are what a site needs to go live (DECISIONS 101). Recorded in the audit log.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4891,7 +5039,7 @@
         },
         "/api/v1/sites/{id}/registry": {
             "get": {
-                "description": "Each local day, newest first: the status as stretches (generator and grid too, for whoever holds registry.detail), the 24 hourly cells (with volts for registry.detail), the totals (downtime minutes, outages, restored_outages, open_outages, MTTR, availability) and the day's report. Every role reads the same figures, drawn from the registry's entries, today included and live (live and partial true). A day before the site joined the registry has no entries: it is what its approved report says, or awaiting_approval with no figures. Staff also get the list of changes with who made each, when it happened and when it was entered. Default is the last 7 days; at most 92. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).",
+                "description": "Each local day, newest first: the status as stretches (generator and grid too, for whoever holds registry.detail), the 24 hourly cells, the totals (downtime minutes, outages, restored_outages, open_outages, MTTR, availability) and the day's report. Every role reads the same figures, drawn from the registry's entries, today included and live (live and partial true). A day before the site joined the registry has no entries: it is what its approved report says, or awaiting_approval with no figures. Staff also get the list of changes with who made each, when it happened and when it was entered. Default is the last 7 days; at most 92. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).",
                 "produces": [
                     "application/json"
                 ],
@@ -4929,6 +5077,112 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/sites/{id}/registry/check-in": {
+            "post": {
+                "description": "Attests that the site was up from where it was last tracked until `to` (now when left out), however long that is: there is no fixed interval. That time becomes verified; time nobody attested still reads UP but is unverified. Downtime inside the span goes in `outages` (each with its cause, each inside the span) and is recorded as an ordinary past outage in the same transaction, with every rule of one (the backdating window, closed months, no overlap): nothing is half recorded. The site has to be UP at `to`, `to` cannot be earlier than where the last check-in ended (409) nor in the future, and one check-in attests at most 48 hours (`clamped` says the start was cut). The first check-in of a site starts at the beginning of that local day. Coloplus staff only: a customer is answered 403 (DECISIONS 106). Send a client_key so a retry returns the same check-in (200 instead of 201).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "Say a site was up until now (a check-in)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The check-in",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CheckinRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.CheckinResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/sites/{id}/registry/check-ins": {
+            "get": {
+                "description": "The check-ins whose span reaches into the days asked for (default the last 7, at most 92), newest first, voided ones included. `tracked_until` is where the last check-in ended and `due_at` when the next update is due under the longest acceptable gap (`gap_minutes`, a setting of the system). Coloplus staff only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "A site's check-ins and where it is tracked to",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "First day, 2026-12-16",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last day, 2026-12-22",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.SiteCheckinsResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -6270,6 +6524,198 @@
                 }
             }
         },
+        "dto.CheckinDTO": {
+            "type": "object",
+            "properties": {
+                "clamped": {
+                    "description": "Clamped is true when the span was cut to the longest one a check-in may attest\n(48 hours): the earlier time stays unverified.",
+                    "type": "boolean"
+                },
+                "covers_from": {
+                    "type": "string"
+                },
+                "covers_to": {
+                    "type": "string"
+                },
+                "entered_at": {
+                    "type": "string"
+                },
+                "entered_by": {
+                    "type": "string"
+                },
+                "entered_by_name": {
+                    "description": "EnteredByName is filled in by the server.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "live": {
+                    "description": "Live is true when it was entered when it says (within 15 minutes of its end),\nfalse when it was entered after the fact.",
+                    "type": "boolean"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is active or voided.",
+                    "type": "string",
+                    "example": "active"
+                },
+                "void_reason": {
+                    "type": "string"
+                },
+                "voided_at": {
+                    "type": "string"
+                },
+                "voided_by": {
+                    "type": "string"
+                },
+                "voided_by_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.CheckinOutageRequest": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "reason_code": {
+                    "type": "string",
+                    "example": "grid_outage"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.CheckinRequest": {
+            "type": "object",
+            "properties": {
+                "client_key": {
+                    "description": "ClientKey makes a retry safe: the same key returns the same check-in.",
+                    "type": "string"
+                },
+                "note": {
+                    "description": "Note is Coloplus's own and is never shown to a customer.",
+                    "type": "string"
+                },
+                "outages": {
+                    "description": "Outages are the downtime inside the span: each has to fall inside it.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.CheckinOutageRequest"
+                    }
+                },
+                "to": {
+                    "description": "To is the time the site was last seen up (RFC 3339); now when left out. It\ncannot be in the future nor earlier than where the site was last tracked to.",
+                    "type": "string"
+                }
+            }
+        },
+        "dto.CheckinResponse": {
+            "type": "object",
+            "properties": {
+                "checkin": {
+                    "$ref": "#/definitions/dto.CheckinDTO"
+                },
+                "outages": {
+                    "description": "Outages are the past outages entered with it, in the order sent.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PastOutageResponse"
+                    }
+                },
+                "repeated": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "dto.ComplianceDayDTO": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string",
+                    "example": "2026-12-22"
+                },
+                "figures": {
+                    "$ref": "#/definitions/dto.ComplianceFiguresDTO"
+                }
+            }
+        },
+        "dto.ComplianceFiguresDTO": {
+            "type": "object",
+            "properties": {
+                "actual_updates": {
+                    "type": "integer"
+                },
+                "compliance_percent": {
+                    "type": "number"
+                },
+                "down_slots": {
+                    "type": "integer"
+                },
+                "eligible_minutes": {
+                    "type": "integer"
+                },
+                "expected_updates": {
+                    "description": "ExpectedUpdates counts the finished slots of the longest acceptable gap;\nActual were updated as they happened, Late the same day after the fact,\nMissed on a later day or never. Missing is Late plus Missed. DownSlots\ncounts the finished slots the site was down for throughout: they are not\nexpected, since a down site cannot be checked in.",
+                    "type": "integer"
+                },
+                "late_updates": {
+                    "type": "integer"
+                },
+                "missed_updates": {
+                    "type": "integer"
+                },
+                "missing_updates": {
+                    "type": "integer"
+                },
+                "unverified_minutes": {
+                    "type": "integer"
+                },
+                "verified_minutes": {
+                    "type": "integer"
+                },
+                "verified_percent": {
+                    "type": "number"
+                }
+            }
+        },
+        "dto.ComplianceResponse": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string",
+                    "example": "2026-12-16"
+                },
+                "gap_minutes": {
+                    "type": "integer",
+                    "example": 240
+                },
+                "sites": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.SiteComplianceDTO"
+                    }
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2026-12-22"
+                },
+                "totals": {
+                    "$ref": "#/definitions/dto.ComplianceFiguresDTO"
+                }
+            }
+        },
         "dto.CorrectionRequest": {
             "type": "object",
             "properties": {
@@ -7507,6 +7953,10 @@
                     "type": "string",
                     "example": "correct-horse-battery-9"
                 },
+                "remember_device": {
+                    "description": "RememberDevice asks to remember this browser for a while after a correct\ncode, so the code is not asked here again until then. The password still is.",
+                    "type": "boolean"
+                },
                 "totp_code": {
                     "description": "TOTPCode is the six-digit authenticator code, or a recovery code, needed\nwhen two-step verification is on.",
                     "type": "string",
@@ -7519,6 +7969,13 @@
             "properties": {
                 "access_token": {
                     "type": "string"
+                },
+                "device_expires_at": {
+                    "type": "string"
+                },
+                "device_remembered": {
+                    "description": "DeviceRemembered is true when this sign-in remembered the browser, and\nDeviceExpiresAt is when it will ask for a code again.",
+                    "type": "boolean"
                 },
                 "expires_at": {
                     "type": "string"
@@ -8578,6 +9035,11 @@
                     "type": "string",
                     "example": "peak"
                 },
+                "period_label": {
+                    "description": "PeriodLabel is the period's name to show (\"Peak\", or \"Whole day\" for a\nonce-a-day reading), so the app never keeps its own list.",
+                    "type": "string",
+                    "example": "Peak"
+                },
                 "source": {
                     "type": "string",
                     "example": "generated"
@@ -8835,6 +9297,10 @@
                 "can_change": {
                     "type": "boolean"
                 },
+                "checkin_due_at": {
+                    "description": "CheckinDueAt is when the next update is due: tracked_until plus the\nlongest acceptable gap. Past it, the site is overdue for a check-in.\nColoplus staff only.",
+                    "type": "string"
+                },
                 "confirm_entry_id": {
                     "description": "ConfirmEntryID is the pending entry to confirm while the status is\npending_confirmation (POST /registry/events/{id}/confirm).",
                     "type": "string"
@@ -8927,8 +9393,9 @@
                 "today": {
                     "$ref": "#/definitions/dto.RegistryFiguresDTO"
                 },
-                "voltage": {
-                    "$ref": "#/definitions/dto.RegistryVoltageDTO"
+                "tracked_until": {
+                    "description": "TrackedUntil is where the site was last checked in to (DECISIONS 106): when\nsomeone last vouched for it being up. Coloplus staff only.",
+                    "type": "string"
                 }
             }
         },
@@ -9009,6 +9476,13 @@
                 },
                 "totals": {
                     "$ref": "#/definitions/dto.RegistryFiguresDTO"
+                },
+                "unverified_minutes": {
+                    "type": "integer"
+                },
+                "verified_minutes": {
+                    "description": "VerifiedMinutes is the time of the day someone vouched for (a check-in, or a\nreported outage); UnverifiedMinutes the rest, which still reads UP\n(DECISIONS 106). Coloplus staff only, for days on the registry.",
+                    "type": "integer"
                 }
             }
         },
@@ -9181,15 +9655,9 @@
                 "hour": {
                     "type": "integer"
                 },
-                "simulated": {
-                    "type": "boolean"
-                },
                 "status": {
                     "type": "string",
                     "example": "up"
-                },
-                "volts": {
-                    "type": "number"
                 }
             }
         },
@@ -9596,20 +10064,6 @@
                 },
                 "up": {
                     "type": "integer"
-                }
-            }
-        },
-        "dto.RegistryVoltageDTO": {
-            "type": "object",
-            "properties": {
-                "hour": {
-                    "type": "string"
-                },
-                "simulated": {
-                    "type": "boolean"
-                },
-                "volts": {
-                    "type": "number"
                 }
             }
         },
@@ -10155,6 +10609,58 @@
                 }
             }
         },
+        "dto.SiteCheckinsResponse": {
+            "type": "object",
+            "properties": {
+                "checkins": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.CheckinDTO"
+                    }
+                },
+                "due_at": {
+                    "type": "string"
+                },
+                "gap_minutes": {
+                    "type": "integer",
+                    "example": 240
+                },
+                "tracked_until": {
+                    "description": "TrackedUntil is where the last check-in ended, null when there is none; DueAt\nis when the next update is due under the longest acceptable gap.",
+                    "type": "string"
+                }
+            }
+        },
+        "dto.SiteComplianceDTO": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "description": "Days is filled for a range of up to 31 days.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.ComplianceDayDTO"
+                    }
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "site_name": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "totals": {
+                    "$ref": "#/definitions/dto.ComplianceFiguresDTO"
+                },
+                "tracked_until": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.SiteDTO": {
             "type": "object",
             "properties": {
@@ -10373,12 +10879,6 @@
                     "type": "string"
                 },
                 "tank_capacity_litres": {
-                    "type": "number"
-                },
-                "voltage_max": {
-                    "type": "number"
-                },
-                "voltage_min": {
                     "type": "number"
                 }
             }
@@ -11039,6 +11539,42 @@
                 "version": {
                     "type": "string",
                     "example": "1"
+                }
+            }
+        },
+        "dto.TrustedDeviceDTO": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "current": {
+                    "description": "Current marks the browser that is asking.",
+                    "type": "boolean"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "label": {
+                    "description": "Label is what the browser called itself (its User-Agent), for the person\nto recognise it by.",
+                    "type": "string"
+                },
+                "last_used_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.TrustedDevicesResponse": {
+            "type": "object",
+            "properties": {
+                "devices": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.TrustedDeviceDTO"
+                    }
                 }
             }
         },

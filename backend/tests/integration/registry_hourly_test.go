@@ -16,7 +16,7 @@ func TestRegistryHourlyExport_MatchesTheRecordAndHidesPendingFromACustomer(t *te
 	now := time.Now()
 	yesterday := now.In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
 	today := now.In(w.loc).Format("2006-01-02")
-	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{"voltage_min": 215, "voltage_max": 235, "registry_started_on": yesterday}, w.admin), 200)
+	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{"registry_started_on": yesterday}, w.admin), 200)
 	events := "/api/v1/sites/" + w.site + "/registry/events"
 	ago := func(d time.Duration) string { return now.Add(-d).UTC().Format(time.RFC3339) }
 

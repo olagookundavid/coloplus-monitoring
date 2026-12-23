@@ -22,6 +22,8 @@ import (
 var customerHiddenKeys = map[string]bool{
 	// Registry: whether a status was entered, and time nobody entered.
 	"status_basis": true, "assumed": true, "assumed_minutes": true,
+	// Check-ins and reporting compliance are Coloplus's own (DECISIONS 106).
+	"tracked_until": true, "checkin_due_at": true, "verified_minutes": true, "unverified_minutes": true,
 	// Reports and the dashboard: assumed time, the confirmed share, unreported time and the quality
 	// grade that is built from them.
 	"assumed_available_minutes": true, "assumed_outage_minutes": true, "confirmed_served_share_pct": true,
