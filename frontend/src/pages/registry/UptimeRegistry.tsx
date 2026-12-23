@@ -92,7 +92,7 @@ function Tile({ label, value, icon, caption, active = false, onClick }: TileProp
       onClick={onClick}
       aria-pressed={active}
       aria-label={`${label}: ${value}. ${active ? 'Showing only these sites. Press to show every site.' : 'Press to show only these sites.'}`}
-      className={`min-h-11 min-w-0 cursor-pointer rounded-lg text-left transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${active ? 'ring-2 ring-primary' : ''}`}
+      className={`flex min-h-11 min-w-0 cursor-pointer rounded-lg text-left transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${active ? 'ring-2 ring-primary' : ''}`}
     >
       {card}
     </button>

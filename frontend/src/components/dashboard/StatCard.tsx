@@ -27,7 +27,7 @@ const TREND_TONE_CLASS: Record<StatCardTrend['tone'], string> = {
 export function StatCard({ label, value, icon: Icon, trend, caption }: StatCardProps) {
   const TrendIcon = trend?.icon
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-surface p-5">
+    <div className="flex h-full w-full min-w-0 flex-col rounded-lg border border-border bg-surface p-5">
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm font-medium text-text-muted">{label}</p>
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-600">
@@ -35,15 +35,19 @@ export function StatCard({ label, value, icon: Icon, trend, caption }: StatCardP
         </span>
       </div>
       <p className="mt-2 text-2xl font-bold text-text">{value}</p>
-      {trend && TrendIcon && (
-        <p
-          className={`mt-1 inline-flex items-center gap-1 text-sm font-medium ${TREND_TONE_CLASS[trend.tone]}`}
-        >
-          <TrendIcon className="h-4 w-4" aria-hidden="true" />
-          {trend.label}
-        </p>
+      {(trend ?? caption) && (
+        <div className="mt-auto pt-1">
+          {trend && TrendIcon && (
+            <p
+              className={`inline-flex items-center gap-1 text-sm font-medium ${TREND_TONE_CLASS[trend.tone]}`}
+            >
+              <TrendIcon className="h-4 w-4" aria-hidden="true" />
+              {trend.label}
+            </p>
+          )}
+          {caption && <p className="mt-1 text-xs text-text-muted">{caption}</p>}
+        </div>
       )}
-      {caption && <p className="mt-1 text-xs text-text-muted">{caption}</p>}
     </div>
   )
 }
