@@ -49,12 +49,14 @@ export {
   downloadMonthlyPerformanceCsv,
   downloadWeeklyExceptionsCsv,
   downloadCommissioningBacklogCsv,
+  downloadPowerBreakdownCsv,
 } from './exports'
 export type {
   ExportDateRange,
   MonthlyPerformanceParams,
   WeeklyExceptionsParams,
   CommissioningBacklogParams,
+  PowerBreakdownCsvParams,
 } from './exports'
 export {
   fetchMonthlyPerformancePreview,
@@ -162,6 +164,7 @@ export {
   fetchPowerRanges,
   savePowerRanges,
   fetchPowerDay,
+  fetchPowerBreakdown,
   fetchAlertRecipients,
   updateAlertRecipients,
 } from './registry'

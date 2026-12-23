@@ -172,6 +172,77 @@ func (s *RegistryService) GeneratePower(ctx context.Context) (int, error) {
 	return s.repo.SavePower(ctx, out)
 }
 
+// BackfillPower makes the kW readings for a closed historical window, from
+// since up to the last finished slot, for the named sites only (never every
+// active site: the caller names exactly which ones have the registry history
+// to read "up" minutes from). For seeding or recovery, never the live job:
+// GeneratePower's own catch-up window is always short (powerCatchUpSlots) and
+// resumes after its own last reading, never before it, so it cannot fill a
+// gap that predates it. Each slot still skips a site down for all of it,
+// still leans its reading on the one before it within this walk, and
+// SavePower's own conflict handling never remakes a slot that already has
+// one, so it is safe to call more than once or over an overlapping window.
+func (s *RegistryService) BackfillPower(ctx context.Context, siteIDs []string, since time.Time) (int, error) {
+	if len(siteIDs) == 0 {
+		return 0, nil
+	}
+	candidates, err := s.sites.GetMany(ctx, siteIDs)
+	if err != nil {
+		return 0, err
+	}
+	var sites []domain.Site
+	for _, site := range candidates {
+		if site.Status == domain.SiteActive {
+			sites = append(sites, site)
+		}
+	}
+	if len(sites) == 0 {
+		return 0, nil
+	}
+	ids := make([]string, len(sites))
+	for i, site := range sites {
+		ids[i] = site.ID
+	}
+	profiles, err := s.repo.PowerRanges(ctx, ids)
+	if err != nil {
+		return 0, err
+	}
+	interval := s.powerInterval()
+	end := domain.SlotStart(s.clock.Now(), interval, s.loc)
+	first := domain.SlotStart(since, interval, s.loc)
+	events, err := s.repo.ActiveEvents(ctx, ids, first)
+	if err != nil {
+		return 0, err
+	}
+	bySite := groupBySite(events)
+	draw := s.random
+	if draw == nil {
+		draw = rand.Float64
+	}
+	var out []domain.PowerReading
+	for _, site := range sites {
+		bands := profiles[site.ID]
+		if !completeProfile(bands) {
+			continue
+		}
+		var prev *float64
+		for slot := first; slot.Before(end); slot = domain.NextSlot(slot, interval, s.loc) {
+			up := slotUpMinutes(bySite[site.ID], slot, domain.NextSlot(slot, interval, s.loc))
+			if up == 0 {
+				continue
+			}
+			r, ok := newPowerReading(site.ID, slot, interval, up, bands, prev, s.divisor(), s.loc, draw)
+			if !ok {
+				break
+			}
+			out = append(out, r)
+			kw := r.KW
+			prev = &kw
+		}
+	}
+	return s.repo.SavePower(ctx, out)
+}
+
 // PowerBandView is one period of a site's kW profile, with its fixed hours.
 type PowerBandView struct {
 	Period    domain.OperatingPeriod

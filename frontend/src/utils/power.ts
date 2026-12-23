@@ -1,7 +1,43 @@
 // Plain helpers for the kW readings (DECISIONS 101, 102). The server works out
 // amps and energy; nothing here recomputes them.
 
-import type { PowerRange, PowerReading } from '../types'
+import type { BreakdownEvery, PowerBreakdownOption, PowerRange, PowerReading } from '../types'
+
+function clockOf(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Africa/Lagos',
+  })
+}
+
+/** A breakdown line's own time, by its grouping: "08:00 to 09:00", "Mon 21
+    Dec", "Week of 21 Dec", "December 2026". */
+export function breakdownLineLabel(from: string, to: string, every: BreakdownEvery): string {
+  if (every === '15m' || every === '1h') return `${clockOf(from)} to ${clockOf(to)}`
+  const start = new Date(from)
+  if (every === '1mo') {
+    return start.toLocaleDateString('en-GB', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'Africa/Lagos',
+    })
+  }
+  const dayLabel = start.toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'Africa/Lagos',
+  })
+  return every === '1w' ? `Week of ${dayLabel}` : dayLabel
+}
+
+/** "Every 15 minutes (up to 7 days)", greyed out when not available. */
+export function breakdownOptionLabel(option: PowerBreakdownOption): string {
+  const days = option.maxDays === 1 ? '1 day' : `${option.maxDays} days`
+  return `${option.label} (up to ${days})`
+}
 
 /** "every 15 minutes", "every hour", "once a day". */
 export function readingEveryPhrase(minutes: number): string {

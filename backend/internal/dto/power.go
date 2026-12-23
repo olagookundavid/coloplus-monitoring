@@ -81,3 +81,50 @@ type PowerDayDTO struct {
 	Summary  PowerDaySummaryDTO `json:"summary"`
 	Readings []PowerReadingDTO  `json:"readings"`
 }
+
+// PowerBreakdownOptionDTO is one of the five groupings a report can be shown
+// in. available is false when it is finer than readings are made, so the
+// app can grey it out rather than let the request fail.
+type PowerBreakdownOptionDTO struct {
+	Every     string `json:"every" example:"1h"`
+	Label     string `json:"label" example:"Every hour"`
+	MaxDays   int    `json:"max_days" example:"31"`
+	Available bool   `json:"available"`
+}
+
+// PowerBreakdownLineDTO is one bucket of a power consumption report, or its
+// total across every bucket, covering [from, to) local time. The pointer
+// fields are null, never 0, when the bucket has no readings counted at all.
+// complete is false when the bucket is still going or is missing readings
+// (readings of expected_readings). left_out_readings counts readings made
+// when the system read less often than this grouping, which cannot be
+// attributed to one bucket of it and so are not in the figures.
+type PowerBreakdownLineDTO struct {
+	From             time.Time `json:"from"`
+	To               time.Time `json:"to"`
+	KWh              *float64  `json:"kwh"`
+	AvgKW            *float64  `json:"avg_kw"`
+	MaxKW            *float64  `json:"max_kw"`
+	AvgAmps          *float64  `json:"avg_amps"`
+	MaxAmps          *float64  `json:"max_amps"`
+	UpMinutes        int       `json:"up_minutes"`
+	Readings         int       `json:"readings"`
+	ExpectedReadings int       `json:"expected_readings"`
+	Complete         bool      `json:"complete"`
+	LeftOutReadings  int       `json:"left_out_readings"`
+}
+
+// PowerBreakdownDTO is a site's power consumption report: its kW readings
+// grouped into every, with the current beside the energy on every line.
+type PowerBreakdownDTO struct {
+	SiteID                 string                    `json:"site_id"`
+	SiteName               string                    `json:"site_name"`
+	From                   string                    `json:"from" example:"2026-12-01"`
+	To                     string                    `json:"to" example:"2026-12-07"`
+	Every                  string                    `json:"every" example:"1h"`
+	ReadingIntervalMinutes int                       `json:"reading_interval_minutes" example:"15"`
+	Timezone               string                    `json:"timezone" example:"Africa/Lagos"`
+	Options                []PowerBreakdownOptionDTO `json:"options"`
+	Lines                  []PowerBreakdownLineDTO   `json:"lines"`
+	Total                  PowerBreakdownLineDTO     `json:"total"`
+}

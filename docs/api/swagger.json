@@ -2234,6 +2234,67 @@
                 }
             }
         },
+        "/api/v1/exports/power-breakdown.csv": {
+            "get": {
+                "description": "The same report as GET /sites/{id}/power/breakdown, one row per line plus a total row (every \"total\"), with blank cells where a line has no readings. Needs export access; the file is entered in the register of issued exports and audited.",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "exports"
+                ],
+                "summary": "Export a power consumption report as CSV",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "site_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "First day, 2026-12-01",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last day (not in the future)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "15m, 1h, 1d, 1w or 1mo; left out picks the finest that fits",
+                        "name": "every",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/exports/weekly-exceptions.csv": {
             "get": {
                 "description": "For the week starting on the given Monday (the current week runs to today), only the sites with something to look at: an outage, a day with no report, a late report, a correction, or an open or overdue incident or dispute. A site with nothing to report is left out and counted in sites_in_view, so a short list is not mistaken for a short portfolio. The open counts are as of when the report is made. Needs export access and is audited.",
@@ -5030,6 +5091,67 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/sites/{id}/power/breakdown": {
+            "get": {
+                "description": "The site's kW readings grouped into a chosen interval -- every 15 minutes, hour, day, week (Monday to Sunday) or calendar month -- with the current (amps) beside the energy (kWh) on every line and the total. Leave out every and the finest grouping that fits the range is picked for you (the response says which). options lists every grouping with its own day limit and whether it is greyed out for being finer than readings are made. A line with no readings has null figures, never 0. complete is false for a line (or the total) still going or missing readings; left_out_readings counts readings made when the system read less often than this grouping, which could not be counted in it. Needs registry.detail; the readings are generated, shown as plain readings.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registry"
+                ],
+                "summary": "A power consumption report, broken down by interval",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "First day, 2026-12-01",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last day (not in the future)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "15m, 1h, 1d, 1w or 1mo; left out picks the finest that fits",
+                        "name": "every",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.PowerBreakdownDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -8815,6 +8937,113 @@
                 "message": {
                     "type": "string",
                     "example": "pong"
+                }
+            }
+        },
+        "dto.PowerBreakdownDTO": {
+            "type": "object",
+            "properties": {
+                "every": {
+                    "type": "string",
+                    "example": "1h"
+                },
+                "from": {
+                    "type": "string",
+                    "example": "2026-12-01"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PowerBreakdownLineDTO"
+                    }
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PowerBreakdownOptionDTO"
+                    }
+                },
+                "reading_interval_minutes": {
+                    "type": "integer",
+                    "example": 15
+                },
+                "site_id": {
+                    "type": "string"
+                },
+                "site_name": {
+                    "type": "string"
+                },
+                "timezone": {
+                    "type": "string",
+                    "example": "Africa/Lagos"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2026-12-07"
+                },
+                "total": {
+                    "$ref": "#/definitions/dto.PowerBreakdownLineDTO"
+                }
+            }
+        },
+        "dto.PowerBreakdownLineDTO": {
+            "type": "object",
+            "properties": {
+                "avg_amps": {
+                    "type": "number"
+                },
+                "avg_kw": {
+                    "type": "number"
+                },
+                "complete": {
+                    "type": "boolean"
+                },
+                "expected_readings": {
+                    "type": "integer"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "kwh": {
+                    "type": "number"
+                },
+                "left_out_readings": {
+                    "type": "integer"
+                },
+                "max_amps": {
+                    "type": "number"
+                },
+                "max_kw": {
+                    "type": "number"
+                },
+                "readings": {
+                    "type": "integer"
+                },
+                "to": {
+                    "type": "string"
+                },
+                "up_minutes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.PowerBreakdownOptionDTO": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "boolean"
+                },
+                "every": {
+                    "type": "string",
+                    "example": "1h"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Every hour"
+                },
+                "max_days": {
+                    "type": "integer",
+                    "example": 31
                 }
             }
         },

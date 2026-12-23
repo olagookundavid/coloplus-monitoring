@@ -107,6 +107,8 @@ export {
   periodHours,
   powerRangesErrors,
   powerChartPoints,
+  breakdownLineLabel,
+  breakdownOptionLabel,
 } from './power'
 export type { PowerChartPoint, PowerRangeFormValue, PowerRangesFormValues } from './power'
 export type { SiteOperationsFormValues } from './registryValidation'

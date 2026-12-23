@@ -536,3 +536,50 @@ export interface PowerDay {
   summary: PowerDaySummary
   readings: PowerReading[]
 }
+
+/** The groupings a power consumption report can be shown in. */
+export type BreakdownEvery = '15m' | '1h' | '1d' | '1w' | '1mo'
+
+/** One choice of grouping: its own day limit, and whether it is greyed out
+    for being finer than readings are made. */
+export interface PowerBreakdownOption {
+  every: BreakdownEvery
+  label: string
+  maxDays: number
+  available: boolean
+}
+
+/** One bucket of a power consumption report, or its total across every
+    bucket, covering [from, to) local time. The numeric fields are null, never
+    0, when the bucket has no readings counted at all. complete is false when
+    the bucket is still going or is missing readings. leftOutReadings counts
+    readings made when the system read less often than this grouping, which
+    could not be attributed to one bucket of it. */
+export interface PowerBreakdownLine {
+  from: string
+  to: string
+  kwh: number | null
+  avgKw: number | null
+  maxKw: number | null
+  avgAmps: number | null
+  maxAmps: number | null
+  upMinutes: number
+  readings: number
+  expectedReadings: number
+  complete: boolean
+  leftOutReadings: number
+}
+
+/** A site's power consumption report: its kW readings grouped into every. */
+export interface PowerBreakdown {
+  siteId: string
+  siteName: string
+  from: string
+  to: string
+  every: BreakdownEvery
+  readingIntervalMinutes: number
+  timezone: string
+  options: PowerBreakdownOption[]
+  lines: PowerBreakdownLine[]
+  total: PowerBreakdownLine
+}

@@ -158,6 +158,7 @@ export {
   usePowerRanges,
   useSavePowerRangesMutation,
   usePowerDay,
+  usePowerBreakdown,
   POWER_QUERY_KEY,
 } from './usePower'
 export {

@@ -1466,6 +1466,24 @@ func (sd *seeder) run(ctx context.Context) error {
 		return fmt.Errorf("closing registry days for the new sites: %w", err)
 	}
 
+	// kW readings for the same window, so the power consumption report
+	// (decision 107) has more than an hour or two to show: BackfillPower
+	// reads each fresh site's own registry history above (the past outages
+	// and, for Warri, the open one) to know which slots it was up for, the
+	// same as the live job would if it had been running the whole time. Only
+	// ever for a freshly-seeded site: SavePower's own conflict handling makes
+	// a rerun harmless either way, but there is nothing new to add once a
+	// site's own first run has already filled this window.
+	var freshIDs []string
+	for _, id := range newSiteIDs {
+		if freshSite[id] {
+			freshIDs = append(freshIDs, id)
+		}
+	}
+	if _, err := sd.registry.BackfillPower(ctx, freshIDs, registryStart); err != nil {
+		return fmt.Errorf("backfilling kW readings for the new sites: %w", err)
+	}
+
 	// Incidents: one per reachable status, across the six sites.
 	incidentSpecs := []incidentSpec{
 		{

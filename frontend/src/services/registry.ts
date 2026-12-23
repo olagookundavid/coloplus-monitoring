@@ -39,6 +39,9 @@ import type {
   PowerRanges,
   PowerRangeInput,
   PowerDay,
+  BreakdownEvery,
+  PowerBreakdown,
+  PowerBreakdownLine,
   SiteOperations,
   SiteRegistry,
 } from '../types'
@@ -944,5 +947,91 @@ export async function fetchPowerDay(siteId: string, date: string): Promise<Power
     }
   } catch (error) {
     throw mapAxiosError(error, 'Could not load the power readings.')
+  }
+}
+
+interface PowerBreakdownOptionDTO {
+  every: BreakdownEvery
+  label: string
+  max_days: number
+  available: boolean
+}
+
+interface PowerBreakdownLineDTO {
+  from: string
+  to: string
+  kwh: number | null
+  avg_kw: number | null
+  max_kw: number | null
+  avg_amps: number | null
+  max_amps: number | null
+  up_minutes: number
+  readings: number
+  expected_readings: number
+  complete: boolean
+  left_out_readings: number
+}
+
+interface PowerBreakdownDTO {
+  site_id: string
+  site_name: string
+  from: string
+  to: string
+  every: BreakdownEvery
+  reading_interval_minutes: number
+  timezone: string
+  options: PowerBreakdownOptionDTO[]
+  lines: PowerBreakdownLineDTO[]
+  total: PowerBreakdownLineDTO
+}
+
+function mapPowerBreakdownLine(l: PowerBreakdownLineDTO): PowerBreakdownLine {
+  return {
+    from: l.from,
+    to: l.to,
+    kwh: l.kwh,
+    avgKw: l.avg_kw,
+    maxKw: l.max_kw,
+    avgAmps: l.avg_amps,
+    maxAmps: l.max_amps,
+    upMinutes: l.up_minutes,
+    readings: l.readings,
+    expectedReadings: l.expected_readings,
+    complete: l.complete,
+    leftOutReadings: l.left_out_readings,
+  }
+}
+
+/** A site's power consumption report, grouped by `every` (server picks the
+    finest that fits the range when left out; needs registry.detail). */
+export async function fetchPowerBreakdown(
+  siteId: string,
+  from: string,
+  to: string,
+  every?: BreakdownEvery
+): Promise<PowerBreakdown> {
+  try {
+    const { data } = await getApi().get<PowerBreakdownDTO>(`/sites/${siteId}/power/breakdown`, {
+      params: { from, to, every },
+    })
+    return {
+      siteId: data.site_id,
+      siteName: data.site_name,
+      from: data.from,
+      to: data.to,
+      every: data.every,
+      readingIntervalMinutes: data.reading_interval_minutes,
+      timezone: data.timezone,
+      options: data.options.map((o) => ({
+        every: o.every,
+        label: o.label,
+        maxDays: o.max_days,
+        available: o.available,
+      })),
+      lines: data.lines.map(mapPowerBreakdownLine),
+      total: mapPowerBreakdownLine(data.total),
+    }
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not load the power consumption report.')
   }
 }

@@ -1,6 +1,7 @@
 import { getApi } from './api'
 import { mapAxiosError } from './auth'
 import { downloadCsv } from '../utils/csv'
+import type { BreakdownEvery } from '../types'
 
 export interface ExportDateRange {
   from: string
@@ -79,6 +80,22 @@ export function downloadWeeklyExceptionsCsv(params: WeeklyExceptionsParams): Pro
     '/exports/weekly-exceptions.csv',
     `coloplus-weekly-exceptions_${params.weekStart}.csv`,
     { week_start: params.weekStart, region: params.region }
+  )
+}
+
+export interface PowerBreakdownCsvParams {
+  siteId: string
+  from: string
+  to: string
+  every?: BreakdownEvery
+}
+
+/** The power consumption report as a CSV: one row per line plus a total row. */
+export function downloadPowerBreakdownCsv(params: PowerBreakdownCsvParams): Promise<void> {
+  return downloadExport(
+    '/exports/power-breakdown.csv',
+    `coloplus-power-breakdown_${params.siteId}_${params.from}_${params.to}.csv`,
+    { site_id: params.siteId, from: params.from, to: params.to, every: params.every }
   )
 }
 

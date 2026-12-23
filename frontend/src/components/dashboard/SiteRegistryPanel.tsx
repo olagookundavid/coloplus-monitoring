@@ -34,6 +34,7 @@ import { RegistryDayBadges } from './RegistryDayBadges'
 import { RegistryHourStrip } from './RegistryHourStrip'
 import { RegistryStatusBadge } from './RegistryStatusBadge'
 import { SiteOperationsForm } from './SiteOperationsForm'
+import { SitePowerBreakdown } from './SitePowerBreakdown'
 import { SitePowerDay } from './SitePowerDay'
 import { SitePowerRangesForm } from './SitePowerRangesForm'
 import { SiteOutageCard } from './SiteOutageCard'
@@ -60,6 +61,10 @@ type PanelTab = 'days' | 'past' | 'changes' | 'outage' | 'power' | 'fuel' | 'ema
 const DAYS_PER_PAGE = 7
 // The registry answers for at most 92 days at a time.
 const MAX_DAYS = 92
+const POWER_VIEW_TABS: { value: 'day' | 'report'; label: string }[] = [
+  { value: 'day', label: 'Day' },
+  { value: 'report', label: 'Report' },
+]
 
 interface DayCardProps {
   day: RegistryDay
@@ -217,6 +222,7 @@ export function SiteRegistryPanel({
       ? wanted
       : 'days'
   })
+  const [powerView, setPowerView] = useState<'day' | 'report'>('day')
   const [dayCount, setDayCount] = useState(() => {
     if (!linkedDay) return DAYS_PER_PAGE
     const back = Math.round(
@@ -494,10 +500,22 @@ export function SiteRegistryPanel({
           )}
 
           {activeTab === 'power' && canSeeDetail && (
-            <SitePowerDay
-              siteId={site.siteId}
-              onSetRanges={canConfigure ? () => setTab('settings') : undefined}
-            />
+            <div className="flex flex-col gap-4">
+              <Tabs
+                aria-label="Power view"
+                items={POWER_VIEW_TABS}
+                value={powerView}
+                onChange={setPowerView}
+              />
+              {powerView === 'day' ? (
+                <SitePowerDay
+                  siteId={site.siteId}
+                  onSetRanges={canConfigure ? () => setTab('settings') : undefined}
+                />
+              ) : (
+                <SitePowerBreakdown siteId={site.siteId} />
+              )}
+            </div>
           )}
 
           {activeTab === 'fuel' && (

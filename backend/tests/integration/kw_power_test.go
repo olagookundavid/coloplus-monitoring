@@ -100,3 +100,62 @@ func TestPower_RangesAreTheOnlyInputAndReadingsAreNeverDuplicated(t *testing.T) 
 		t.Fatalf("a day in progress must not be complete: %s", today.Raw)
 	}
 }
+
+// BackfillPower (decision 107, for make seed) makes the same readings
+// GeneratePower would have, over a closed historical window: it reads the
+// site's own registry history to skip a slot the site was down for all of,
+// and running it again over the same window makes nothing twice.
+func TestPowerBackfill_SkipsDownTimeAndNeverDuplicates(t *testing.T) {
+	w := newWorkflow(t)
+	w.exec(`DELETE FROM registry_power_readings WHERE site_id = $1`, w.site)
+
+	now := time.Now().In(w.loc)
+	started := now.AddDate(0, 0, -5).Format("2006-01-02")
+	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{"registry_started_on": started}, w.admin), 200)
+
+	// Three days ago, 02:00 to 04:00: two hours down. A supervisor already
+	// holds registry.approve, so this old a pair is active immediately, not
+	// left pending.
+	down := time.Date(now.Year(), now.Month(), now.Day(), 2, 0, 0, 0, w.loc).AddDate(0, 0, -3)
+	up := down.Add(2 * time.Hour)
+	w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/registry/past-outage", map[string]any{
+		"from": down.UTC().Format(time.RFC3339), "to": up.UTC().Format(time.RFC3339),
+		"reason_code": "grid_outage", "client_key": uniq("backfill"),
+	}, w.supervisor), 201)
+
+	since := now.AddDate(0, 0, -4)
+	n, err := w.registry.BackfillPower(t.Context(), []string{w.site}, since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Fatalf("backfill made no readings")
+	}
+
+	var inDown, totalFirst int
+	if err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM registry_power_readings
+		WHERE site_id = $1 AND reading_at >= $2 AND reading_at < $3`, w.site, down, up).Scan(&inDown); err != nil {
+		t.Fatal(err)
+	}
+	if inDown != 0 {
+		t.Fatalf("readings during the two down hours = %d, want 0", inDown)
+	}
+	if err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM registry_power_readings WHERE site_id = $1`, w.site).Scan(&totalFirst); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := w.registry.BackfillPower(t.Context(), []string{w.site}, since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again != 0 {
+		t.Fatalf("a second backfill over the same window made %d more readings, want 0", again)
+	}
+	var totalSecond int
+	if err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM registry_power_readings WHERE site_id = $1`, w.site).Scan(&totalSecond); err != nil {
+		t.Fatal(err)
+	}
+	if totalSecond != totalFirst {
+		t.Fatalf("readings after a second backfill = %d, want %d (unchanged)", totalSecond, totalFirst)
+	}
+}

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { fetchPowerDay, fetchPowerRanges, savePowerRanges } from '../services'
-import type { PowerRangeInput } from '../types'
+import { fetchPowerBreakdown, fetchPowerDay, fetchPowerRanges, savePowerRanges } from '../services'
+import type { BreakdownEvery, PowerRangeInput } from '../types'
 import { REGISTRY_QUERY_KEY } from './useRegistryBoard'
 
 export const POWER_QUERY_KEY = ['site-power']
@@ -34,5 +34,22 @@ export function usePowerDay(siteId: string | undefined, date: string, enabled = 
     queryKey: [...POWER_QUERY_KEY, 'day', siteId, date],
     queryFn: () => fetchPowerDay(siteId as string, date),
     enabled: Boolean(siteId) && enabled,
+  })
+}
+
+/** A site's power consumption report (from/to inclusive, YYYY-MM-DD local
+    dates). Leave `every` undefined to let the server pick the finest
+    grouping that fits the range. */
+export function usePowerBreakdown(
+  siteId: string | undefined,
+  from: string,
+  to: string,
+  every: BreakdownEvery | undefined,
+  enabled = true
+) {
+  return useQuery({
+    queryKey: [...POWER_QUERY_KEY, 'breakdown', siteId, from, to, every],
+    queryFn: () => fetchPowerBreakdown(siteId as string, from, to, every),
+    enabled: Boolean(siteId) && Boolean(from) && Boolean(to) && enabled,
   })
 }
