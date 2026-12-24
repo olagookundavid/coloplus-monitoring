@@ -99,6 +99,34 @@ func slotUpMinutes(events []domain.RegistryEvent, from, to time.Time) int {
 	return up
 }
 
+// countedReadings is what each stored reading still stands for, by the registry
+// as it is now. A reading is made while the site reads up; an outage entered for
+// that time afterwards (a past outage, a late DOWN approved) takes the reading's
+// energy with it, or a report would show power drawn during an outage. The stored
+// row is never changed, so voiding the outage brings it back: a reading whose slot
+// is now down for all of its time is left out, and one now down for part of it
+// keeps its kW and amps with its up minutes and kWh cut to the time the site was
+// up. Every report built from readings goes through this.
+func countedReadings(readings []domain.PowerReading, events []domain.RegistryEvent, now time.Time) []domain.PowerReading {
+	out := make([]domain.PowerReading, 0, len(readings))
+	for _, r := range readings {
+		end := r.At.Add(r.Interval)
+		if end.After(now) {
+			end = now
+		}
+		up := slotUpMinutes(events, r.At, end)
+		if up <= 0 {
+			continue
+		}
+		if up < r.UpMinutes {
+			r.UpMinutes = up
+			r.KWh = domain.EnergyKWh(r.KW, up)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 // GeneratePower makes the kW readings (DECISIONS 101, 102): for each active site
 // whose five ranges are set, one reading for every finished slot of the system's
 // interval (15 minutes, an hour or a day) it has not got yet, inside the range of
@@ -388,6 +416,7 @@ func (s *RegistryService) PowerDay(ctx context.Context, actor domain.Actor, site
 		return PowerDayView{}, err
 	}
 	now := s.clock.Now()
+	readings = countedReadings(readings, events, now)
 	interval := s.powerInterval()
 	expected, complete := powerCoverage(readings, events, dayStart, dayEnd, interval, now, s.loc)
 	sum := PowerDaySummary{Readings: len(readings), Expected: expected, Interval: interval}

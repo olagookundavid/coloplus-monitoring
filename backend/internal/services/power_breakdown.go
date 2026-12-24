@@ -129,6 +129,8 @@ func (s *RegistryService) buildPowerBreakdown(ctx context.Context, siteID string
 	if err != nil {
 		return PowerBreakdownView{}, err
 	}
+	now := s.clock.Now()
+	readings = countedReadings(readings, events, now)
 
 	fineness := domain.BreakdownFineness(every)
 	byBucket := map[int64][]domain.PowerReading{}
@@ -137,7 +139,6 @@ func (s *RegistryService) buildPowerBreakdown(ctx context.Context, siteID string
 		byBucket[start] = append(byBucket[start], r)
 	}
 
-	now := s.clock.Now()
 	var lines []PowerBreakdownLine
 	gridStart := domain.BreakdownBucketStart(rangeStart, every, s.loc)
 	for b := gridStart; b.Before(rangeEnd); b = domain.BreakdownNextBucket(b, every, s.loc) {
@@ -166,13 +167,27 @@ func (s *RegistryService) buildPowerBreakdown(ctx context.Context, siteID string
 func (s *RegistryService) aggregatePowerLine(from, to time.Time, readings []domain.PowerReading, events []domain.RegistryEvent, interval, fineness time.Duration, now time.Time) PowerBreakdownLine {
 	line := PowerBreakdownLine{From: from, To: to}
 
+	// A slot not over yet is not expected yet, unless it already has its reading
+	// (as a site's first reading does): today's lines say how many are missing
+	// so far, not how many are still to come.
+	read := make(map[int64]bool, len(readings))
+	for _, r := range readings {
+		read[r.At.Unix()] = true
+	}
 	expected := 0
 	for slot := from; slot.Before(to); slot = domain.NextSlot(slot, interval, s.loc) {
 		slotEnd := domain.NextSlot(slot, interval, s.loc)
 		if slotEnd.After(to) {
 			slotEnd = to
 		}
-		if slotUpMinutes(events, slot, slotEnd) > 0 {
+		if slotEnd.After(now) && !read[slot.Unix()] {
+			break
+		}
+		upTo := slotEnd
+		if upTo.After(now) {
+			upTo = now
+		}
+		if slotUpMinutes(events, slot, upTo) > 0 {
 			expected++
 		}
 	}

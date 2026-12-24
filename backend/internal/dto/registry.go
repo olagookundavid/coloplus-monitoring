@@ -149,6 +149,13 @@ type RegistryFiguresDTO struct {
 	AssumedMinutes int `json:"assumed_minutes"`
 }
 
+// RegistryStatusSpanDTO is one stretch of a site's status: [from, to).
+type RegistryStatusSpanDTO struct {
+	Value string    `json:"value" example:"up"`
+	From  time.Time `json:"from"`
+	To    time.Time `json:"to"`
+}
+
 // RegistryBoardSiteDTO is one site on the board.
 type RegistryBoardSiteDTO struct {
 	SiteID   string `json:"site_id"`
@@ -182,6 +189,10 @@ type RegistryBoardSiteDTO struct {
 	// Power is the last generated five-minute kW reading, for registry.detail.
 	Power *RegistryPowerDTO  `json:"power"`
 	Today RegistryFiguresDTO `json:"today"`
+	// TodayStatus is today so far, from local midnight to as_of, as
+	// consecutive stretches of the status (up, down or pending_confirmation):
+	// what the board's bar of the day draws. Every role gets it.
+	TodayStatus []RegistryStatusSpanDTO `json:"today_status"`
 	// Live is always true on the board: today is live and not yet approved.
 	Live           bool `json:"live"`
 	PendingEntries int  `json:"pending_entries"`

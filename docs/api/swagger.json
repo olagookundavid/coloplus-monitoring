@@ -3359,7 +3359,7 @@
         },
         "/api/v1/registry/board": {
             "get": {
-                "description": "Every site the person can see: up or down now, since when and why (the fault named, never Coloplus's own note), the incident, today's figures so far, with the sites that are down first. Generator and grid, fuel and the last kW reading come to whoever holds registry.detail (every role by default, the customer's too; fuel also needs fuel.read). Staff also get status_basis, pending entries, and tracked_until and checkin_due_at (where the site was last checked in to and when the next update is due; DECISIONS 106). Today is live. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).",
+                "description": "Every site the person can see: up or down now, since when and why (the fault named, never Coloplus's own note), the incident, today's figures so far and today_status (today from midnight to as_of as stretches of the status, for a bar of the day), with the sites that are down first. Generator and grid, fuel and the last kW reading come to whoever holds registry.detail (every role by default, the customer's too; fuel also needs fuel.read). Staff also get status_basis, pending entries, and tracked_until and checkin_due_at (where the site was last checked in to and when the next update is due; DECISIONS 106). Today is live. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).",
                 "produces": [
                     "application/json"
                 ],
@@ -9622,6 +9622,13 @@
                 "today": {
                     "$ref": "#/definitions/dto.RegistryFiguresDTO"
                 },
+                "today_status": {
+                    "description": "TodayStatus is today so far, from local midnight to as_of, as\nconsecutive stretches of the status (up, down or pending_confirmation):\nwhat the board's bar of the day draws. Every role gets it.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RegistryStatusSpanDTO"
+                    }
+                },
                 "tracked_until": {
                     "description": "TrackedUntil is where the site was last checked in to (DECISIONS 106): when\nsomeone last vouched for it being up. Coloplus staff only.",
                     "type": "string"
@@ -10269,6 +10276,21 @@
                 },
                 "value": {
                     "type": "string"
+                }
+            }
+        },
+        "dto.RegistryStatusSpanDTO": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string",
+                    "example": "up"
                 }
             }
         },

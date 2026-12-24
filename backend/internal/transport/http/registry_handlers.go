@@ -101,7 +101,7 @@ func (a *api) downtimeReasons(c *gin.Context) {
 // registryBoard godoc
 //
 //	@Summary		The uptime registry board
-//	@Description	Every site the person can see: up or down now, since when and why (the fault named, never Coloplus's own note), the incident, today's figures so far, with the sites that are down first. Generator and grid, fuel and the last kW reading come to whoever holds registry.detail (every role by default, the customer's too; fuel also needs fuel.read). Staff also get status_basis, pending entries, and tracked_until and checkin_due_at (where the site was last checked in to and when the next update is due; DECISIONS 106). Today is live. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
+//	@Description	Every site the person can see: up or down now, since when and why (the fault named, never Coloplus's own note), the incident, today's figures so far and today_status (today from midnight to as_of as stretches of the status, for a bar of the day), with the sites that are down first. Generator and grid, fuel and the last kW reading come to whoever holds registry.detail (every role by default, the customer's too; fuel also needs fuel.read). Staff also get status_basis, pending entries, and tracked_until and checkin_due_at (where the site was last checked in to and when the next update is due; DECISIONS 106). Today is live. The assumed and unconfirmed figures are for Coloplus staff only; a customer is never sent them (DECISIONS 085).
 //	@Tags			registry
 //	@Produce		json
 //	@Param			region	query		string	false	"One region"
@@ -137,6 +137,10 @@ func (a *api) registryBoard(c *gin.Context) {
 			row.IncidentID = r.IncidentID
 		} else {
 			row.Incident = registryIncidentRef(r.IncidentID)
+		}
+		row.TodayStatus = make([]dto.RegistryStatusSpanDTO, len(r.TodayStatus))
+		for j, sp := range r.TodayStatus {
+			row.TodayStatus[j] = dto.RegistryStatusSpanDTO{Value: sp.Value, From: sp.From.In(a.loc), To: sp.To.In(a.loc)}
 		}
 		if r.StatusSince != nil {
 			since := r.StatusSince.In(a.loc)

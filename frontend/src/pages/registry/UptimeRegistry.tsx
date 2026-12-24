@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   BoltIcon,
   CheckCircleIcon,
@@ -7,31 +7,19 @@ import {
   FireIcon,
   SignalIcon,
 } from '@heroicons/react/24/outline'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import {
   buildRegistryBoardColumns,
-  CreateTicketModal,
   DashboardPageHeader,
-  FuelPanel,
-  LogIncidentModal,
   PastReports,
-  RaiseDisputeModal,
-  PastOutagePanel,
-  PowerModePanel,
-  RegistryEventPanel,
-  RegistryPendingPanel,
   RegistryOutagesTab,
-  RequestMaintenanceModal,
-  SiteRegistryPanel,
   StatCard,
-  type PendingFlowMode,
-  type RegistryEventKind,
-  type RequestChoice,
+  useRegistryFlows,
 } from '../../components/dashboard'
 import { SkeletonStatCards } from '../../components/skeletons'
 import { AlertBanner, Button, DataTable, StatusBadge, Tabs, type Column } from '../../components/ui'
-import { ROUTES } from '../../constants'
+import { registrySitePath } from '../../constants'
 import { useNow, usePermissions, useRegistryBoard } from '../../hooks'
 import type { AcceptanceStage, AwaitingAcceptanceSite, RegistryBoardSite } from '../../types'
 import { acceptanceStageLabel, formatMinutesTotal, formatTimeWAT } from '../../utils'
@@ -46,16 +34,6 @@ const NO_AWAITING: AwaitingAcceptanceSite[] = []
 
 type RegistryTab = 'board' | 'outages' | 'past' | 'acceptance'
 type TileFilter = 'up' | 'down' | 'unconfirmed' | 'generator' | 'lowfuel' | 'pending'
-
-interface PendingFlowState {
-  mode: PendingFlowMode
-  siteId: string
-}
-
-interface EventFormState {
-  kind: RegistryEventKind
-  siteId: string
-}
 
 const ACCEPTANCE_COLUMNS: Column<AwaitingAcceptanceSite>[] = [
   {
@@ -107,7 +85,6 @@ function Tile({ label, value, icon, caption, active = false, onClick }: TileProp
 export function UptimeRegistry() {
   const permissions = usePermissions()
   const navigate = useNavigate()
-  const { siteId: selectedSiteId } = useParams<{ siteId?: string }>()
   // "?tab=past" opens the Past reports tab straight away.
   const [searchParams] = useSearchParams()
 
@@ -125,22 +102,8 @@ export function UptimeRegistry() {
 
   const [tab, setTab] = useState<RegistryTab>(searchParams.get('tab') === 'past' ? 'past' : 'board')
   const [filter, setFilter] = useState<TileFilter | null>(null)
-  const [eventForm, setEventForm] = useState<EventFormState | null>(null)
-  // "Mark pending" and "Confirm DOWN": a site's pending confirmation (DECISIONS 088).
-  const [pendingFlow, setPendingFlow] = useState<PendingFlowState | null>(null)
-  // "Change power mode" for one site; keyed by formSeq like the event form.
-  const [powerSiteId, setPowerSiteId] = useState<string | null>(null)
-  // "Add a past outage" for one site (DECISIONS 093); keyed by formSeq too.
-  const [pastSiteId, setPastSiteId] = useState<string | null>(null)
-  // Each open of the form gets its own number, so the form mounts fresh and
-  // makes its own client_key.
-  const [formSeq, setFormSeq] = useState(0)
   const nowMs = useNow()
-  const [fuelSiteId, setFuelSiteId] = useState<string | null>(null)
-  const [faultOpen, setFaultOpen] = useState(false)
-  const [maintenanceOpen, setMaintenanceOpen] = useState(false)
-  // A customer's dispute or question, picked from a day or an outage.
-  const [request, setRequest] = useState<RequestChoice | null>(null)
+  const { flows, element: flowsElement } = useRegistryFlows(sites)
 
   // DOWN sites first, the longest-down at the top; then UP sites by name.
   const ordered = useMemo(
@@ -179,47 +142,6 @@ export function UptimeRegistry() {
     }
   }, [ordered, filter])
 
-  const selectedSite = selectedSiteId
-    ? (sites.find((site) => site.siteId === selectedSiteId) ?? null)
-    : null
-  const formSite = eventForm
-    ? (sites.find((site) => site.siteId === eventForm.siteId) ?? null)
-    : null
-  const pendingSite = pendingFlow
-    ? (sites.find((site) => site.siteId === pendingFlow.siteId) ?? null)
-    : null
-  const powerSite = powerSiteId ? (sites.find((site) => site.siteId === powerSiteId) ?? null) : null
-  const pastSite = pastSiteId ? (sites.find((site) => site.siteId === pastSiteId) ?? null) : null
-  const fuelSite = fuelSiteId ? (sites.find((site) => site.siteId === fuelSiteId) ?? null) : null
-
-  // A stale or mistyped site id in the URL goes back to the board rather than
-  // leaving an empty panel open.
-  useEffect(() => {
-    if (selectedSiteId && !boardQuery.isLoading && board && !selectedSite) {
-      navigate(ROUTES.UPTIME_REGISTRY, { replace: true })
-    }
-  }, [selectedSiteId, boardQuery.isLoading, board, selectedSite, navigate])
-
-  function openEventForm(kind: RegistryEventKind, siteId: string) {
-    setFormSeq((seq) => seq + 1)
-    setEventForm({ kind, siteId })
-  }
-
-  function openPending(mode: PendingFlowMode, siteId: string) {
-    setFormSeq((seq) => seq + 1)
-    setPendingFlow({ mode, siteId })
-  }
-
-  function openPowerMode(siteId: string) {
-    setFormSeq((seq) => seq + 1)
-    setPowerSiteId(siteId)
-  }
-
-  function openPastOutage(siteId: string) {
-    setFormSeq((seq) => seq + 1)
-    setPastSiteId(siteId)
-  }
-
   function toggleFilter(next: TileFilter) {
     setFilter((current) => (current === next ? null : next))
     setTab('board')
@@ -229,14 +151,14 @@ export function UptimeRegistry() {
     canSeeDetail,
     isStaff,
     can: permissions.can,
-    onRecord: (kind, site) => openEventForm(kind, site.siteId),
-    onPending: (mode, site) => openPending(mode, site.siteId),
-    onChangePowerMode: (site) => openPowerMode(site.siteId),
-    onAddPastOutage: (site) => openPastOutage(site.siteId),
-    onOpenFuel: (site) => setFuelSiteId(site.siteId),
-    onOpenEmails: (site) => navigate(`${ROUTES.UPTIME_REGISTRY}/${site.siteId}?tab=emails`),
-    onReportFault: () => setFaultOpen(true),
-    onPlanMaintenance: () => setMaintenanceOpen(true),
+    onRecord: (kind, site) => flows.record(kind, site.siteId),
+    onPending: (mode, site) => flows.pending(mode, site.siteId),
+    onChangePowerMode: (site) => flows.powerMode(site.siteId),
+    onAddPastOutage: (site) => flows.pastOutage(site.siteId),
+    onOpenFuel: (site) => flows.fuel(site.siteId),
+    onOpenEmails: (site) => navigate(`${registrySitePath(site.siteId)}?tab=emails`),
+    onReportFault: flows.reportFault,
+    onPlanMaintenance: flows.planMaintenance,
     nowMs,
   })
 
@@ -377,19 +299,19 @@ export function UptimeRegistry() {
         </>
       )}
 
-      {tab === 'outages' && <RegistryOutagesTab sites={ordered} onRequest={setRequest} />}
+      {tab === 'outages' && <RegistryOutagesTab sites={ordered} onRequest={flows.request} />}
 
       {tab === 'past' && (
         <PastReports
           sites={ordered}
           canSeeDetail={canSeeDetail}
-          onRequest={setRequest}
+          onRequest={flows.request}
           onOpenSite={(siteId, options) => {
             const query = new URLSearchParams()
-            if (options?.day) query.set('day', options.day)
+            if (options?.day) query.set('date', options.day)
             if (options?.tab) query.set('tab', options.tab)
             const suffix = query.size > 0 ? `?${query.toString()}` : ''
-            navigate(`${ROUTES.UPTIME_REGISTRY}/${siteId}${suffix}`)
+            navigate(`${registrySitePath(siteId)}${suffix}`)
           }}
           nowMs={nowMs}
         />
@@ -406,71 +328,7 @@ export function UptimeRegistry() {
         />
       )}
 
-      <SiteRegistryPanel
-        // A new site opens a fresh panel, so a link's ?tab= and ?day= are read again.
-        key={selectedSiteId ?? 'closed'}
-        site={selectedSite}
-        open={selectedSite !== null}
-        onClose={() => navigate(ROUTES.UPTIME_REGISTRY)}
-        onRecord={(kind) => selectedSite && openEventForm(kind, selectedSite.siteId)}
-        onPending={(mode) => selectedSite && openPending(mode, selectedSite.siteId)}
-        onChangePowerMode={() => selectedSite && openPowerMode(selectedSite.siteId)}
-        onAddPastOutage={() => selectedSite && openPastOutage(selectedSite.siteId)}
-        onOpenFuel={() => selectedSite && setFuelSiteId(selectedSite.siteId)}
-        onRequest={setRequest}
-      />
-
-      {eventForm && formSite && (
-        <RegistryEventPanel
-          key={formSeq}
-          kind={eventForm.kind}
-          site={formSite}
-          onClose={() => setEventForm(null)}
-        />
-      )}
-
-      {pendingFlow && pendingSite && (
-        <RegistryPendingPanel
-          key={`pending-${formSeq}`}
-          mode={pendingFlow.mode}
-          site={pendingSite}
-          onClose={() => setPendingFlow(null)}
-        />
-      )}
-
-      {powerSite && (
-        <PowerModePanel
-          key={`power-${formSeq}`}
-          site={powerSite}
-          onClose={() => setPowerSiteId(null)}
-        />
-      )}
-
-      {pastSite && (
-        <PastOutagePanel
-          key={`past-${formSeq}`}
-          site={pastSite}
-          onClose={() => setPastSiteId(null)}
-        />
-      )}
-
-      {fuelSite && (
-        <FuelPanel
-          open
-          onClose={() => setFuelSiteId(null)}
-          siteId={fuelSite.siteId}
-          siteName={fuelSite.siteName}
-        />
-      )}
-
-      {request?.kind === 'dispute' && (
-        <RaiseDisputeModal open onClose={() => setRequest(null)} target={request.target} />
-      )}
-      {request?.kind === 'ticket' && (
-        <CreateTicketModal open onClose={() => setRequest(null)} target={request.target} />
-      )}
-      <LogIncidentModal open={faultOpen} onClose={() => setFaultOpen(false)} />
-      <RequestMaintenanceModal open={maintenanceOpen} onClose={() => setMaintenanceOpen(false)} />
+      {flowsElement}
     </div>
   )
 }

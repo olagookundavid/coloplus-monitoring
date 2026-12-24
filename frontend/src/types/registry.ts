@@ -64,6 +64,13 @@ export interface RegistryToday {
   assumedMinutes: number
 }
 
+/** One stretch of a site's status, [from, to). */
+export interface RegistryStatusSpan {
+  value: RegistryStatus
+  from: string
+  to: string
+}
+
 export interface RegistryBoardSite {
   siteId: string
   siteName: string
@@ -87,6 +94,9 @@ export interface RegistryBoardSite {
   fuel?: RegistryFuel | null
   power?: RegistryPower | null
   today: RegistryToday
+  /** Today so far, from midnight (Lagos) to the board's asOf, as consecutive
+      stretches of the status: the board's bar of the day. */
+  todayStatus: RegistryStatusSpan[]
   live: boolean
   pendingEntries: number
   canChange: boolean

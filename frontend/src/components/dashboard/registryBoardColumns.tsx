@@ -3,18 +3,20 @@ import { Link } from 'react-router-dom'
 import { registrySitePath } from '../../constants'
 import type { RegistryBoardSite } from '../../types'
 import {
+  boardTodaySpans,
+  clockOrDateWAT,
   componentLabel,
-  formatElapsed,
   formatMinutesTotal,
-  formatTimeWAT,
   pendingIsStale,
   readingKindWord,
+  todayWords,
   watToday,
 } from '../../utils'
 import { BasisBadge, Button, RowActions, StatusBadge, type Column, type RowAction } from '../ui'
 import type { RegistryEventKind } from './RegistryEventPanel'
 import type { PendingFlowMode } from './RegistryPendingPanel'
 import { RegistryStatusBadge } from './RegistryStatusBadge'
+import { TimelineBar } from './UptimeTimeline'
 
 export interface RegistryBoardColumnOptions {
   /** True when the person holds registry.detail: the generator, grid, fuel
@@ -38,18 +40,6 @@ export interface RegistryBoardColumnOptions {
   onPlanMaintenance: () => void
   /** The current time, so elapsed times are not worked out while rendering. */
   nowMs: number
-}
-
-/** "12:42" for today, "25 Nov 12:42" for an earlier day. */
-function sinceLabel(iso: string): string {
-  const day = new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' })
-  if (day === watToday()) return formatTimeWAT(iso)
-  const date = new Date(iso).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'Africa/Lagos',
-  })
-  return `${date} ${formatTimeWAT(iso)}`
 }
 
 const SUB = 'mt-0.5 text-xs text-text-muted'
@@ -108,13 +98,9 @@ export function buildRegistryBoardColumns(
                 : ''
             }
           />
-          {!site.statusSince ? (
-            isStaff && <p className={SUB}>No change recorded today</p>
-          ) : (
-            <p className={SUB}>
-              since {sinceLabel(site.statusSince)} · {formatElapsed(site.statusSince, nowMs)}
-            </p>
-          )}
+          {/* An UP site is described by today, never by how long ago it last
+              changed ("up since two weeks ago" reads as a record nobody looks at). */}
+          {todayWords(site, nowMs) && <p className={SUB}>{todayWords(site, nowMs)}</p>}
           {site.status === 'pending_confirmation' && (
             <p
               className={
@@ -160,7 +146,7 @@ export function buildRegistryBoardColumns(
               <>
                 <StatusBadge label="Generator running" tone="warning" />
                 {site.generatorSince && (
-                  <p className={SUB}>since {sinceLabel(site.generatorSince)}</p>
+                  <p className={SUB}>since {clockOrDateWAT(site.generatorSince, nowMs)}</p>
                 )}
               </>
             ) : site.generator === 'stopped' ? (
@@ -236,7 +222,15 @@ export function buildRegistryBoardColumns(
     header: 'Today',
     accessor: (site) => site.today.downtimeMinutes,
     cell: (site) => (
-      <div className="min-w-36">
+      <div className="min-w-44">
+        <div className="mb-1.5" title="Today from midnight to now">
+          <TimelineBar
+            spans={boardTodaySpans(site.todayStatus)}
+            date={watToday(new Date(nowMs))}
+            nowMs={nowMs}
+            size="xs"
+          />
+        </div>
         <p className="text-sm text-text">
           {formatMinutesTotal(site.today.downtimeMinutes)} down · {site.today.outages}{' '}
           {site.today.outages === 1 ? 'outage' : 'outages'}

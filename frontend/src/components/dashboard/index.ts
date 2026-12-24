@@ -151,8 +151,22 @@ export type { SitePowerBreakdownProps } from './SitePowerBreakdown'
 export type { SiteOperationsFormProps } from './SiteOperationsForm'
 export { AlertRecipientsCard } from './AlertRecipientsCard'
 export type { AlertRecipientsCardProps } from './AlertRecipientsCard'
-export { SiteRegistryPanel } from './SiteRegistryPanel'
-export type { SiteRegistryPanelProps } from './SiteRegistryPanel'
+export {
+  DayUptimeTimeline,
+  PeriodUptimeTimeline,
+  TimelineAxis,
+  TimelineBar,
+  TimelineLegend,
+} from './UptimeTimeline'
+export type {
+  DayUptimeTimelineProps,
+  PeriodUptimeTimelineProps,
+  TimelineBarProps,
+} from './UptimeTimeline'
+export { SitePowerTrend } from './SitePowerTrend'
+export type { SitePowerTrendProps } from './SitePowerTrend'
+export { useRegistryFlows } from './useRegistryFlows'
+export type { RegistryFlows } from './useRegistryFlows'
 export { buildRegistryBoardColumns } from './registryBoardColumns'
 export type { RegistryBoardColumnOptions } from './registryBoardColumns'
 export {

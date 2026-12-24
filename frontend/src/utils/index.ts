@@ -100,6 +100,21 @@ export {
   trackSentence,
 } from './registryDisplay'
 export type { HourPiece } from './registryDisplay'
+export {
+  DAY_MS,
+  REPORT_PERIODS,
+  boardTodaySpans,
+  clockOrDateWAT,
+  daySpans,
+  dayStartMs,
+  dayTrackSpans,
+  periodRange,
+  periodTitle,
+  shiftPeriod,
+  timelineClock,
+  todayWords,
+} from './registryTimeline'
+export type { ReportPeriod, TimelineSpan } from './registryTimeline'
 export { siteOperationsErrors, parseOptionalNumber } from './registryValidation'
 export {
   readingEveryPhrase,

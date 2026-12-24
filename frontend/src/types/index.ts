@@ -190,6 +190,7 @@ export type {
   PowerBreakdown,
   RegistryToday,
   RegistryBoardSite,
+  RegistryStatusSpan,
   RegistryBoardSummary,
   AwaitingAcceptanceSite,
   RegistryBoard,

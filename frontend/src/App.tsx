@@ -20,6 +20,8 @@ import { lazyNamed } from './utils'
 // it gets its own lazy group; RegistryLayout picks the customer or staff shell.
 const RegistryLayout = lazyNamed(() => import('./pages/registry/RegistryLayout'), 'RegistryLayout')
 const UptimeRegistry = lazyNamed(() => import('./pages/registry/UptimeRegistry'), 'UptimeRegistry')
+// A site's own report page, opened from the board (a full page, not a panel).
+const SiteReport = lazyNamed(() => import('./pages/registry/SiteReport'), 'SiteReport')
 // Performance is one address for every role; the page picks the customer's or
 // the staff's tabs from what the person holds.
 const Performance = lazyNamed(() => import('./pages/registry/Performance'), 'Performance')
@@ -36,7 +38,10 @@ const CustomerPerformance = lazyNamed(
 const Requests = lazyNamed(() => import('./pages/customer/Requests'), 'Requests')
 // The Exports tab's PDF preview, for both portals, is its own route with no
 // portal layout at all -- see ROUTES.EXPORT_PRINT_PATTERN below.
-const ExportPrintView = lazyNamed(() => import('./pages/exports/ExportPrintView'), 'ExportPrintView')
+const ExportPrintView = lazyNamed(
+  () => import('./pages/exports/ExportPrintView'),
+  'ExportPrintView'
+)
 
 const OpsLayout = lazyNamed(() => import('./pages/ops/OpsLayout'), 'OpsLayout')
 const OpsUsers = lazyNamed(() => import('./pages/ops/Users'), 'Users')
@@ -107,7 +112,7 @@ export function App() {
           }
         >
           <Route path={ROUTES.UPTIME_REGISTRY} element={<UptimeRegistry />} />
-          <Route path={ROUTES.UPTIME_REGISTRY_SITE_PATTERN} element={<UptimeRegistry />} />
+          <Route path={ROUTES.UPTIME_REGISTRY_SITE_PATTERN} element={<SiteReport />} />
           <Route path={ROUTES.PERFORMANCE} element={<Performance />} />
         </Route>
 

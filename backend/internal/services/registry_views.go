@@ -45,8 +45,11 @@ type BoardSite struct {
 	PowerMode    PowerChoice
 	PowerSources []PowerChoice
 	Today        domain.RegistryFigures
-	Pending      int
-	CanChange    bool
+	// TodayStatus is the status track from local midnight to now, as consecutive
+	// spans: what today looked like so far, for the board's bar of the day.
+	TodayStatus []domain.RegistrySpan
+	Pending     int
+	CanChange   bool
 	// TrackedUntil is where the site was last checked in to (DECISIONS 106) and
 	// CheckinDueAt when the next update is due under the longest acceptable gap;
 	// staff only, nil when the site was never checked in.
@@ -195,8 +198,9 @@ func (s *RegistryService) Board(ctx context.Context, actor domain.Actor, region 
 		st := domain.StateAt(ev, domain.TrackStatus, now)
 		row := BoardSite{
 			Site: site, Status: st.Value, StatusSince: sinceOrNil(st.Since),
-			Today:     domain.RegistryDayFigures(ev, dayStart, now),
-			CanChange: canRecord && actor.CanAccessSite(site.ID),
+			Today:       domain.RegistryDayFigures(ev, dayStart, now),
+			TodayStatus: domain.RegistrySpans(ev, domain.TrackStatus, dayStart, now),
+			CanChange:   canRecord && actor.CanAccessSite(site.ID),
 		}
 		if t, ok := trackedUntil[site.ID]; ok {
 			tt, due := t, t.Add(s.checkinGap())

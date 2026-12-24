@@ -115,6 +115,7 @@ interface BoardSiteDTO {
   fuel?: FuelDTO | null
   power?: PowerDTO | null
   today: TodayDTO
+  today_status?: { value: string; from: string; to: string }[]
   live?: boolean
   pending_entries?: number
   can_change?: boolean
@@ -207,6 +208,11 @@ function mapBoardSite(dto: BoardSiteDTO): RegistryBoardSite {
     fuel: mapFuel(dto.fuel),
     power: mapPower(dto.power),
     today: mapToday(dto.today),
+    todayStatus: (dto.today_status ?? []).map((span) => ({
+      value: span.value as RegistryStatus,
+      from: span.from,
+      to: span.to,
+    })),
     live: dto.live ?? true,
     pendingEntries: dto.pending_entries ?? 0,
     canChange: dto.can_change ?? false,
