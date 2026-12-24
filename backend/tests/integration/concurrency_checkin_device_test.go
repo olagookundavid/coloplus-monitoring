@@ -22,9 +22,12 @@ func TestRegistryCheckin_SimultaneousRetriesAreOneCheckin(t *testing.T) {
 	yesterday := now.In(w.loc).AddDate(0, 0, -1).Format("2006-01-02")
 	w.expect(w.call("PUT", "/api/v1/sites/"+w.site+"/operations", map[string]any{"registry_started_on": yesterday}, w.admin), 200)
 	ago := func(d time.Duration) string { return now.Add(-d).UTC().Format(time.RFC3339) }
+	// Tracked to 40 minutes ago first, so the twins' span is the last 40 minutes
+	// and the downtime falls inside it at any time of day, midnight included.
+	w.expect(w.call("POST", "/api/v1/sites/"+w.site+"/registry/check-in", map[string]any{"to": ago(40 * time.Minute)}, w.reporter), 201)
 	body := map[string]any{
 		"client_key": uniq("twin"),
-		"outages":    []any{map[string]any{"from": ago(2 * time.Hour), "to": ago(90 * time.Minute), "reason_code": "grid_outage"}},
+		"outages":    []any{map[string]any{"from": ago(30 * time.Minute), "to": ago(20 * time.Minute), "reason_code": "grid_outage"}},
 	}
 
 	const copies = 6
