@@ -4,6 +4,7 @@ import type {
   FuelEntry,
   FuelEntryKind,
   FuelEstimate,
+  FuelSettings,
   FuelStatus,
   FuelVariance,
   RecordFuelInput,
@@ -158,5 +159,47 @@ export async function voidFuelEntry(id: string, reason: string): Promise<FuelEnt
     return mapEntry(data)
   } catch (error) {
     throw mapAxiosError(error, 'Could not void this entry.')
+  }
+}
+
+// GET|PUT /sites/:id/fuel-settings (DECISIONS 100): for whoever holds
+// fuel.configure or sites.configure. A PUT replaces all three values; null
+// clears one. It touches no other operating value.
+interface FuelSettingsDTO {
+  consumption_lph?: number | null
+  tank_capacity_litres?: number | null
+  fuel_threshold_litres?: number | null
+}
+
+function mapFuelSettings(dto: FuelSettingsDTO): FuelSettings {
+  return {
+    consumptionLph: dto.consumption_lph ?? null,
+    tankCapacityLitres: dto.tank_capacity_litres ?? null,
+    fuelThresholdLitres: dto.fuel_threshold_litres ?? null,
+  }
+}
+
+export async function fetchFuelSettings(siteId: string): Promise<FuelSettings> {
+  try {
+    const { data } = await getApi().get<FuelSettingsDTO>(`/sites/${siteId}/fuel-settings`)
+    return mapFuelSettings(data)
+  } catch (error) {
+    throw mapAxiosError(error, "Could not load this site's fuel settings.")
+  }
+}
+
+export async function saveFuelSettings(
+  siteId: string,
+  settings: FuelSettings
+): Promise<FuelSettings> {
+  try {
+    const { data } = await getApi().put<FuelSettingsDTO>(`/sites/${siteId}/fuel-settings`, {
+      consumption_lph: settings.consumptionLph,
+      tank_capacity_litres: settings.tankCapacityLitres,
+      fuel_threshold_litres: settings.fuelThresholdLitres,
+    })
+    return mapFuelSettings(data)
+  } catch (error) {
+    throw mapAxiosError(error, "Could not save this site's fuel settings.")
   }
 }

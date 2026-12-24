@@ -8,10 +8,12 @@ import {
   DataRecencyIndicator,
   FuelPanel,
   MySiteCard,
-  SiteProfilePanel,
 } from '../../components/dashboard'
 import { SkeletonCardGrid } from '../../components/skeletons'
 import { Input, Tabs, type TabItem } from '../../components/ui'
+import { useNavigate } from 'react-router-dom'
+
+import { registrySitePath } from '../../constants'
 import { useMySites, usePermissions } from '../../hooks'
 import type { MySiteRow } from '../../types'
 import { actionFor } from '../../utils'
@@ -65,7 +67,7 @@ export function MySites() {
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
-  const [detailsSite, setDetailsSite] = useState<MySiteRow | null>(null)
+  const navigate = useNavigate()
   const [fuelTarget, setFuelTarget] = useState<MySiteRow | null>(null)
 
   const regionLabel = useMemo(() => deriveRegionLabel(rows), [rows])
@@ -125,7 +127,7 @@ export function MySites() {
               key={row.siteId}
               site={row}
               onReport={() => openReport(row)}
-              onDetails={() => setDetailsSite(row)}
+              onDetails={() => navigate(`${registrySitePath(row.siteId)}?tab=about`)}
               onFuel={canSeeFuel ? () => setFuelTarget(row) : undefined}
             />
           ))}
@@ -142,13 +144,6 @@ export function MySites() {
           mode={reportTarget.mode}
         />
       )}
-
-      <SiteProfilePanel
-        site={detailsSite}
-        open={Boolean(detailsSite)}
-        onClose={() => setDetailsSite(null)}
-        onOpenReport={() => detailsSite && openReport(detailsSite)}
-      />
 
       {fuelTarget && (
         <FuelPanel

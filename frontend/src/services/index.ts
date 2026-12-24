@@ -8,6 +8,9 @@ export {
   setupMfa,
   enableMfa,
   regenerateRecoveryCodes,
+  fetchRememberedDevices,
+  forgetRememberedDevice,
+  logoutEveryone,
   mapAxiosError,
   AuthApiError,
 } from './auth'
@@ -76,6 +79,7 @@ export type { CreateUserRequest, UpdateUserPatch } from './users'
 export {
   fetchAdminSites,
   fetchSiteProfiles,
+  fetchSiteProfile,
   createSiteProfile,
   updateSiteProfile,
 } from './adminSites'
@@ -121,7 +125,13 @@ export {
   approveIncidentCorrection,
   rejectIncidentCorrection,
 } from './incidentCorrections'
-export { fetchFuelStatus, recordFuel, voidFuelEntry } from './fuel'
+export {
+  fetchFuelStatus,
+  recordFuel,
+  voidFuelEntry,
+  fetchFuelSettings,
+  saveFuelSettings,
+} from './fuel'
 export { fetchAttachments, fetchDownloadUrl, uploadAndRegisterAttachment } from './attachments'
 export type { UploadAttachmentInput } from './attachments'
 export { fetchNotifications, retryNotification } from './notifications'
@@ -177,3 +187,4 @@ export {
   createDowntimeReason,
   updateDowntimeReason,
 } from './downtimeReasons'
+export { fetchCompliance, fetchSiteCheckins, recordCheckin, voidCheckin } from './registryCheckins'

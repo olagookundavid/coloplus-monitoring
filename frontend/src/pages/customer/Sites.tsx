@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
-import { useNavigate, useParams } from 'react-router-dom'
 
 import {
   CONDITION_FILTER_OPTIONS,
@@ -10,22 +9,18 @@ import {
   periodToDateRange,
   SITE_COLUMNS,
   SiteAttentionBanner,
-  SiteDetailPanel,
 } from '../../components/dashboard'
 import { AlertBanner, DataTable, Select } from '../../components/ui'
-import { ROUTES } from '../../constants'
+import { registrySitePath } from '../../constants'
 import { usePortfolioOverview } from '../../hooks'
 import type { PortfolioSite } from '../../types'
 import { useDashboardFilters } from './CustomerLayout'
 
 export function Sites() {
-  const { region, setRegion, period, setPeriod, quality, setQuality, openCreateTicket } =
-    useDashboardFilters()
+  const { region, setRegion, period, setPeriod, quality, setQuality } = useDashboardFilters()
   const [conditionFilter, setConditionFilter] = useState<
     PortfolioSite['condition'] | 'All conditions'
   >('All conditions')
-  const { id: selectedSiteId } = useParams<{ id?: string }>()
-  const navigate = useNavigate()
 
   const sitesQuery = usePortfolioOverview({
     region,
@@ -33,22 +28,11 @@ export function Sites() {
     ...periodToDateRange(period),
   })
   const sites = sitesQuery.data?.sites ?? NO_SITES
-  const selectedSite = selectedSiteId
-    ? (sites.find((site) => site.id === selectedSiteId) ?? null)
-    : null
 
   const filteredSites = useMemo(() => {
     if (conditionFilter === 'All conditions') return sites
     return sites.filter((site) => site.condition === conditionFilter)
   }, [sites, conditionFilter])
-
-  // A stale or mistyped site id in the URL — send the customer back to the
-  // list rather than leaving the panel open with nothing to show.
-  useEffect(() => {
-    if (selectedSiteId && !sitesQuery.isLoading && !selectedSite) {
-      navigate(ROUTES.CUSTOMER_SITES, { replace: true })
-    }
-  }, [selectedSiteId, sitesQuery.isLoading, selectedSite, navigate])
 
   return (
     <div className="flex flex-col gap-6">
@@ -92,7 +76,7 @@ export function Sites() {
           columns={SITE_COLUMNS}
           getRowId={(site) => site.id}
           loading={sitesQuery.isLoading}
-          onRowClick={(site) => navigate(`${ROUTES.CUSTOMER_SITES}/${site.id}`)}
+          getRowHref={(site) => registrySitePath(site.id)}
           searchPlaceholder="Search sites or ID..."
           emptyMessage="No sites match this filter."
           headerActions={
@@ -115,13 +99,6 @@ export function Sites() {
           }
         />
       </div>
-
-      <SiteDetailPanel
-        site={selectedSite}
-        open={Boolean(selectedSite)}
-        onClose={() => navigate(ROUTES.CUSTOMER_SITES)}
-        onCreateTicket={() => openCreateTicket(selectedSite?.id)}
-      />
     </div>
   )
 }

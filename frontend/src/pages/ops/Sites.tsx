@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
-import { DocumentArrowUpIcon, EyeIcon, PencilSquareIcon, PlusIcon } from '@heroicons/react/24/outline'
-
 import {
-  DashboardPageHeader,
-  ImportSitesModal,
-  SiteFormPanel,
-  SiteViewPanel,
-} from '../../components/dashboard'
+  DocumentArrowUpIcon,
+  EyeIcon,
+  PencilSquareIcon,
+  PlusIcon,
+} from '@heroicons/react/24/outline'
+
+import { DashboardPageHeader, ImportSitesModal, SiteFormPanel } from '../../components/dashboard'
 import {
   Button,
   DataTable,
@@ -15,6 +15,9 @@ import {
   type Column,
   type RowAction,
 } from '../../components/ui'
+import { Link, useNavigate } from 'react-router-dom'
+
+import { registrySitePath } from '../../constants'
 import { usePermissions, useSiteProfiles } from '../../hooks'
 import { POWER_SOURCE_LABELS, type SiteProfile } from '../../types'
 import { siteStatusLabel } from '../../utils'
@@ -23,6 +26,7 @@ const NO_SITES: SiteProfile[] = []
 
 export function Sites() {
   const { can } = usePermissions()
+  const navigate = useNavigate()
   const canManage = can('sites.manage')
   const sitesQuery = useSiteProfiles()
   const sites = sitesQuery.data ?? NO_SITES
@@ -30,7 +34,6 @@ export function Sites() {
   const [createOpen, setCreateOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [editSite, setEditSite] = useState<SiteProfile | null>(null)
-  const [viewSite, setViewSite] = useState<SiteProfile | null>(null)
 
   const columns: Column<SiteProfile>[] = useMemo(
     () => [
@@ -45,6 +48,14 @@ export function Sites() {
       {
         header: 'Name',
         accessor: (site) => site.name,
+        cell: (site) => (
+          <Link
+            to={registrySitePath(site.id)}
+            className="font-medium text-text hover:text-primary-700 hover:underline"
+          >
+            {site.name}
+          </Link>
+        ),
       },
       {
         header: 'Type',
@@ -78,9 +89,9 @@ export function Sites() {
         cell: (site) => {
           const actions: RowAction[] = [
             {
-              label: 'View',
+              label: 'Open site page',
               icon: EyeIcon,
-              onClick: () => setViewSite(site),
+              onClick: () => navigate(`${registrySitePath(site.id)}?tab=about`),
             },
           ]
           if (canManage) {
@@ -94,7 +105,7 @@ export function Sites() {
         },
       },
     ],
-    [canManage]
+    [canManage, navigate]
   )
 
   return (
@@ -139,8 +150,6 @@ export function Sites() {
       />
 
       <ImportSitesModal open={importOpen} onClose={() => setImportOpen(false)} />
-
-      <SiteViewPanel site={viewSite} open={Boolean(viewSite)} onClose={() => setViewSite(null)} />
     </div>
   )
 }

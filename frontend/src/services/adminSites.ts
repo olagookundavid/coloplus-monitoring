@@ -137,6 +137,16 @@ export async function fetchSiteProfiles(): Promise<SiteProfile[]> {
   }
 }
 
+/** One site's full record (GET /sites/:id), for anyone who can see the site. */
+export async function fetchSiteProfile(id: string): Promise<SiteProfile> {
+  try {
+    const { data } = await getApi().get<SiteDTO>(`/sites/${id}`)
+    return mapSiteProfile(data)
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not load this site.')
+  }
+}
+
 export async function createSiteProfile(input: SiteProfileInput): Promise<SiteProfile> {
   try {
     const { data } = await getApi().post<SiteDTO>('/sites', toSiteRequestBody(input))

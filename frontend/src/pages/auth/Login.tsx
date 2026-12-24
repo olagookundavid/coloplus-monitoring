@@ -16,6 +16,7 @@ import { useAuth } from '../../contexts'
 import { useLoginMutation } from '../../hooks'
 import { AuthApiError } from '../../services'
 import {
+  formatDateTimeWAT,
   getFieldErrors,
   landingRouteFor,
   loginSchema,
@@ -27,7 +28,7 @@ import {
 
 const INITIAL_MFA_VALUES: MfaCodeFormValues = { code: '' }
 
-// "Keep me signed in on this device" only remembers the *email*, for
+// "Remember my email on this device" only remembers the *email*, for
 // autofill convenience — never the password. Storing a password in
 // localStorage would be readable by any XSS on the page; the browser's own
 // password manager already handles that part securely (autoComplete
@@ -74,6 +75,10 @@ export function Login() {
   const [mfaTouched, setMfaTouched] = useState(false)
   const [useRecoveryCode, setUseRecoveryCode] = useState(false)
   const [rememberMe, setRememberMe] = useState(() => Boolean(readRememberedEmail()))
+  // "Remember this device" (DECISIONS 105): sent only with the code, so the
+  // server can skip the code step for this browser next time. The browser
+  // keeps the secret in its own HttpOnly cookie; the app stores nothing.
+  const [rememberDevice, setRememberDevice] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -93,9 +98,15 @@ export function Login() {
   }
 
   // Shared by both steps: login is one call resubmitted whole with
-  // `totpCode` filled in, not a separate "verify" endpoint.
+  // `totpCode` filled in, not a separate "verify" endpoint. A remembered
+  // browser gets `ok` straight from the first (email and password) call and
+  // goes on below without ever seeing the code step.
   async function completeLogin(totpCode?: string) {
-    const result = await loginMutation.mutateAsync({ ...values, totpCode })
+    const result = await loginMutation.mutateAsync({
+      ...values,
+      totpCode,
+      rememberDevice: totpCode ? rememberDevice : undefined,
+    })
     if (result.status === 'mfa_required') {
       setStep('mfa')
       setMfaValues(INITIAL_MFA_VALUES)
@@ -107,7 +118,11 @@ export function Login() {
     // Not actually in the dashboard yet if MFA enrollment is still required —
     // the welcome toast belongs at the point they're really authenticated in.
     if (!result.mfaSetupRequired) {
-      toast.success('Welcome back.')
+      toast.success(
+        result.deviceRemembered && result.deviceExpiresAt
+          ? `Welcome back. This browser won't ask for a code until ${formatDateTimeWAT(result.deviceExpiresAt)} WAT.`
+          : 'Welcome back.'
+      )
     }
     const destination = result.mfaSetupRequired
       ? ROUTES.MFA_SETUP
@@ -166,6 +181,7 @@ export function Login() {
     setValues((current) => ({ ...current, password: '' }))
     setMfaValues(INITIAL_MFA_VALUES)
     setUseRecoveryCode(false)
+    setRememberDevice(false)
     setFormError(null)
     setSubmitted(false)
     setMfaTouched(false)
@@ -210,6 +226,16 @@ export function Login() {
               {formError}
             </div>
           )}
+
+          {/* Above the code: a full 6-digit code submits itself, so the box is
+              ticked first. */}
+          <Checkbox
+            id="login-remember-device"
+            label="Remember this device for 3 months"
+            hint="This browser won't ask for a code until then. Your password is still needed every time. Don't tick this on a shared computer."
+            checked={rememberDevice}
+            onChange={(event) => setRememberDevice(event.target.checked)}
+          />
 
           <Field
             label="Verification code"
@@ -303,7 +329,7 @@ export function Login() {
         </div>
 
         <Checkbox
-          label="Keep me signed in on this device"
+          label="Remember my email on this device"
           checked={rememberMe}
           onChange={(event) => setRememberMe(event.target.checked)}
         />

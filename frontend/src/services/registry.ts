@@ -102,6 +102,8 @@ interface BoardSiteDTO {
   status_since: string | null
   status_basis?: RegistryStatusBasis
   confirm_entry_id?: string
+  tracked_until?: string
+  checkin_due_at?: string
   reason?: ReasonDTO | null
   incident?: IncidentRefDTO | null
   /** A customer gets the outage's id and reference instead of `incident`. */
@@ -217,6 +219,8 @@ function mapBoardSite(dto: BoardSiteDTO): RegistryBoardSite {
     pendingEntries: dto.pending_entries ?? 0,
     canChange: dto.can_change ?? false,
     confirmEntryId: dto.confirm_entry_id,
+    trackedUntil: dto.tracked_until,
+    checkinDueAt: dto.checkin_due_at,
   }
 }
 
@@ -293,6 +297,8 @@ interface DayDTO {
   continues_next_day?: boolean
   revision?: number
   revised_at?: string
+  verified_minutes?: number
+  unverified_minutes?: number
 }
 
 interface EventDTO {
@@ -376,6 +382,8 @@ function mapDay(dto: DayDTO): RegistryDay {
     continuesNextDay: dto.continues_next_day,
     revision: dto.revision,
     revisedAt: dto.revised_at,
+    verifiedMinutes: dto.verified_minutes,
+    unverifiedMinutes: dto.unverified_minutes,
   }
 }
 

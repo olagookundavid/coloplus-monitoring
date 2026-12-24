@@ -85,7 +85,9 @@ export function MySiteCard({ site, onReport, onDetails, onFuel }: MySiteCardProp
             <p
               className={`mt-1 text-lg font-bold ${site.fuel.low || site.fuel.empty ? 'text-warning-700' : 'text-text'}`}
             >
-              {site.fuel.litres == null ? '—' : `${Math.round(site.fuel.litres).toLocaleString()} L`}
+              {site.fuel.litres == null
+                ? '—'
+                : `${Math.round(site.fuel.litres).toLocaleString()} L`}
             </p>
             {(site.fuel.low || site.fuel.empty) && (
               <StatusBadge
@@ -110,7 +112,7 @@ export function MySiteCard({ site, onReport, onDetails, onFuel }: MySiteCardProp
         </div>
         <div className="min-w-28 flex-1">
           <Button variant="outline" fullWidth onClick={onDetails}>
-            Site details
+            Open site page
           </Button>
         </div>
         {onFuel && (

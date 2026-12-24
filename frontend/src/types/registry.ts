@@ -103,6 +103,12 @@ export interface RegistryBoardSite {
   /** The pending entry to confirm while the status is pending_confirmation;
       sent only to someone who can record. */
   confirmEntryId?: string
+  /** Where the site was last checked in to (DECISIONS 106); staff only,
+      absent for a site never checked in. */
+  trackedUntil?: string
+  /** When the next update is due: trackedUntil plus the longest acceptable
+      gap. Past it, the site is overdue for a check-in. Staff only. */
+  checkinDueAt?: string
 }
 
 export interface RegistryBoardSummary {
@@ -195,6 +201,10 @@ export interface RegistryDay {
       after it closed (a late entry was approved, or an entry was voided). */
   revision?: number
   revisedAt?: string
+  /** Staff only (DECISIONS 106): minutes a check-in or a reported outage
+      covers, and the rest, which still read UP but nobody vouched for. */
+  verifiedMinutes?: number
+  unverifiedMinutes?: number
 }
 
 export interface RegistryEvent {
@@ -592,4 +602,88 @@ export interface PowerBreakdown {
   options: PowerBreakdownOption[]
   lines: PowerBreakdownLine[]
   total: PowerBreakdownLine
+}
+
+// Check-ins and reporting compliance (DECISIONS 106). Coloplus staff only: the
+// endpoints refuse the customer role and none of this is shown to a customer.
+
+export interface RegistryCheckin {
+  id: string
+  siteId: string
+  coversFrom: string
+  coversTo: string
+  enteredAt: string
+  enteredByName?: string
+  note?: string
+  /** False when it was entered more than 15 minutes after its end. */
+  live: boolean
+  /** True when the span was cut to the longest one a check-in may attest (48 h). */
+  clamped: boolean
+  state: 'active' | 'voided'
+  voidReason?: string
+  voidedAt?: string
+  voidedByName?: string
+}
+
+export interface SiteCheckins {
+  checkins: RegistryCheckin[]
+  /** Where the last check-in ended; null when the site was never checked in. */
+  trackedUntil: string | null
+  dueAt: string | null
+  gapMinutes: number
+}
+
+export interface CheckinOutageInput {
+  from: string
+  to: string
+  reasonCode: string
+  note?: string
+}
+
+export interface RecordCheckinInput {
+  siteId: string
+  /** The time the site was last seen up; now when left out. */
+  to?: string
+  note?: string
+  outages: CheckinOutageInput[]
+  clientKey: string
+}
+
+export interface RecordCheckinResult {
+  checkin: RegistryCheckin
+  /** How many of the outages sent wait for a supervisor. */
+  pendingOutages: number
+  repeated: boolean
+}
+
+export interface ComplianceFigures {
+  expectedUpdates: number
+  actualUpdates: number
+  lateUpdates: number
+  missedUpdates: number
+  missingUpdates: number
+  downSlots: number
+  compliancePercent: number | null
+  verifiedPercent: number | null
+  eligibleMinutes: number
+  verifiedMinutes: number
+  unverifiedMinutes: number
+}
+
+export interface SiteCompliance {
+  siteId: string
+  siteName: string
+  tenantId: string
+  state: string
+  trackedUntil: string | null
+  totals: ComplianceFigures
+  days: { date: string; figures: ComplianceFigures }[]
+}
+
+export interface ComplianceReport {
+  from: string
+  to: string
+  gapMinutes: number
+  totals: ComplianceFigures
+  sites: SiteCompliance[]
 }

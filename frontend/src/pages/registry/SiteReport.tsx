@@ -8,7 +8,7 @@ import {
   ExclamationTriangleIcon,
   WrenchScrewdriverIcon,
 } from '@heroicons/react/24/outline'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import {
   AlertRecipientsCard,
@@ -19,12 +19,19 @@ import {
   PeriodUptimeTimeline,
   RegistryChangeList,
   RegistryStatusBadge,
+  SiteFuelSettingsForm,
   SiteOperationsForm,
   SiteOutageCard,
   SitePowerBreakdown,
   SitePowerDay,
   SitePowerRangesForm,
   SitePowerTrend,
+  SiteAboutSection,
+  SiteAcceptanceWorkflow,
+  SiteCheckinsSection,
+  SiteAcceptanceSection,
+  SiteMaintenanceSection,
+  SiteRequestsSection,
   StatCard,
   TimelineAxis,
   TimelineBar,
@@ -55,6 +62,7 @@ import {
   useRegistryBoard,
   useRegistryOutages,
   useRegistrySummary,
+  useSiteOverview,
   useSiteRegistry,
   useTickets,
 } from '../../hooks'
@@ -66,7 +74,9 @@ import {
   boardTodaySpans,
   componentLabel,
   formatDateTimeWAT,
+  clockOrDateWAT,
   formatElapsed,
+  formatMinutesWords,
   formatMinutesTotal,
   formatPercent,
   formatTimeWAT,
@@ -80,7 +90,20 @@ import {
   type ReportPeriod,
 } from '../../utils'
 
-type ReportTab = 'report' | 'changes' | 'outage' | 'power' | 'fuel' | 'past' | 'emails' | 'settings'
+type ReportTab =
+  | 'report'
+  | 'changes'
+  | 'outage'
+  | 'power'
+  | 'fuel'
+  | 'past'
+  | 'checkins'
+  | 'about'
+  | 'requests'
+  | 'maintenance'
+  | 'acceptance'
+  | 'emails'
+  | 'settings'
 
 const TABS: ReportTab[] = [
   'report',
@@ -89,6 +112,11 @@ const TABS: ReportTab[] = [
   'power',
   'fuel',
   'past',
+  'checkins',
+  'about',
+  'requests',
+  'maintenance',
+  'acceptance',
   'emails',
   'settings',
 ]
@@ -198,12 +226,18 @@ export function SiteReport() {
   const daily = useDownloadDailySummariesMutation()
   const [powerDownloading, setPowerDownloading] = useState(false)
 
+  // The site's own record (profile, acceptance, disputes): for every site the
+  // person can see, live or not yet. A site not on the board (still being
+  // built or accepted) gets the page without the registry parts.
+  const overviewQuery = useSiteOverview(siteId)
+  const overview = overviewQuery.data
+
   // A stale or mistyped site id goes back to the board rather than an empty page.
   useEffect(() => {
-    if (siteId && !boardQuery.isLoading && board && !site) {
+    if (siteId && !boardQuery.isLoading && board && !site && overviewQuery.isError) {
       navigate(ROUTES.UPTIME_REGISTRY, { replace: true })
     }
-  }, [siteId, boardQuery.isLoading, board, site, navigate])
+  }, [siteId, boardQuery.isLoading, board, site, overviewQuery.isError, navigate])
 
   const canSeeDetail = permissions.can('registry.detail')
   const canSeeFuel = permissions.can('fuel.read')
@@ -212,18 +246,33 @@ export function SiteReport() {
   const canConfigure = permissions.can('sites.configure')
   const canConfigureEmails = permissions.can('alerts.configure')
   const canExport = permissions.can('exports.create')
+  // Coloplus staff (not the customer's people): check-ins and tracking are theirs.
+  const isStaff = !permissions.can('published.read')
 
   const tabs: { value: ReportTab; label: string }[] = [
     { value: 'report', label: 'Report' },
-    {
-      value: 'changes',
-      label:
-        site && site.pendingEntries > 0 ? `Changes (${site.pendingEntries} waiting)` : 'Changes',
-    },
+    ...(isStaff
+      ? [
+          {
+            value: 'changes' as const,
+            label:
+              site && site.pendingEntries > 0
+                ? `Changes (${site.pendingEntries} waiting)`
+                : 'Changes',
+          },
+        ]
+      : []),
     ...(canSeeOutage ? [{ value: 'outage' as const, label: 'Outage' }] : []),
     ...(canSeeDetail ? [{ value: 'power' as const, label: 'Power detail' }] : []),
     ...(canSeeFuel ? [{ value: 'fuel' as const, label: 'Fuel' }] : []),
     { value: 'past', label: 'Past reports' },
+    ...(isStaff ? [{ value: 'checkins' as const, label: 'Check-ins' }] : []),
+    { value: 'about', label: 'About' },
+    { value: 'requests', label: 'Requests' },
+    { value: 'maintenance', label: 'Maintenance' },
+    ...(overview?.acceptance || permissions.can('acceptance.manage')
+      ? [{ value: 'acceptance' as const, label: 'Acceptance' }]
+      : []),
     ...(canConfigureEmails ? [{ value: 'emails' as const, label: 'Who is emailed' }] : []),
     ...(canConfigure ? [{ value: 'settings' as const, label: 'Settings' }] : []),
   ]
@@ -282,6 +331,100 @@ export function SiteReport() {
     ],
     [nowMs]
   )
+
+  const canRaiseDispute = permissions.can('published.read') && permissions.can('disputes.raise')
+  const canAsk = permissions.can('published.read') && permissions.can('tickets.raise')
+  function recordTab(current: ReportTab, id: string, name: string) {
+    const sectionProps = { siteId: id, overview, loading: overviewQuery.isLoading }
+    if (current === 'about') return <SiteAboutSection {...sectionProps} />
+    if (current === 'acceptance') {
+      // Coloplus's side (start, built, inspection, hold) for staff; the
+      // customer's own decision (inspect, accept, reject) for the customer.
+      return isStaff ? (
+        <SiteAcceptanceWorkflow site={{ id, name, tenantId: overview?.site?.tenantId ?? '' }} />
+      ) : (
+        <SiteAcceptanceSection {...sectionProps} siteName={name} />
+      )
+    }
+    if (current === 'maintenance') {
+      return (
+        <SiteMaintenanceSection
+          siteId={id}
+          onPlan={permissions.can('maintenance.request') ? flows.planMaintenance : undefined}
+        />
+      )
+    }
+    if (current === 'requests') {
+      return (
+        <SiteRequestsSection
+          {...sectionProps}
+          siteName={name}
+          onRaiseDispute={
+            canRaiseDispute
+              ? () => flows.request({ kind: 'dispute', target: { siteId: id, siteName: name } })
+              : undefined
+          }
+          onCreateTicket={
+            canAsk
+              ? () => flows.request({ kind: 'ticket', target: { siteId: id, siteName: name } })
+              : undefined
+          }
+        />
+      )
+    }
+    return null
+  }
+
+  // A site the person can see that is not live yet: its record, no registry.
+  if (!boardQuery.isLoading && board && !site && overview?.site) {
+    const record = overview.site
+    const notLiveTabs: { value: ReportTab; label: string }[] = [
+      ...(overview.acceptance || permissions.can('acceptance.manage')
+        ? [{ value: 'acceptance' as const, label: 'Acceptance' }]
+        : []),
+      { value: 'about', label: 'About' },
+      { value: 'requests', label: 'Requests' },
+      { value: 'maintenance', label: 'Maintenance' },
+      // The kW ranges are set before a site can go to inspection (DECISIONS 099).
+      ...(canConfigure ? [{ value: 'settings' as const, label: 'Settings' }] : []),
+    ]
+    const notLiveTab =
+      tabParam && notLiveTabs.some((item) => item.value === tabParam)
+        ? tabParam
+        : (notLiveTabs[0]?.value ?? 'about')
+    return (
+      <div className="flex flex-col gap-6">
+        <DashboardPageHeader
+          eyebrow="Site report"
+          title={record.name}
+          subtitle={`${record.tenantId} · ${record.state} · this site is not live yet, so it has no uptime record.`}
+          back={{ to: ROUTES.UPTIME_REGISTRY, label: 'Uptime Registry' }}
+        />
+        <AlertBanner
+          tone="info"
+          title="Not live yet"
+          description="Its uptime, power and reports start once it is accepted and goes live. Until then, here is its record and where acceptance stands."
+        />
+        <Tabs<ReportTab>
+          aria-label="Site sections"
+          items={notLiveTabs}
+          value={notLiveTab}
+          onChange={(next) => update({ tab: next })}
+        />
+        {recordTab(notLiveTab, record.id, record.name)}
+        {notLiveTab === 'settings' && (
+          <div className="flex flex-col gap-3">
+            <SitePowerRangesForm siteId={record.id} />
+            <div className="mt-4 border-t border-border pt-4">
+              <h3 className="text-base font-semibold text-text">Operating values</h3>
+              <SiteOperationsForm siteId={record.id} canEditStartDate={canConfigure} />
+            </div>
+          </div>
+        )}
+        {flowsElement}
+      </div>
+    )
+  }
 
   if (boardQuery.isLoading || !site || !board) {
     return (
@@ -452,6 +595,23 @@ export function SiteReport() {
               <span className="text-sm text-text-muted">· {formatTimeWAT(board.asOf)} WAT</span>
             </div>
             <p className="mt-1.5 text-sm text-text">{todayWords(site, nowMs)}</p>
+            {isStaff &&
+              (site.checkinDueAt && Date.parse(site.checkinDueAt) < nowMs ? (
+                <p className="mt-1 text-sm font-semibold text-warning-700">
+                  Update overdue: checked in to{' '}
+                  {clockOrDateWAT(site.trackedUntil ?? site.checkinDueAt, nowMs)}, due by{' '}
+                  {clockOrDateWAT(site.checkinDueAt, nowMs)}
+                </p>
+              ) : site.trackedUntil ? (
+                <p className="mt-1 text-sm text-text-muted">
+                  Checked in to {clockOrDateWAT(site.trackedUntil, nowMs)}
+                  {site.checkinDueAt
+                    ? ` · next update due by ${clockOrDateWAT(site.checkinDueAt, nowMs)}`
+                    : ''}
+                </p>
+              ) : (
+                <p className="mt-1 text-sm text-text-muted">Never checked in</p>
+              ))}
             {site.status === 'pending_confirmation' && (
               <p
                 className={`mt-1 text-sm ${stale ? 'font-semibold text-warning-700' : 'text-text-muted'}`}
@@ -504,6 +664,11 @@ export function SiteReport() {
                   <Button variant="outline" onClick={() => flows.pending('mark', site.siteId)}>
                     Mark pending
                   </Button>
+                  {isStaff && (
+                    <Button variant="success" onClick={() => flows.checkin(site.siteId)}>
+                      Site is up
+                    </Button>
+                  )}
                 </>
               )}
               {site.status === 'pending_confirmation' && (
@@ -610,7 +775,18 @@ export function SiteReport() {
                 description="Try again in a moment."
               />
             ) : period === 'day' ? (
-              <DayUptimeTimeline day={selectedDay} nowMs={nowMs} canSeeDetail={canSeeDetail} />
+              <>
+                <DayUptimeTimeline day={selectedDay} nowMs={nowMs} canSeeDetail={canSeeDetail} />
+                {/* Staff only (DECISIONS 106): unverified time still reads UP. */}
+                {isStaff &&
+                  selectedDay?.unverifiedMinutes !== undefined &&
+                  selectedDay.unverifiedMinutes > 0 && (
+                    <p className="text-sm text-text-muted">
+                      {formatMinutesWords(selectedDay.unverifiedMinutes)} of this day not yet
+                      verified by a check-in. It still reads UP.
+                    </p>
+                  )}
+              </>
             ) : (
               <PeriodUptimeTimeline
                 dates={range.days}
@@ -781,13 +957,17 @@ export function SiteReport() {
             </div>
           ) : (
             <p className="rounded-lg border border-border p-4 text-sm text-text-muted">
-              No fuel estimate yet. It needs the agreed litres per hour (Settings) and a delivery or
-              tank reading.
+              No fuel estimate yet. It needs the litres per running hour (under Fuel settings below)
+              and a delivery or tank reading.
             </p>
           )}
           <div>
             <Button onClick={() => flows.fuel(site.siteId)}>Open the fuel record</Button>
           </div>
+          <SiteFuelSettingsForm
+            siteId={site.siteId}
+            thresholdLitres={site.fuel ? site.fuel.thresholdLitres : undefined}
+          />
         </div>
       )}
 
@@ -820,6 +1000,21 @@ export function SiteReport() {
         </div>
       )}
 
+      {tab === 'checkins' && isStaff && (
+        <SiteCheckinsSection
+          siteId={site.siteId}
+          siteName={site.siteName}
+          from={range.from}
+          to={to}
+          nowMs={nowMs}
+          onCheckin={
+            site.canChange && site.status === 'up' ? () => flows.checkin(site.siteId) : undefined
+          }
+        />
+      )}
+
+      {recordTab(tab, site.siteId, site.siteName)}
+
       {tab === 'settings' && (
         <div className="flex flex-col gap-3">
           <h3 className="text-base font-semibold text-text">Operating values</h3>
@@ -836,4 +1031,24 @@ export function SiteReport() {
       {flowsElement}
     </div>
   )
+}
+
+// The old site address (/sites/:id, and /sites/:id/acceptance from the
+// acceptance email) opens the site's page, for every role.
+function useRedirectTo(tab?: ReportTab) {
+  const { id } = useParams<{ id: string }>()
+  const { search } = useLocation()
+  if (!id) return <Navigate to={ROUTES.UPTIME_REGISTRY} replace />
+  const query = new URLSearchParams(search)
+  if (tab) query.set('tab', tab)
+  const suffix = query.size > 0 ? `?${query.toString()}` : ''
+  return <Navigate to={`${registrySitePath(id)}${suffix}`} replace />
+}
+
+export function SiteAddressRedirect() {
+  return useRedirectTo()
+}
+
+export function SiteAcceptanceRedirect() {
+  return useRedirectTo('acceptance')
 }

@@ -9,6 +9,7 @@ export type {
   EnableMfaRequest,
   RecoveryCodesResult,
   AuthApiErrorShape,
+  RememberedDevice,
 } from './auth'
 export type {
   SiteCondition,
@@ -65,6 +66,7 @@ export type {
   FuelEstimate,
   FuelStatus,
   RecordFuelInput,
+  FuelSettings,
 } from './fuel'
 export type {
   Ticket,
@@ -191,6 +193,14 @@ export type {
   RegistryToday,
   RegistryBoardSite,
   RegistryStatusSpan,
+  RegistryCheckin,
+  SiteCheckins,
+  CheckinOutageInput,
+  RecordCheckinInput,
+  RecordCheckinResult,
+  ComplianceFigures,
+  SiteCompliance,
+  ComplianceReport,
   RegistryBoardSummary,
   AwaitingAcceptanceSite,
   RegistryBoard,

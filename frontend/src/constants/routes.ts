@@ -14,6 +14,9 @@ export const ROUTES = {
   // consolidation pass.
   UPTIME_REGISTRY: '/registry',
   UPTIME_REGISTRY_SITE_PATTERN: '/registry/:siteId',
+  // Diesel across every site a person can see (DECISIONS 100), built from the
+  // registry board; in the registry's route group, gated on fuel.read.
+  FUEL: '/fuel',
   // The hubs the consolidated sidebars point at. Every older path still opens
   // (it renders the hub with that tab open), so bookmarks and emailed links work.
   PERFORMANCE: '/performance',
@@ -27,6 +30,7 @@ export const ROUTES = {
   CUSTOMER_DISPUTES: '/disputes',
   CUSTOMER_ACCEPTANCE: '/acceptance',
   SITE_DETAIL_PATTERN: '/sites/:id',
+  SITE_ACCEPTANCE_PATTERN: '/sites/:id/acceptance',
   TICKET_DETAIL_PATTERN: '/support-tickets/:id',
   INCIDENT_DETAIL_PATTERN: '/incident-register/:id',
   // These names stay OPS_* (the Coloplus-staff portal they belong to,
@@ -69,6 +73,7 @@ export const ROUTES = {
   EXPORT_PRINT_PATTERN: '/exports/print/:kind',
 } as const
 
+/** The old site address; it redirects to the site's page (registrySitePath). */
 export function siteDetailPath(id: string): string {
   return `/sites/${id}`
 }

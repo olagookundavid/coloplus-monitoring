@@ -8,6 +8,7 @@ import type {
   MeResult,
   MfaSetupResult,
   RecoveryCodesResult,
+  RememberedDevice,
   SetPasswordRequest,
   User,
   AuthApiErrorShape,
@@ -78,6 +79,8 @@ export async function login(request: LoginRequest): Promise<LoginResult> {
       email: request.email,
       password: request.password,
       totp_code: request.totpCode,
+      // Only meaningful with a code: never sent on the email-and-password step.
+      remember_device: request.totpCode && request.rememberDevice ? true : undefined,
     })
     if (data.status === 'mfa_required') {
       return { status: 'mfa_required' }
@@ -88,6 +91,8 @@ export async function login(request: LoginRequest): Promise<LoginResult> {
       user: mapUser(data.user),
       accessToken: data.access_token,
       expiresAt: data.expires_at,
+      deviceRemembered: Boolean(data.device_remembered),
+      deviceExpiresAt: data.device_expires_at,
     }
   } catch (error) {
     throw mapAxiosError(error, 'Incorrect email or password.')
@@ -99,6 +104,50 @@ export async function logout(): Promise<void> {
     await getApi().post('/auth/logout', {})
   } catch (error) {
     throw mapAxiosError(error, 'Something went wrong signing out.')
+  }
+}
+
+interface TrustedDeviceDTO {
+  id: string
+  label: string
+  created_at: string
+  last_used_at: string | null
+  expires_at: string
+  current: boolean
+}
+
+export async function fetchRememberedDevices(): Promise<RememberedDevice[]> {
+  try {
+    const { data } = await getApi().get<{ devices: TrustedDeviceDTO[] | null }>('/auth/devices')
+    return (data.devices ?? []).map((d) => ({
+      id: d.id,
+      label: d.label,
+      createdAt: d.created_at,
+      lastUsedAt: d.last_used_at ?? null,
+      expiresAt: d.expires_at,
+      current: d.current,
+    }))
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not load your remembered devices.')
+  }
+}
+
+export async function forgetRememberedDevice(id: string): Promise<void> {
+  try {
+    await getApi().delete(`/auth/devices/${encodeURIComponent(id)}`)
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not forget that device. Try again.')
+  }
+}
+
+// Ends every session, the caller's included (DECISIONS 072). Answers how many
+// accounts were signed out.
+export async function logoutEveryone(): Promise<number> {
+  try {
+    const { data } = await getApi().post<{ accounts: number }>('/auth/logout-all', {})
+    return data.accounts
+  } catch (error) {
+    throw mapAxiosError(error, 'Could not sign everybody out. Try again.')
   }
 }
 

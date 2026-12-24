@@ -15,8 +15,13 @@ export type {
 } from './authValidation'
 export { createTicketSchema } from './ticketValidation'
 export type { CreateTicketFormValues } from './ticketValidation'
-export { recordFuelSchema, VOID_REASON_MIN_LENGTH, voidReasonError } from './fuelValidation'
-export type { RecordFuelFormValues } from './fuelValidation'
+export {
+  fuelSettingsErrors,
+  recordFuelSchema,
+  VOID_REASON_MIN_LENGTH,
+  voidReasonError,
+} from './fuelValidation'
+export type { FuelSettingsFormValues, RecordFuelFormValues } from './fuelValidation'
 export { siteProfileSchema } from './siteValidation'
 export type { SiteProfileFormValues } from './siteValidation'
 export { inviteUserSchema } from './userValidation'
@@ -214,3 +219,4 @@ export type {
   ReportBarItem,
   ReportTrend,
 } from './reportInsights'
+export { describeUserAgent, isMobileUserAgent } from './userAgent'

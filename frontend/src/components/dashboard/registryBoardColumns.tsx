@@ -34,6 +34,8 @@ export interface RegistryBoardColumnOptions {
   /** Opens "Add a past outage": an outage that is already over (DECISIONS 093). */
   onAddPastOutage: (site: RegistryBoardSite) => void
   onOpenFuel: (site: RegistryBoardSite) => void
+  /** "Site is up": a check-in (DECISIONS 106), staff only. */
+  onCheckin: (site: RegistryBoardSite) => void
   /** Opens the site on its "Who is emailed" tab. */
   onOpenEmails: (site: RegistryBoardSite) => void
   onReportFault: () => void
@@ -59,6 +61,7 @@ export function buildRegistryBoardColumns(
     onChangePowerMode,
     onAddPastOutage,
     onOpenFuel,
+    onCheckin,
     onOpenEmails,
     onReportFault,
     onPlanMaintenance,
@@ -101,6 +104,16 @@ export function buildRegistryBoardColumns(
           {/* An UP site is described by today, never by how long ago it last
               changed ("up since two weeks ago" reads as a record nobody looks at). */}
           {todayWords(site, nowMs) && <p className={SUB}>{todayWords(site, nowMs)}</p>}
+          {/* Staff only (DECISIONS 106): where the site was last checked in to. */}
+          {isStaff &&
+            (site.checkinDueAt && Date.parse(site.checkinDueAt) < nowMs ? (
+              <p className="mt-0.5 text-xs font-semibold text-warning-700">
+                Update overdue · checked in to{' '}
+                {clockOrDateWAT(site.trackedUntil ?? site.checkinDueAt, nowMs)}
+              </p>
+            ) : site.trackedUntil ? (
+              <p className={SUB}>Checked in to {clockOrDateWAT(site.trackedUntil, nowMs)}</p>
+            ) : null)}
           {site.status === 'pending_confirmation' && (
             <p
               className={
@@ -187,6 +200,14 @@ export function buildRegistryBoardColumns(
             >
               Set a fuel rate
             </Link>
+          ) : can('fuel.configure') ? (
+            // Fuel settings without the rest of the site's settings (DECISIONS 100).
+            <Link
+              to={`${registrySitePath(site.siteId)}?tab=fuel`}
+              className="text-sm font-medium text-primary-700 hover:underline"
+            >
+              Set a fuel rate
+            </Link>
           ) : (
             <span className="text-sm text-text-muted">—</span>
           ),
@@ -252,6 +273,9 @@ export function buildRegistryBoardColumns(
     const actions: RowAction[] = []
     if (site.canChange && canSeeDetail) {
       actions.push({ label: 'Change power mode', onClick: () => onChangePowerMode(site) })
+    }
+    if (site.canChange && isStaff && site.status === 'up') {
+      actions.push({ label: 'Site is up (check in)', onClick: () => onCheckin(site) })
     }
     if (site.canChange) {
       actions.push({ label: 'Add a past outage', onClick: () => onAddPastOutage(site) })

@@ -156,6 +156,7 @@ export function UptimeRegistry() {
     onChangePowerMode: (site) => flows.powerMode(site.siteId),
     onAddPastOutage: (site) => flows.pastOutage(site.siteId),
     onOpenFuel: (site) => flows.fuel(site.siteId),
+    onCheckin: (site) => flows.checkin(site.siteId),
     onOpenEmails: (site) => navigate(`${registrySitePath(site.siteId)}?tab=emails`),
     onReportFault: flows.reportFault,
     onPlanMaintenance: flows.planMaintenance,

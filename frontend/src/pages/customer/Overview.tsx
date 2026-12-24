@@ -19,13 +19,16 @@ import {
 } from '../../components/dashboard'
 import { SkeletonChartRow, SkeletonStatCards } from '../../components/skeletons'
 import { AlertBanner, Button, DataTable, Select, StatusBadge } from '../../components/ui'
-import { siteDetailPath } from '../../constants'
+import { registrySitePath } from '../../constants'
 import { usePortfolioOverview, usePortfolioTrend } from '../../hooks'
 import type { PortfolioTrendQueryParams } from '../../types'
 import { confirmedMeetsTargetLabel, formatMinutes, slaStatusLabel } from '../../utils'
 import { useDashboardFilters } from './CustomerLayout'
 
-const GRAIN_OPTIONS: Array<{ value: NonNullable<PortfolioTrendQueryParams['grain']>; label: string }> = [
+const GRAIN_OPTIONS: Array<{
+  value: NonNullable<PortfolioTrendQueryParams['grain']>
+  label: string
+}> = [
   { value: 'day', label: 'Day' },
   { value: 'week', label: 'Week' },
   { value: 'month', label: 'Month' },
@@ -44,16 +47,15 @@ export function Overview() {
   const trendQuery = usePortfolioTrend({ region, grain, ...periodToTrendRange(period) })
   const sites = overviewQuery.data?.sites ?? NO_SITES
 
-  const {
-    reportedAvailabilityPct,
-    excludedMaintenanceMinutes,
-    sourceMinutes,
-  } = overviewQuery.data?.portfolio ?? {}
+  const { reportedAvailabilityPct, excludedMaintenanceMinutes, sourceMinutes } =
+    overviewQuery.data?.portfolio ?? {}
   const sla = overviewQuery.data?.sla
 
   const availabilityNotes: string[] = []
   if (excludedMaintenanceMinutes && excludedMaintenanceMinutes > 0) {
-    availabilityNotes.push(`${formatMinutes(excludedMaintenanceMinutes)} planned maintenance excluded`)
+    availabilityNotes.push(
+      `${formatMinutes(excludedMaintenanceMinutes)} planned maintenance excluded`
+    )
   }
 
   const dataQuality = overviewQuery.data?.dataQuality
@@ -111,9 +113,7 @@ export function Overview() {
           />
           <StatCard
             label="Reported availability"
-            value={
-              reportedAvailabilityPct == null ? '—' : `${reportedAvailabilityPct.toFixed(2)}%`
-            }
+            value={reportedAvailabilityPct == null ? '—' : `${reportedAvailabilityPct.toFixed(2)}%`}
             icon={BoltIcon}
             caption={availabilityNotes.join(' · ')}
           />
@@ -203,7 +203,7 @@ export function Overview() {
           columns={SITE_COLUMNS}
           getRowId={(site) => site.id}
           loading={overviewQuery.isLoading}
-          getRowHref={(site) => siteDetailPath(site.id)}
+          getRowHref={(site) => registrySitePath(site.id)}
           searchPlaceholder="Search sites or ID..."
           emptyMessage="No sites match this filter."
         />

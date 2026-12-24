@@ -11,6 +11,7 @@ import {
 } from '@heroicons/react/24/outline'
 
 import { ROUTES } from '../../constants'
+import { FuelIcon } from '../icons'
 import type { NavGroup, NavItem } from './navTypes'
 
 // The sidebar each role sees (owner direction: a shorter sidebar, every page
@@ -21,6 +22,8 @@ import type { NavGroup, NavItem } from './navTypes'
 //   Administrator: Uptime Registry, Approvals, Customer requests, Performance,
 //                  Sites, Users, Audit log, and Settings under System
 //   Auditor:       Uptime Registry, Performance, Audit log
+//   Anyone else:   Uptime Registry (and Diesel), e.g. the Diesel Manager
+//   Diesel is added to each group for whoever holds fuel.record or fuel.configure.
 //
 // The pages that left the sidebar did not go away. Customer requests, Performance,
 // Sites and Settings are hubs that hold them as tabs, and every old path still
@@ -38,6 +41,10 @@ import type { NavGroup, NavItem } from './navTypes'
 // of its own (each of its permissions is also held by another role), so its items
 // carry `excludePermission` instead.
 const AUDITOR_HOME_EXCLUDES = ['roles.manage', 'users.manage', 'reports.review', 'reports.create']
+// A role that holds none of the keys above nor audit.read (the Diesel Manager,
+// DECISIONS 100, or any role an administrator makes) gets its own Workspace
+// group on registry.read, so its sidebar is never empty.
+const OTHER_HOME_EXCLUDES = [...AUDITOR_HOME_EXCLUDES, 'audit.read', 'published.read']
 
 // Where each hub's old pages now live, for highlighting.
 const PERFORMANCE_PATHS = [
@@ -65,6 +72,18 @@ const performance = (gate: Pick<NavItem, 'permission' | 'excludePermission'>): N
   icon: ChartBarIcon,
   matchPaths: PERFORMANCE_PATHS,
   ...gate,
+})
+
+// The diesel screen across all sites: for whoever records fuel or sets a site's
+// fuel settings, inside one group (alsoRequire carries that group's own key).
+// fuel.read is what the route itself asks for.
+const diesel = (groupKey: string, excludePermission?: string[]): NavItem => ({
+  label: 'Diesel',
+  to: ROUTES.FUEL,
+  icon: FuelIcon,
+  permission: ['fuel.record', 'fuel.configure'],
+  alsoRequire: [groupKey, 'fuel.read'],
+  excludePermission,
 })
 
 const approvals = (permission: string): NavItem => ({
@@ -115,6 +134,7 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
           icon: ClipboardDocumentListIcon,
           permission: 'roles.manage',
         },
+        diesel('roles.manage'),
       ],
     },
     {
@@ -150,6 +170,7 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
           alsoRequire: ['audit.read'],
           excludePermission: 'roles.manage',
         },
+        diesel('reports.review'),
       ],
     },
     {
@@ -164,6 +185,7 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
           permission: 'reports.create',
           badge: correctionsBadge || undefined,
         },
+        diesel('reports.create'),
       ],
     },
     {
@@ -178,6 +200,14 @@ export function buildOpsNavGroups(correctionsBadge = 0): NavGroup[] {
           permission: 'audit.read',
           excludePermission: AUDITOR_HOME_EXCLUDES,
         },
+        diesel('audit.read', AUDITOR_HOME_EXCLUDES),
+      ],
+    },
+    {
+      label: 'Workspace',
+      items: [
+        registry({ permission: 'registry.read', excludePermission: OTHER_HOME_EXCLUDES }),
+        diesel('registry.read', OTHER_HOME_EXCLUDES),
       ],
     },
     {

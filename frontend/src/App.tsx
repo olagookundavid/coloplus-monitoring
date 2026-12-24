@@ -22,9 +22,19 @@ const RegistryLayout = lazyNamed(() => import('./pages/registry/RegistryLayout')
 const UptimeRegistry = lazyNamed(() => import('./pages/registry/UptimeRegistry'), 'UptimeRegistry')
 // A site's own report page, opened from the board (a full page, not a panel).
 const SiteReport = lazyNamed(() => import('./pages/registry/SiteReport'), 'SiteReport')
+const SiteAddressRedirect = lazyNamed(
+  () => import('./pages/registry/SiteReport'),
+  'SiteAddressRedirect'
+)
+const SiteAcceptanceRedirect = lazyNamed(
+  () => import('./pages/registry/SiteReport'),
+  'SiteAcceptanceRedirect'
+)
 // Performance is one address for every role; the page picks the customer's or
 // the staff's tabs from what the person holds.
 const Performance = lazyNamed(() => import('./pages/registry/Performance'), 'Performance')
+// Diesel across every site (DECISIONS 100): estimates, low tanks, record a delivery.
+const Diesel = lazyNamed(() => import('./pages/registry/Diesel'), 'Diesel')
 
 // The customer portal is three places now: the registry, Performance (overview,
 // sites, reports, incident register) and Requests (disputes, tickets,
@@ -113,7 +123,18 @@ export function App() {
         >
           <Route path={ROUTES.UPTIME_REGISTRY} element={<UptimeRegistry />} />
           <Route path={ROUTES.UPTIME_REGISTRY_SITE_PATTERN} element={<SiteReport />} />
+          {/* The old site address, used by emails and bookmarks, opens the site page. */}
+          <Route path={ROUTES.SITE_DETAIL_PATTERN} element={<SiteAddressRedirect />} />
+          <Route path={ROUTES.SITE_ACCEPTANCE_PATTERN} element={<SiteAcceptanceRedirect />} />
           <Route path={ROUTES.PERFORMANCE} element={<Performance />} />
+          <Route
+            path={ROUTES.FUEL}
+            element={
+              <RequireRole permission="fuel.read">
+                <Diesel />
+              </RequireRole>
+            }
+          />
         </Route>
 
         {/* published.read is the door key the customer role holds -- the one
@@ -136,7 +157,6 @@ export function App() {
               the one that opens, and a path with an id opens that record. */}
           <Route path={ROUTES.HOME} element={<CustomerPerformance />} />
           <Route path={ROUTES.CUSTOMER_SITES} element={<CustomerPerformance />} />
-          <Route path={ROUTES.SITE_DETAIL_PATTERN} element={<CustomerPerformance />} />
           <Route path={ROUTES.CUSTOMER_INCIDENTS} element={<CustomerPerformance />} />
           <Route path={ROUTES.INCIDENT_DETAIL_PATTERN} element={<CustomerPerformance />} />
           <Route path={ROUTES.CUSTOMER_REPORTS} element={<CustomerPerformance />} />

@@ -10,6 +10,7 @@ import { CalculationRuns } from './CalculationRuns'
 import { IssuedExports } from './IssuedExports'
 import { Maintenance } from './Maintenance'
 import { Overview } from './Overview'
+import { ReportingCompliance } from './ReportingCompliance'
 import { SupervisorIncidents } from './SupervisorIncidents'
 import { SupervisorOverview } from './SupervisorOverview'
 import { SupervisorSites } from './SupervisorSites'
@@ -88,6 +89,12 @@ export function StaffPerformance() {
           permission: 'roles.manage',
           followsUrl: true,
           render: () => <CalculationRuns />,
+        },
+        {
+          value: 'compliance',
+          label: 'Reporting compliance',
+          permission: 'registry.compliance',
+          render: () => <ReportingCompliance />,
         },
         {
           value: 'maintenance',

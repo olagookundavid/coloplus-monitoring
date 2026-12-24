@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 
 import type { RegistryBoardSite } from '../../types'
+import { CheckinPanel } from './CheckinPanel'
 import { CreateTicketModal } from './CreateTicketModal'
 import { FuelPanel } from './FuelPanel'
 import { LogIncidentModal } from './LogIncidentModal'
@@ -21,6 +22,8 @@ export interface RegistryFlows {
   /** "Add a past outage": one that is already over (DECISIONS 093). */
   pastOutage: (siteId: string) => void
   fuel: (siteId: string) => void
+  /** "Site is up": a check-in, with any downtime inside it (DECISIONS 106). */
+  checkin: (siteId: string) => void
   /** A customer's dispute or question about a day or an outage. */
   request: (choice: RequestChoice) => void
   reportFault: () => void
@@ -30,7 +33,7 @@ export interface RegistryFlows {
 type Open =
   | { kind: 'event'; event: RegistryEventKind; siteId: string }
   | { kind: 'pending'; mode: PendingFlowMode; siteId: string }
-  | { kind: 'power' | 'past' | 'fuel'; siteId: string }
+  | { kind: 'power' | 'past' | 'fuel' | 'checkin'; siteId: string }
   | null
 
 // The forms behind the registry's actions, shared by the board and a site's
@@ -57,6 +60,7 @@ export function useRegistryFlows(sites: RegistryBoardSite[]): {
     powerMode: (siteId) => show({ kind: 'power', siteId }),
     pastOutage: (siteId) => show({ kind: 'past', siteId }),
     fuel: (siteId) => show({ kind: 'fuel', siteId }),
+    checkin: (siteId) => show({ kind: 'checkin', siteId }),
     request: setRequest,
     reportFault: () => setFaultOpen(true),
     planMaintenance: () => setMaintenanceOpen(true),
@@ -78,6 +82,9 @@ export function useRegistryFlows(sites: RegistryBoardSite[]): {
       )}
       {open?.kind === 'past' && site && (
         <PastOutagePanel key={`past-${seq}`} site={site} onClose={close} />
+      )}
+      {open?.kind === 'checkin' && site && (
+        <CheckinPanel key={`checkin-${seq}`} site={site} onClose={close} />
       )}
       {open?.kind === 'fuel' && site && (
         <FuelPanel open onClose={close} siteId={site.siteId} siteName={site.siteName} />

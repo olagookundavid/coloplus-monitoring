@@ -15,6 +15,9 @@ export interface LoginRequest {
   email: string
   password: string
   totpCode?: string
+  /** Sent only with `totpCode`: remember this browser so the code step is
+      skipped at later sign-ins (DECISIONS 105). */
+  rememberDevice?: boolean
 }
 
 // Discriminated on `status`: a password-correct-but-code-needed attempt
@@ -29,7 +32,23 @@ export type LoginResult =
       user: User
       accessToken: string
       expiresAt: string
+      /** True when this sign-in remembered the browser; `deviceExpiresAt` is
+          when it will ask for a code again. */
+      deviceRemembered: boolean
+      deviceExpiresAt?: string
     }
+
+// A browser the person chose to remember at sign-in (GET /auth/devices).
+// `label` is the browser's own User-Agent text; `current` marks the browser
+// asking. `lastUsedAt` is null until the device has skipped a code once.
+export interface RememberedDevice {
+  id: string
+  label: string
+  createdAt: string
+  lastUsedAt: string | null
+  expiresAt: string
+  current: boolean
+}
 
 export interface ForgotPasswordRequest {
   email: string

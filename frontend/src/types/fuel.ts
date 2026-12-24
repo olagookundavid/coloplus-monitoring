@@ -87,3 +87,13 @@ export interface RecordFuelInput {
       so a double tap cannot record the same entry twice. */
   clientKey?: string
 }
+
+/** A site's fuel settings (GET|PUT /sites/:id/fuel-settings, DECISIONS 100):
+    the agreed litres per running hour, the tank size and the low-diesel
+    threshold. null means not set. A PUT replaces all three together. The tank's
+    level is not a setting: it comes from a tank reading. */
+export interface FuelSettings {
+  consumptionLph: number | null
+  tankCapacityLitres: number | null
+  fuelThresholdLitres: number | null
+}
