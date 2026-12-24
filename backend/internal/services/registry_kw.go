@@ -347,7 +347,11 @@ func (s *RegistryService) SavePowerProfile(ctx context.Context, actor domain.Act
 // the way through, is not complete.
 type PowerDaySummary struct {
 	Readings int
-	Expected int // the slots in the day, less those the site was down for all of
+	// Expected is the slots of the day that have finished, less those the site was
+	// down for all of: the whole day once it is over, the slots so far while it is
+	// going (and a slot still running only if it already has its reading, as the
+	// first reading of a site that has just gone live does).
+	Expected int
 	Interval time.Duration
 	KWh      float64
 	MaxAmps  float64
@@ -383,16 +387,47 @@ func (s *RegistryService) PowerDay(ctx context.Context, actor domain.Actor, site
 	if err != nil {
 		return PowerDayView{}, err
 	}
+	now := s.clock.Now()
 	interval := s.powerInterval()
+	expected, complete := powerCoverage(readings, events, dayStart, dayEnd, interval, now, s.loc)
+	sum := PowerDaySummary{Readings: len(readings), Expected: expected, Interval: interval}
+	for _, r := range readings {
+		sum.KWh += r.KWh
+		sum.MaxAmps = math.Max(sum.MaxAmps, r.Amps)
+	}
+	sum.KWh = domain.RoundKWh(sum.KWh)
+	sum.Complete = !dayEnd.After(now) && complete
+	return PowerDayView{Date: dayStart, Readings: readings, Summary: sum}, nil
+}
+
+// powerCoverage says how many readings [from, to) should have and whether it has
+// exactly those: one for each slot of the system's interval that has finished and
+// that the site was up for some of (a slot still running counts only if it
+// already has its reading, as a site's first reading does), each made at that
+// interval and covering all the time the site was up, and nothing else. readings
+// are the readings whose slot starts in [from, to). It does not ask whether the
+// range is over: the caller does.
+func powerCoverage(readings []domain.PowerReading, events []domain.RegistryEvent, from, to time.Time, interval time.Duration, now time.Time, loc *time.Location) (expected int, complete bool) {
 	have := map[time.Time]domain.PowerReading{}
 	for _, r := range readings {
 		have[r.At.UTC()] = r
 	}
-	// Complete means each slot the site was up in has exactly the reading it
-	// should: made at today's interval and covering all the time the site was up.
-	complete, expected, matched := true, 0, 0
-	for slot := dayStart; slot.Before(dayEnd); slot = domain.NextSlot(slot, interval, s.loc) {
-		up := slotUpMinutes(events, slot, domain.NextSlot(slot, interval, s.loc))
+	complete = true
+	matched := 0
+	for slot := domain.SlotStart(from, interval, loc); slot.Before(to); slot = domain.NextSlot(slot, interval, loc) {
+		if slot.Before(from) {
+			continue
+		}
+		next := domain.NextSlot(slot, interval, loc)
+		_, read := have[slot.UTC()]
+		if next.After(now) && !read {
+			break // a slot not over yet is not expected yet
+		}
+		upTo := next
+		if upTo.After(now) {
+			upTo = now
+		}
+		up := slotUpMinutes(events, slot, upTo)
 		if up == 0 {
 			continue
 		}
@@ -406,12 +441,5 @@ func (s *RegistryService) PowerDay(ctx context.Context, actor domain.Actor, site
 	if len(readings) != matched {
 		complete = false // a reading at another interval, or one for time the site was down
 	}
-	sum := PowerDaySummary{Readings: len(readings), Expected: expected, Interval: interval}
-	for _, r := range readings {
-		sum.KWh += r.KWh
-		sum.MaxAmps = math.Max(sum.MaxAmps, r.Amps)
-	}
-	sum.KWh = domain.RoundKWh(sum.KWh)
-	sum.Complete = !dayEnd.After(s.clock.Now()) && complete
-	return PowerDayView{Date: dayStart, Readings: readings, Summary: sum}, nil
+	return expected, complete
 }

@@ -904,7 +904,7 @@ func (a *api) saveSitePowerRanges(c *gin.Context) {
 // sitePower godoc
 //
 //	@Summary		A day of kW readings, with the day's totals
-//	@Description	Every reading of the local day with its period, kW, amps (kW x 1000 / 48) and kWh (kW x the minutes the site was up / 60), and the day's total kWh (the sum of the readings' own kWh) and highest amps. How often a reading is made is one setting of the system: every 15 minutes (96 a day), every hour (24) or once a day (1, period "day", the average of the day's hours); each reading says its interval_minutes. A slot the site was down for all of has no reading. The readings are generated, never metered (source says so). A day still in progress, or with readings missing, has complete false and is not a finished day. Needs registry.detail.
+//	@Description	Every reading of the local day with its period, kW, amps (kW x 1000 / 48) and kWh (kW x the minutes the site was up / 60), and the day's total kWh (the sum of the readings' own kWh) and highest amps. How often a reading is made is one setting of the system: every 15 minutes (96 a day), every hour (24) or once a day (1, period "day", the average of the day's hours); each reading says its interval_minutes. A slot the site was down for all of has no reading. The readings are generated, never metered (source says so). expected_readings counts the finished slots the site was up for, so today it is the slots so far, not the whole day. A day still in progress, or with readings missing, has complete false and is not a finished day. Needs registry.detail.
 //	@Tags			registry
 //	@Produce		json
 //	@Param			id		path		string	true	"Site id"

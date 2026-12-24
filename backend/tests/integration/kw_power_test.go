@@ -88,7 +88,18 @@ func TestPower_RangesAreTheOnlyInputAndReadingsAreNeverDuplicated(t *testing.T) 
 	}
 
 	// The day's total is the sum of the readings, and a day in progress is not complete.
+	// Today expects only the slots finished so far, not all 96: a reading short of
+	// that is really missing, not merely still to come.
+	finished := func() int {
+		now := time.Now().In(w.loc)
+		midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, w.loc)
+		return int(now.Sub(midnight) / (15 * time.Minute))
+	}
+	before := finished()
 	today := w.expect(w.call("GET", "/api/v1/sites/"+w.site+"/power?date="+time.Now().In(w.loc).Format("2006-01-02"), nil, w.supervisor), 200)
+	if exp := int(today.Body["summary"].(map[string]any)["expected_readings"].(float64)); exp != before && exp != finished() {
+		t.Fatalf("expected_readings today = %d, want the %d slots finished so far", exp, before)
+	}
 	sum := 0.0
 	for _, r := range today.list("readings") {
 		sum += r.(map[string]any)["kwh"].(float64)

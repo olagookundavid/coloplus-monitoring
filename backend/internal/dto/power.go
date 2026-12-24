@@ -64,8 +64,10 @@ type PowerReadingDTO struct {
 }
 
 // PowerDaySummaryDTO adds a day up: total_kwh is the sum of the readings' own
-// energy, max_amps the highest amps of the day. complete is false for a day still
-// in progress or with readings missing, and such a day is not a finished figure.
+// energy, max_amps the highest amps of the day. expected_readings counts the
+// slots the site was up for that have finished: the whole day once it is over,
+// the slots so far today. complete is false for a day still in progress or with
+// readings missing, and such a day is not a finished figure.
 type PowerDaySummaryDTO struct {
 	IntervalMinutes int     `json:"interval_minutes" example:"15"`
 	Readings        int     `json:"readings"`

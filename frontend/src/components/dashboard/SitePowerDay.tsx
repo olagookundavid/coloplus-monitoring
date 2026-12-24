@@ -191,7 +191,9 @@ export function SitePowerDay({ siteId, onSetRanges }: SitePowerDayProps) {
               title="This is not a finished day"
               description={
                 isToday
-                  ? 'Today is still going. The figures below are what has been read so far.'
+                  ? missing
+                    ? `Today is still going, and some readings so far are missing (${day.summary.readings} of ${day.summary.expectedReadings}). The figures below are what has been read so far.`
+                    : 'Today is still going. The figures below are what has been read so far.'
                   : missing
                     ? `Some readings are missing (${day.summary.readings} of ${day.summary.expectedReadings}), so the total is not a finished figure.`
                     : 'Some readings for this day were made at a different interval, or do not cover all the time the site was up, so the total is not a finished figure.'
@@ -218,7 +220,11 @@ export function SitePowerDay({ siteId, onSetRanges }: SitePowerDayProps) {
               label="Readings"
               icon={ClockIcon}
               value={`${day.summary.readings} of ${day.summary.expectedReadings}`}
-              caption={`${readingKindWord(interval)} readings the site was up for`}
+              caption={
+                isToday
+                  ? `${readingKindWord(interval)} slots finished so far that the site was up for`
+                  : `${readingKindWord(interval)} readings the site was up for`
+              }
             />
           </div>
 
