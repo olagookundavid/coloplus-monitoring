@@ -48,7 +48,7 @@ jobs:
           cd backend && go vet ./...
           cd ../pkg-common && go vet ./...
       - name: Lint (includes the layer import rules)
-        uses: golangci/golangci-lint-action@v10
+        uses: golangci/golangci-lint-action@v9
         with:
           version: v2.5.0
           working-directory: backend
